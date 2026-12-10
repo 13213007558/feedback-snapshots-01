@@ -354,7 +354,7 @@ class THeaderTransport(TTransportBase):
                 TTransportException.SIZE_LIMIT,
                 "Header size is larger than whole frame.")
 
-        self._protocol_id = _read_varint(buf)
+        protocol_id = _read_varint(buf)
 
         transforms = []
         transform_count = _read_varint(buf)
@@ -380,23 +380,49 @@ class THeaderTransport(TTransportBase):
                 # info headers are ordered oldest to newest, nothing after
                 # an unknown one can be understood either
                 break
-        self._read_headers = headers
 
         payload = frame[end_of_headers:]
         for transform_id in transforms:
             payload = self._apply_read_transform(transform_id, payload)
+        # publish the parsed frame state only once framing and every
+        # transform have completed, so a frame whose inner payload did not
+        # finish leaves the previous frame's state untouched
+        self._protocol_id = protocol_id
+        self._read_headers = headers
         return payload
 
     def _apply_read_transform(self, transform_id, payload):
         if transform_id == THeaderTransformID.ZLIB:
-            decompressor = zlib.decompressobj()
-            payload = decompressor.decompress(
-                payload, self._max_decompressed_size)
-            if decompressor.unconsumed_tail:
-                raise TTransportException(
-                    TTransportException.SIZE_LIMIT,
-                    "Decompressed payload exceeds maximum allowed size.")
+            return self._inflate_zlib(payload)
         return payload
+
+    def _inflate_zlib(self, payload):
+        decompressor = zlib.decompressobj()
+        try:
+            decompressed = decompressor.decompress(
+                payload, self._max_decompressed_size)
+        except zlib.error as exc:
+            # a bad magic or checksum must surface as a transport error so
+            # replay loops can attribute the failure to this frame
+            raise TTransportException(
+                TTransportException.UNKNOWN,
+                "Corrupt zlib payload: %s" % exc) from exc
+        if decompressor.unconsumed_tail:
+            raise TTransportException(
+                TTransportException.SIZE_LIMIT,
+                "Decompressed payload exceeds maximum allowed size.")
+        if not decompressor.eof:
+            # the outer frame length can be perfectly consistent while the
+            # compressed stream itself is missing its tail; inflating the
+            # prefix would hand a partial message to the business layer
+            raise TTransportException(
+                TTransportException.END_OF_FILE,
+                "Compressed payload ended before the zlib stream finished.")
+        if decompressor.unused_data:
+            raise TTransportException(
+                TTransportException.UNKNOWN,
+                "Trailing bytes after the end of the zlib stream.")
+        return decompressed
 
     def write(self, buf):
         self.write_buffer.write(buf)

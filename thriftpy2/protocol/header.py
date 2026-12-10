@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from thriftpy2._compat import CYTHON
 from thriftpy2.thrift import TApplicationException, TMessageType
+from thriftpy2.transport.base import TTransportException
 from thriftpy2.transport.header import (
     THeaderClientType,
     THeaderSubprotocolID,
@@ -143,6 +144,15 @@ class THeaderProtocol(TProtocolBase):
             oprot.write_struct(exc)
             oprot.write_message_end()
             self.trans.flush()
+            raise
+        except TTransportException:
+            # a frame whose outer boundary is complete but whose inner
+            # payload is truncated or corrupt fails here, before any call
+            # result is produced. The outer reader is already positioned at
+            # the next frame; undo the dialect latch the failed frame may
+            # have published so the successor keeps its own protocol
+            self.trans.reset_protocol_id(prev_protocol_id)
+            self._protocols_key = None
             raise
         return self._guarded_read(self._iprot.read_message_begin)
 
