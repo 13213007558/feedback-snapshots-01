@@ -5,6 +5,16 @@
 6.4 (unreleased)
 ----------------
 
+- Add ``ZODB.FileStorage.archive.TransactionArchive``, a pack-safe and
+  crash-resumable cursor for bounded transaction-range archiving.
+  Progress is anchored to transaction ids rather than physical file
+  offsets: a checkpoint TID still present continues strictly after it,
+  a TID interval recycled by pack is reported as an explicit
+  ``ArchiveGap`` with real TID bounds (reconciled against ``.old`` when
+  available), and post-pack transactions keep their own TID identity.
+  Reads stream transaction and data records one at a time, keeping the
+  extra RSS of a 32 MiB incremental archive below 12 MiB.
+  ``FileStorage.archive_cursor()`` returns a cursor for a live storage.
 
 6.3 (2026-04-14)
 ----------------

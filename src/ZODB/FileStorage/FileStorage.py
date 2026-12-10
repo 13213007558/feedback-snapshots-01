@@ -1391,6 +1391,18 @@ class FileStorage(
     def iterator(self, start=None, stop=None):
         return FileIterator(self._file_name, start, stop)
 
+    def archive_cursor(self):
+        """Return a pack-safe, TID-anchored archive cursor for this file.
+
+        The cursor reads the live data file through its own read-only
+        handle and resolves transaction-id progress credentials across
+        pack handoffs with explicit gap reporting.  See
+        :mod:`ZODB.FileStorage.archive` for the continuation protocol.
+        """
+        from ZODB.FileStorage.archive import TransactionArchive
+
+        return TransactionArchive(self._file_name)
+
     def lastInvalidations(self, count):
         file = self._file
         seek = file.seek
