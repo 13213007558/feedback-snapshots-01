@@ -3907,14 +3907,26 @@ class Sequence(Asn1Value):
         try:
             self.children = []
             contents_length = len(self._contents)
+            # The offset of self._contents[0] within the encoded document this
+            # sequence was read from. For a root load, self._header is the full
+            # TLV header (including any outer explicit tags), so the length is
+            # exactly the document offset of the first child byte.
+            content_base = len(self._header) if isinstance(self._header, byte_cls) else 0
             child_pointer = 0
+            child_start = 0
             field = 0
             field_len = len(self._fields)
             parts = None
             again = child_pointer < contents_length
             while again:
                 if parts is None:
-                    parts, child_pointer = _parse(self._contents, contents_length, pointer=child_pointer)
+                    child_start = child_pointer
+                    parts, child_pointer = _parse(
+                        self._contents,
+                        contents_length,
+                        pointer=child_pointer,
+                        base_offset=content_base
+                    )
                 again = child_pointer < contents_length
 
                 if field < field_len:
@@ -3967,18 +3979,24 @@ class Sequence(Asn1Value):
                         prev_field -= 1
                     plural = 's' if len(missed_fields) > 1 else ''
                     missed_field_names = ', '.join(missed_fields)
-                    raise ValueError(unwrap(
+                    unexpected_offset = content_base + child_start
+                    error = ValueError(unwrap(
                         '''
                         Data for field %s (%s class, %s method, tag %s) does
-                        not match the field definition%s of %s
+                        not match the field definition%s of %s. Unexpected
+                        data starts at byte offset %d in the original document
                         ''',
                         field + 1,
                         CLASS_NUM_TO_NAME_MAP.get(parts[0]),
                         METHOD_NUM_TO_NAME_MAP.get(parts[1]),
                         parts[2],
                         plural,
-                        missed_field_names
+                        missed_field_names,
+                        type_name(self),
+                        unexpected_offset
                     ))
+                    error.offset = unexpected_offset
+                    raise error
 
                 else:
                     child = parts
@@ -4000,12 +4018,22 @@ class Sequence(Asn1Value):
                 elif 'optional' in field_params:
                     self.children.append(VOID)
                 else:
-                    raise ValueError(unwrap(
+                    # The encoded sequence ended before a required field was
+                    # read. Report the exact stop position in the original
+                    # document so a truncated tail can never be mistaken for a
+                    # legally omitted default and substituted with its default.
+                    missing_offset = content_base + contents_length
+                    error = ValueError(unwrap(
                         '''
-                        Field "%s" is missing from structure
+                        Field "%s" is missing from structure - the encoded
+                        data ends at byte offset %d in the original document
+                        before this required value was present
                         ''',
-                        name
+                        name,
+                        missing_offset
                     ))
+                    error.offset = missing_offset
+                    raise error
                 index += 1
 
         except (ValueError, TypeError) as e:

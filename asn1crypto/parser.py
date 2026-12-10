@@ -23,6 +23,32 @@ _INSUFFICIENT_DATA_MESSAGE = 'Insufficient data - %s bytes requested but only %s
 _MAX_DEPTH = 10
 
 
+def _insufficient_data_error(requested, available, offset):
+    """
+    Builds the truncation error used by _parse(), recording the precise byte
+    offset in the original document where the available data ended.
+
+    :param requested:
+        The number of bytes the encoding declared were needed
+
+    :param available:
+        The number of bytes still available at the parse position
+
+    :param offset:
+        The absolute (or caller-relative) byte offset of the truncation point
+
+    :return:
+        A ValueError with an ``offset`` attribute
+    """
+
+    error = ValueError(
+        _INSUFFICIENT_DATA_MESSAGE % (requested, available) +
+        ' (at byte offset %d)' % offset
+    )
+    error.offset = offset
+    return error
+
+
 def emit(class_, method, tag, contents):
     """
     Constructs a byte string of an ASN.1 DER-encoded value
@@ -137,7 +163,7 @@ def peek(contents):
     return consumed
 
 
-def _parse(encoded_data, data_len, pointer=0, lengths_only=False, depth=0):
+def _parse(encoded_data, data_len, pointer=0, lengths_only=False, depth=0, base_offset=0):
     """
     Parses a byte string into component parts
 
@@ -158,6 +184,11 @@ def _parse(encoded_data, data_len, pointer=0, lengths_only=False, depth=0):
     :param depth:
         The recursion depth when evaluating indefinite-length encoding.
 
+    :param base_offset:
+        The byte offset of ``encoded_data[0]`` within the original document.
+        Used to report truncation positions relative to the document being
+        converted instead of the inner content buffer.
+
     :return:
         A 2-element tuple:
          - 0: A tuple of (class_, method, tag, header, content, trailer)
@@ -170,7 +201,7 @@ def _parse(encoded_data, data_len, pointer=0, lengths_only=False, depth=0):
     start = pointer
 
     if data_len < pointer + 1:
-        raise ValueError(_INSUFFICIENT_DATA_MESSAGE % (1, data_len - pointer))
+        raise _insufficient_data_error(1, data_len - pointer, base_offset + pointer)
     first_octet = ord(encoded_data[pointer]) if _PY2 else encoded_data[pointer]
 
     pointer += 1
@@ -182,7 +213,7 @@ def _parse(encoded_data, data_len, pointer=0, lengths_only=False, depth=0):
         tag = 0
         while True:
             if data_len < pointer + 1:
-                raise ValueError(_INSUFFICIENT_DATA_MESSAGE % (1, data_len - pointer))
+                raise _insufficient_data_error(1, data_len - pointer, base_offset + pointer)
             num = ord(encoded_data[pointer]) if _PY2 else encoded_data[pointer]
             pointer += 1
             if num == 0x80 and tag == 0:
@@ -195,7 +226,7 @@ def _parse(encoded_data, data_len, pointer=0, lengths_only=False, depth=0):
             raise ValueError('Non-minimal tag encoding')
 
     if data_len < pointer + 1:
-        raise ValueError(_INSUFFICIENT_DATA_MESSAGE % (1, data_len - pointer))
+        raise _insufficient_data_error(1, data_len - pointer, base_offset + pointer)
     length_octet = ord(encoded_data[pointer]) if _PY2 else encoded_data[pointer]
     pointer += 1
     trailer = b''
@@ -207,7 +238,9 @@ def _parse(encoded_data, data_len, pointer=0, lengths_only=False, depth=0):
         length_octets = length_octet & 127
         if length_octets:
             if data_len < pointer + length_octets:
-                raise ValueError(_INSUFFICIENT_DATA_MESSAGE % (length_octets, data_len - pointer))
+                raise _insufficient_data_error(
+                    length_octets, data_len - pointer, base_offset + pointer
+                )
             pointer += length_octets
             contents_end = pointer + int_from_bytes(encoded_data[pointer - length_octets:pointer], signed=False)
 
@@ -225,7 +258,9 @@ def _parse(encoded_data, data_len, pointer=0, lengths_only=False, depth=0):
             trailer = b'\x00\x00'
 
     if contents_end > data_len:
-        raise ValueError(_INSUFFICIENT_DATA_MESSAGE % (contents_end - pointer, data_len - pointer))
+        raise _insufficient_data_error(
+            contents_end - pointer, data_len - pointer, base_offset + data_len
+        )
 
     if lengths_only:
         return (pointer, contents_end)
