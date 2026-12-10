@@ -917,6 +917,70 @@ class TupleVariationTest(unittest.TestCase):
             [],
         )
 
+    def test_decompileTupleVariationStore_header_overruns_data(self):
+        # A store claims one tuple, but the tuple header (4 + 2*numAxes)
+        # extends past offsetToData, where the tuple data begins. Without the
+        # alignment check this used to read across into the data area.
+        data = deHexStr(
+            "0001"  # tupleVariationCount=1
+            "0008"  # offsetToData=8
+            "0002 8000"  # tuple[0]: dataSize=2, flags=EMBEDDED_PEAK_TUPLE
+            "0000 0000"  # peak tuple for two axes
+            "0000 0000"  # 2 bytes of tuple data + padding
+        )
+        with self.assertRaisesRegex(TTLibError, "unaccounted for"):
+            decompileTupleVariationStore(
+                tableTag="gvar",
+                axisTags=["wght", "wdth"],
+                tupleVariationCount=1,
+                pointCount=4,
+                sharedTuples={},
+                data=data,
+                pos=4,
+                dataPos=8,
+            )
+
+    def test_decompileTupleVariationStore_truncated_data(self):
+        # The single tuple claims 100 bytes of delta data, but only 2 are
+        # present.
+        data = deHexStr(
+            "0001"  # tupleVariationCount=1
+            "0008"  # offsetToData=8
+            "0064 0000"  # tuple[0]: dataSize=100, flags=0
+            "0000"  # 2 bytes of data
+        )
+        with self.assertRaisesRegex(TTLibError, "truncated 'gvar' tuple store"):
+            decompileTupleVariationStore(
+                tableTag="gvar",
+                axisTags=[],
+                tupleVariationCount=1,
+                pointCount=1,
+                sharedTuples={},
+                data=data,
+                pos=4,
+                dataPos=8,
+            )
+
+    def test_decompileTupleVariationStore_truncated_shared_points(self):
+        # Shared point numbers are cut off mid-run.
+        data = deHexStr(
+            "8001"  # tupleVariationCount=1 | TUPLES_SHARE_POINT_NUMBERS
+            "0004"  # offsetToData=4
+            "0100"  # shared points: one point, byte-encoded, value 0
+            # (the point value is missing)
+        )
+        with self.assertRaisesRegex(TTLibError, "shared point numbers"):
+            decompileTupleVariationStore(
+                tableTag="gvar",
+                axisTags=[],
+                tupleVariationCount=0x8001,
+                pointCount=8,
+                sharedTuples={},
+                data=data,
+                pos=4,
+                dataPos=4,
+            )
+
     def test_getTupleSize(self):
         getTupleSize = TupleVariation.getTupleSize_
         numAxes = 3

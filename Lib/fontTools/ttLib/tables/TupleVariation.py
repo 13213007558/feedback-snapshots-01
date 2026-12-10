@@ -797,30 +797,73 @@ def decompileTupleVariationStore(
 ):
     numAxes = len(axisTags)
     result = []
+    tupleCount = tupleVariationCount & TUPLE_COUNT_MASK
+    headersEnd = dataPos
     if (tupleVariationCount & TUPLES_SHARE_POINT_NUMBERS) != 0:
-        sharedPoints, dataPos = TupleVariation.decompilePoints_(
-            pointCount, data, dataPos, tableTag
-        )
+        try:
+            sharedPoints, dataPos = TupleVariation.decompilePoints_(
+                pointCount, data, dataPos, tableTag
+            )
+        except (struct.error, IndexError, ValueError, AssertionError) as e:
+            raise TTLibError(
+                f"truncated '{tableTag}' tuple store: shared point numbers "
+                f"at offset {dataPos}: {e}"
+            ) from None
     else:
         sharedPoints = []
-    for _ in range(tupleVariationCount & TUPLE_COUNT_MASK):
+    for i in range(tupleCount):
+        if pos + 4 > len(data):
+            raise TTLibError(
+                f"truncated '{tableTag}' tuple store: header of tuple {i + 1} "
+                f"of {tupleCount} at offset {pos} needs 4 bytes, "
+                f"only {len(data) - pos} available"
+            )
         dataSize, flags = struct.unpack(">HH", data[pos : pos + 4])
         tupleSize = TupleVariation.getTupleSize_(flags, numAxes)
+        if pos + tupleSize > len(data):
+            raise TTLibError(
+                f"truncated '{tableTag}' tuple store: header of tuple {i + 1} "
+                f"of {tupleCount} at offset {pos} needs {tupleSize} bytes, "
+                f"only {len(data) - pos} available"
+            )
+        if dataPos + dataSize > len(data):
+            raise TTLibError(
+                f"truncated '{tableTag}' tuple store: data of tuple {i + 1} "
+                f"of {tupleCount} at offset {dataPos} needs {dataSize} bytes, "
+                f"only {len(data) - dataPos} available"
+            )
         tupleData = data[pos : pos + tupleSize]
         pointDeltaData = data[dataPos : dataPos + dataSize]
-        result.append(
-            decompileTupleVariation_(
-                pointCount,
-                sharedTuples,
-                sharedPoints,
-                tableTag,
-                axisTags,
-                tupleData,
-                pointDeltaData,
+        try:
+            result.append(
+                decompileTupleVariation_(
+                    pointCount,
+                    sharedTuples,
+                    sharedPoints,
+                    tableTag,
+                    axisTags,
+                    tupleData,
+                    pointDeltaData,
+                )
             )
-        )
+        except (struct.error, IndexError, ValueError, AssertionError) as e:
+            raise TTLibError(
+                f"malformed '{tableTag}' tuple {i + 1} of {tupleCount} "
+                f"at offset {pos}: {e}"
+            ) from None
         pos += tupleSize
         dataPos += dataSize
+    # The tuple headers fill the space between the store header and the
+    # offsetToData field exactly. If they do not, the headers were cut short
+    # and the remaining tuples are missing: returning only the ones that
+    # parsed would silently drop variation data (and could make a truncated
+    # glyph borrow its neighbour's bytes).
+    if pos != headersEnd:
+        raise TTLibError(
+            f"truncated '{tableTag}' tuple store: {tupleCount} tuple header(s) "
+            f"end at offset {pos}, but offsetToData is {headersEnd} "
+            f"({headersEnd - pos} byte(s) unaccounted for)"
+        )
     return result
 
 

@@ -3,7 +3,7 @@ from functools import partial
 from fontTools.misc import sstruct
 from fontTools.misc.textTools import safeEval
 from fontTools.misc.lazyTools import LazyDict
-from fontTools.ttLib import OPTIMIZE_FONT_SPEED
+from fontTools.ttLib import OPTIMIZE_FONT_SPEED, TTLibError
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from . import DefaultTable
 import array
@@ -152,12 +152,16 @@ class table__g_v_a_r(DefaultTable.DefaultTable):
         )
         axisTags = self.getAxisTags_(ttFont)
 
-        assert len(glyphs) == self.glyphCount, (len(glyphs), self.glyphCount)
-        assert len(axisTags) == self.axisCount, (
-            len(axisTags),
-            self.axisCount,
-            axisTags,
-        )
+        if len(glyphs) != self.glyphCount:
+            raise TTLibError(
+                "gvar glyphCount (%d) does not match the font's glyph count (%d)"
+                % (self.glyphCount, len(glyphs))
+            )
+        if len(axisTags) != self.axisCount:
+            raise TTLibError(
+                "gvar axisCount (%d) does not match the font's axis count (%d)"
+                % (self.axisCount, len(axisTags))
+            )
         sharedCoords = tv.decompileSharedTuples(
             axisTags, self.sharedTupleCount, data, self.offsetToSharedTuples
         )
@@ -166,12 +170,15 @@ class table__g_v_a_r(DefaultTable.DefaultTable):
         glyf = ttFont[self.glyphTableTag]
 
         def get_read_item():
-            reverseGlyphMap = ttFont.getReverseGlyphMap()
             tableFormat = self.flags & 1
+            offsetSize = 2 if tableFormat == 0 else 4
+            gidByName = {glyph: gid for gid, glyph in enumerate(glyphs)}
+            # Byte offsets are relative to offsetToGlyphVariationData, so this
+            # is the largest range the table can hold.
+            available = len(data) - offsetToData
 
             def read_item(glyphName):
-                gid = reverseGlyphMap[glyphName]
-                offsetSize = 2 if tableFormat == 0 else 4
+                gid = gidByName[glyphName]
                 startOffset = GVAR_HEADER_SIZE + offsetSize * gid
                 endOffset = startOffset + offsetSize * 2
                 offsets = table__g_v_a_r.decompileOffsets_(
@@ -179,14 +186,46 @@ class table__g_v_a_r(DefaultTable.DefaultTable):
                     tableFormat=tableFormat,
                     glyphCount=1,
                 )
-                gvarData = data[offsetToData + offsets[0] : offsetToData + offsets[1]]
+                start, end = int(offsets[0]), int(offsets[1])
+                if start > end:
+                    raise TTLibError(
+                        "gvar glyph '%s' (gid %d): variation offsets are not "
+                        "monotonic (start %d > end %d)" % (glyphName, gid, start, end)
+                    )
+                if end > available:
+                    raise TTLibError(
+                        "gvar glyph '%s' (gid %d): variation data range [%d:%d] "
+                        "exceeds the table (offsetToGlyphVariationData %d + %d "
+                        "bytes, table size %d)"
+                        % (
+                            glyphName,
+                            gid,
+                            start,
+                            end,
+                            offsetToData,
+                            available,
+                            len(data),
+                        )
+                    )
+                gvarData = data[offsetToData + start : offsetToData + end]
                 if not gvarData:
                     return []
                 glyph = glyf[glyphName]
                 numPointsInGlyph = self.getNumPoints_(glyph)
-                return decompileGlyph_(
-                    self.gid_size, numPointsInGlyph, sharedCoords, axisTags, gvarData
-                )
+                try:
+                    return decompileGlyph_(
+                        self.gid_size,
+                        numPointsInGlyph,
+                        sharedCoords,
+                        axisTags,
+                        gvarData,
+                    )
+                except TTLibError as e:
+                    raise TTLibError(
+                        "gvar glyph '%s' (gid %d), variation data range "
+                        "[%d:%d] of %d bytes: %s"
+                        % (glyphName, gid, start, end, end - start, e)
+                    ) from None
 
             return read_item
 

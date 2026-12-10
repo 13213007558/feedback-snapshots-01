@@ -4,6 +4,7 @@ from fontTools.ttLib import TTFont, TTLibError, getTableClass, getTableModule, n
 import io
 import os
 import re
+import struct
 import unittest
 from fontTools.ttLib.tables.TupleVariation import TupleVariation
 
@@ -226,6 +227,99 @@ class GVARTableTest(unittest.TestCase):
         font, gvar = self.makeFont({})
         gvar.decompile(GVAR_DATA_EMPTY_VARIATIONS, font)
         self.assertEqual(gvar.variations, {".notdef": [], "space": [], "I": []})
+
+    def _decompileWithOffsets(self, offsets):
+        # Rebuild GVAR_DATA with a different offset table, shifting the
+        # glyph data so that the header's offsetToGlyphVariationData matches.
+        font, gvar = self.makeFont({})
+        font.lazy = True
+        headerSize = 20 + 2 * len(offsets)
+        header = bytearray(GVAR_DATA[:20])
+        header[12:14] = struct.pack(">H", len(offsets) - 1)  # glyphCount
+        header[16:20] = struct.pack(">I", headerSize)
+        offsetData = b"".join(struct.pack(">H", n >> 1) for n in offsets)
+        gvar.decompile(bytes(header) + offsetData + GVAR_DATA[28:], font)
+        return gvar
+
+    def test_decompile_offsets_beyond_table(self):
+        # The last glyph's range extends past the end of the table.
+        gvar = self._decompileWithOffsets([0, 0, 24, 200])
+        with self.assertRaisesRegex(
+            TTLibError,
+            r"glyph 'I' \(gid 2\).*range \[24:200\].*exceeds the table",
+        ):
+            gvar.variations["I"]
+
+    def test_decompile_offsets_not_monotonic(self):
+        gvar = self._decompileWithOffsets([0, 0, 24, 20])
+        with self.assertRaisesRegex(
+            TTLibError,
+            r"glyph 'I' \(gid 2\).*not monotonic \(start 24 > end 20\)",
+        ):
+            gvar.variations["I"]
+
+    def test_decompile_truncated_glyph_reports_glyph_and_range(self):
+        # A block whose tuple headers are longer than the offsetToData field
+        # they are supposed to fill is truncated. The parser must fail loudly,
+        # naming the glyph and its byte range, instead of returning a partial
+        # tuple set (which could make the glyph borrow its neighbour's bytes).
+        font, gvar = self.makeFont({})
+        font.lazy = True
+        data = bytearray(GVAR_DATA)
+        bodyStart = 28
+        blockStart = bodyStart + 24  # 'I' at [24:94]
+        # 'I' has a 28-byte offsetToData. Make its shared-point-numbers run
+        # two bytes longer than the space reserved for the headers.
+        data[blockStart + 28 : blockStart + 28 + 2] = b"\x01\x00"
+        gvar.decompile(bytes(data), font)
+        with self.assertRaisesRegex(
+            TTLibError, r"glyph 'I' \(gid 2\), variation data range \[24:94\]"
+        ):
+            gvar.variations["I"]
+        # Healthy glyphs in the same table are unaffected.
+        self.assertVariationsAlmostEqual(
+            {".notdef": gvar.variations[".notdef"], "space": gvar.variations["space"]},
+            {".notdef": [], "space": GVAR_VARIATIONS["space"]},
+        )
+
+    def test_decompile_truncated_glyph_does_not_borrow_neighbour(self):
+        # End-to-end reproduction from a real font: remove 50 bytes from the
+        # head of glyph 'e''s block. What remains still parses as a complete
+        # (but wrong) one-tuple store, so it used to be accepted and drew a
+        # different glyph's change at non-default locations. Now it must
+        # report the glyph and its byte range, while earlier glyphs stay usable.
+        src = os.path.join(
+            os.path.dirname(__file__), "data", "Amstelvar-avar2.subset.ttf"
+        )
+        raw = bytearray(open(src, "rb").read())
+        numTables = struct.unpack(">H", raw[4:6])[0]
+        gvarEntry = next(
+            12 + 16 * i
+            for i in range(numTables)
+            if raw[12 + 16 * i : 16 + 16 * i] == b"gvar"
+        )
+        gvarOffset = struct.unpack(">I", raw[gvarEntry + 8 : gvarEntry + 12])[0]
+        gvarLength = struct.unpack(">I", raw[gvarEntry + 12 : gvarEntry + 16])[0]
+        gv = bytes(raw[gvarOffset : gvarOffset + gvarLength])
+        offsetToData = struct.unpack(">I", gv[16:20])[0]
+        glyphCount = struct.unpack(">H", gv[12:14])[0]
+        offsets = [
+            2 * int.from_bytes(gv[20 + 2 * i : 22 + 2 * i], "big")
+            for i in range(glyphCount + 1)
+        ]
+        gid = 2  # .notdef, T, e, s, t
+        blockStart = gvarOffset + offsetToData + offsets[gid]
+        del raw[blockStart : blockStart + 50]
+        struct.pack_into(">I", raw, gvarEntry + 12, gvarLength - 50)
+        font = TTFont(io.BytesIO(bytes(raw)), lazy=True)
+        with self.assertRaisesRegex(
+            TTLibError,
+            r"glyph 'e' \(gid 2\), variation data range "
+            r"\[%d:%d\]" % (offsets[gid], offsets[gid + 1]),
+        ):
+            font["gvar"].variations["e"]
+        # The healthy glyph before the damaged block is untouched.
+        self.assertEqual(len(font["gvar"].variations["T"]), 13)
 
     def makeStaticFont(self, variations):
         # A static VARC font keeps 'gvar' but has no 'fvar'; its axes are then
