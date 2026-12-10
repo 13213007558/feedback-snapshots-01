@@ -386,4 +386,136 @@ class ZipInputStreamTest < Minitest::Test
       assert_equal(Encoding::BINARY, zis.readline.encoding)
     end
   end
+
+  def test_each_stream_from_a_shared_string_io_has_an_independent_position
+    archive = build_two_entry_archive
+    first_offset, second_offset = entry_offsets(archive)
+    shared_io = StringIO.new(archive)
+
+    first = Zip::InputStream.new(shared_io, offset: first_offset)
+    first.get_next_entry
+    second = Zip::InputStream.new(shared_io, offset: second_offset)
+    second.get_next_entry
+
+    assert_equal(@first_content.byteslice(0, 100), first.read(100))
+    assert_equal(@second_content.byteslice(0, 100), second.read(100))
+
+    assert_equal(@first_content.byteslice(100..), first.read)
+    assert_equal(@second_content.byteslice(100..), second.read)
+  ensure
+    first&.close
+    second&.close
+  end
+
+  def test_failure_on_one_stream_does_not_move_the_other_stream
+    archive = build_two_entry_archive
+    first_offset, = entry_offsets(archive)
+    shared_io = StringIO.new(archive)
+
+    healthy = Zip::InputStream.new(shared_io, offset: first_offset)
+    healthy.get_next_entry
+    broken = Zip::InputStream.new(StringIO.new(truncated_archive(@second_content)))
+    broken.get_next_entry
+
+    assert_raises(Zip::DecompressionError) { broken.read }
+    assert_equal(@first_content, healthy.read)
+  ensure
+    healthy&.close
+    broken&.close
+  end
+
+  def test_closing_one_stream_does_not_affect_the_other_stream
+    archive = build_two_entry_archive
+    first_offset, second_offset = entry_offsets(archive)
+    shared_io = StringIO.new(archive)
+
+    first = Zip::InputStream.new(shared_io, offset: first_offset)
+    first.get_next_entry
+    second = Zip::InputStream.new(shared_io, offset: second_offset)
+    second.get_next_entry
+
+    first.close
+    assert_equal(@second_content, second.read)
+  ensure
+    second&.close
+  end
+
+  def test_streams_stay_independent_in_either_access_order
+    archive = build_two_entry_archive
+    first_offset, second_offset = entry_offsets(archive)
+
+    [[first_offset, second_offset], [second_offset, first_offset]].each do |a, b|
+      shared_io = StringIO.new(archive)
+      stream_a = Zip::InputStream.new(shared_io, offset: a)
+      stream_b = Zip::InputStream.new(shared_io, offset: b)
+      stream_a.get_next_entry
+      stream_b.get_next_entry
+
+      expected_a = a == first_offset ? @first_content : @second_content
+      expected_b = b == first_offset ? @first_content : @second_content
+
+      assert_equal(expected_a.byteslice(0, 50), stream_a.read(50))
+      assert_equal(expected_b.byteslice(0, 50), stream_b.read(50))
+      assert_equal(expected_a.byteslice(50..), stream_a.read)
+      assert_equal(expected_b.byteslice(50..), stream_b.read)
+    ensure
+      stream_a&.close
+      stream_b&.close
+    end
+  end
+
+  def test_open_buffer_file_handles_are_independent
+    require 'zip/filesystem'
+
+    archive = build_two_entry_archive
+
+    Zip::File.open_buffer(StringIO.new(archive)) do |zip_file|
+      healthy = zip_file.file.open('first.txt')
+      assert_equal(@first_content.byteslice(0, 100), healthy.read(100))
+
+      broken_stream = Zip::InputStream.new(StringIO.new(truncated_archive(@second_content)))
+      broken_stream.get_next_entry
+      assert_raises(Zip::DecompressionError) { broken_stream.read }
+
+      assert_equal(@first_content.byteslice(100..), healthy.read)
+    ensure
+      healthy&.close
+    end
+  end
+
+  private
+
+  def build_two_entry_archive
+    random = Random.new(1234)
+    @first_content = Array.new(50_000) { random.rand(256) }.pack('C*')
+    @second_content = Array.new(50_000) { random.rand(256) }.pack('C*')
+
+    Zip::OutputStream.write_buffer do |output|
+      output.put_next_entry('first.txt')
+      output.write(@first_content)
+      output.put_next_entry('second.txt')
+      output.write(@second_content)
+    end.string
+  end
+
+  # A single-entry archive whose deflate stream is cut short. It has no
+  # central directory, so it is only readable straight through an
+  # InputStream, which is enough to exercise a failing, truncated member.
+  def truncated_archive(content)
+    source = Zip::OutputStream.write_buffer do |output|
+      output.put_next_entry('truncated.txt')
+      output.write(content)
+    end.string
+    source.byteslice(0, source.index("PK\x01\x02".b) - 1000)
+  end
+
+  def entry_offsets(archive)
+    offsets = []
+    scanner = 0
+    while (index = archive.index("PK\x03\x04".b, scanner))
+      offsets << index
+      scanner = index + 4
+    end
+    offsets
+  end
 end

@@ -143,7 +143,16 @@ module Zip
 
     def get_io(io_or_file, offset = 0) # :nodoc:
       if io_or_file.respond_to?(:seek)
-        io = io_or_file.dup
+        io = if io_or_file.kind_of?(::StringIO)
+               # `StringIO#dup` (and `#clone`) keep the position pointer shared
+               # with the original, so two input streams opened from the same
+               # StringIO would move each other's position. Wrap the underlying
+               # string in a fresh StringIO instead, so each stream owns its
+               # own position.
+               ::StringIO.new(io_or_file.string)
+             else
+               io_or_file.dup
+             end
         io.seek(offset, ::IO::SEEK_SET)
         io
       else
