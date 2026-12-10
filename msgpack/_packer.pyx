@@ -105,7 +105,11 @@ cdef class Packer:
     cdef object _default
     cdef object _berrors
     cdef const char *unicode_errors
-    cdef size_t exports  # number of exported buffers
+    cdef size_t exports  # exports of the current buffer generation
+    cdef size_t _buf_size  # allocation size of the current buffer
+    cdef int _generation
+    cdef list _retired  # [(addr, size, generation, pending exports), ...]
+    cdef bint _packing
     cdef bint strict_types
     cdef bint use_float
     cdef bint autoreset
@@ -117,16 +121,90 @@ cdef class Packer:
             raise MemoryError("Unable to allocate internal buffer.")
         self.pk.buf_size = buf_size
         self.pk.length = 0
+        self._buf_size = buf_size
         self.exports = 0
+        self._generation = 0
+        self._retired = []
+        self._packing = False
 
     def __dealloc__(self):
         PyMem_Free(self.pk.buf)
         self.pk.buf = NULL
+        cdef size_t ptr
+        for entry in self._retired:
+            ptr = entry[1]
+            PyMem_Free(<void*>ptr)
+        self._retired = []
         assert self.exports == 0
 
     cdef _check_exports(self):
         if self.exports > 0:
             raise BufferError("Existing exports of data: Packer cannot be changed")
+
+    cdef _check_not_packing(self):
+        if self._packing:
+            raise BufferError("Packer cannot be changed while packing is in progress")
+
+    cdef _retire_buffer(self):
+        """Swap in a fresh allocation, keeping any exported block alive.
+
+        An exported view points at the current block, so the block must not
+        be freed, reallocated, or reused while that view is alive.  Copying
+        the bytes over and retiring the block guarantees that the published
+        frame stays byte-for-byte identical.
+        """
+        cdef size_t length = self.pk.length
+        cdef size_t new_size = self._buf_size
+        cdef char* new_buf
+        if self.exports > 0:
+            if new_size < length:
+                new_size = length
+            new_buf = <char*> PyMem_Malloc(new_size)
+            if new_buf == NULL:
+                raise MemoryError("Unable to allocate internal buffer.")
+            if length:
+                memcpy(new_buf, self.pk.buf, length)
+            self._retired.append([self._generation,
+                                  <size_t><void*>self.pk.buf,
+                                  self._buf_size, self.exports])
+            self._generation += 1
+            self.exports = 0
+            self.pk.buf = new_buf
+            self.pk.buf_size = new_size
+            self._buf_size = new_size
+
+    cdef _release_retired_addr(self, size_t addr):
+        cdef int i
+        cdef size_t ptr
+        cdef list entry
+        for i in range(len(self._retired)):
+            entry = self._retired[i]
+            if entry[1] == addr:
+                entry[3] -= 1
+                if entry[3] == 0:
+                    ptr = entry[1]
+                    PyMem_Free(<void*>ptr)
+                    del self._retired[i]
+                return
+
+    cdef int _pack_transaction(self, object obj, int nest_limit) except -1:
+        cdef size_t start = self.pk.length
+        cdef int ret
+        self._check_not_packing()
+        self._retire_buffer()
+        self._packing = True
+        try:
+            ret = self._pack(obj, nest_limit)
+        except:
+            # Discard only the bytes of the failed object; anything that was
+            # already in the buffer stays intact.
+            self.pk.length = start
+            raise
+        finally:
+            self._packing = False
+        if ret:
+            raise RuntimeError("internal error")
+        return 0
 
     @cython.critical_section
     def __init__(self, *, default=None,
@@ -271,27 +349,24 @@ cdef class Packer:
 
     @cython.critical_section
     def pack(self, object obj):
-        cdef int ret
-        self._check_exports()
-        try:
-            ret = self._pack(obj, DEFAULT_RECURSE_LIMIT)
-        except:
-            self.pk.length = 0
-            raise
-        if ret:  # should not happen.
-            raise RuntimeError("internal error")
+        self._pack_transaction(obj, DEFAULT_RECURSE_LIMIT)
         if self.autoreset:
             buf = PyBytes_FromStringAndSize(self.pk.buf, self.pk.length)
             self.pk.length = 0
             return buf
-
     @cython.critical_section
     def pack_ext_type(self, typecode, data):
-        self._check_exports()
+        cdef size_t start = self.pk.length
+        self._check_not_packing()
+        self._retire_buffer()
         if len(data) > ITEM_LIMIT:
             raise ValueError("ext data too large")
-        msgpack_pack_ext(&self.pk, typecode, len(data))
-        msgpack_pack_raw_body(&self.pk, data, len(data))
+        try:
+            msgpack_pack_ext(&self.pk, typecode, len(data))
+            msgpack_pack_raw_body(&self.pk, data, len(data))
+        except:
+            self.pk.length = start
+            raise
         if self.autoreset:
             buf = PyBytes_FromStringAndSize(self.pk.buf, self.pk.length)
             self.pk.length = 0
@@ -299,12 +374,18 @@ cdef class Packer:
 
     @cython.critical_section
     def pack_array_header(self, long long size):
-        self._check_exports()
+        cdef size_t start = self.pk.length
+        self._check_not_packing()
+        self._retire_buffer()
         if size < 0:
             raise ValueError("array size must be non-negative")
         if size > ITEM_LIMIT:
             raise ValueError("array too large")
-        msgpack_pack_array(&self.pk, size)
+        try:
+            msgpack_pack_array(&self.pk, size)
+        except:
+            self.pk.length = start
+            raise
         if self.autoreset:
             buf = PyBytes_FromStringAndSize(self.pk.buf, self.pk.length)
             self.pk.length = 0
@@ -312,12 +393,18 @@ cdef class Packer:
 
     @cython.critical_section
     def pack_map_header(self, long long size):
-        self._check_exports()
+        cdef size_t start = self.pk.length
+        self._check_not_packing()
+        self._retire_buffer()
         if size < 0:
             raise ValueError("map size must be non-negative")
         if size > ITEM_LIMIT:
             raise ValueError("map too learge")
-        msgpack_pack_map(&self.pk, size)
+        try:
+            msgpack_pack_map(&self.pk, size)
+        except:
+            self.pk.length = start
+            raise
         if self.autoreset:
             buf = PyBytes_FromStringAndSize(self.pk.buf, self.pk.length)
             self.pk.length = 0
@@ -331,14 +418,24 @@ cdef class Packer:
         *pairs* should be a sequence of pairs.
         (`len(pairs)` and `for k, v in pairs:` should be supported.)
         """
-        self._check_exports()
+        cdef size_t start = self.pk.length
+        cdef object k, v
+        self._check_not_packing()
+        self._retire_buffer()
         size = len(pairs)
         if size > ITEM_LIMIT:
             raise ValueError("map too large")
-        msgpack_pack_map(&self.pk, size)
-        for k, v in pairs:
-            self._pack(k)
-            self._pack(v)
+        self._packing = True
+        try:
+            msgpack_pack_map(&self.pk, size)
+            for k, v in pairs:
+                self._pack(k)
+                self._pack(v)
+        except:
+            self.pk.length = start
+            raise
+        finally:
+            self._packing = False
         if self.autoreset:
             buf = PyBytes_FromStringAndSize(self.pk.buf, self.pk.length)
             self.pk.length = 0
@@ -350,12 +447,15 @@ cdef class Packer:
 
         This method is useful only when autoreset=False.
         """
-        self._check_exports()
+        self._check_not_packing()
+        self._retire_buffer()
         self.pk.length = 0
 
     @cython.critical_section
     def bytes(self):
         """Return internal buffer contents as bytes object"""
+        if self._packing:
+            raise BufferError("Packer cannot be read while packing is in progress")
         return PyBytes_FromStringAndSize(self.pk.buf, self.pk.length)
 
     def getbuffer(self):
@@ -367,9 +467,16 @@ cdef class Packer:
 
     @cython.critical_section
     def __getbuffer__(self, Py_buffer *buffer, int flags):
+        if self._packing:
+            raise BufferError("Packer cannot be read while packing is in progress")
         PyBuffer_FillInfo(buffer, self, self.pk.buf, self.pk.length, 1, flags)
         self.exports += 1
 
     @cython.critical_section
     def __releasebuffer__(self, Py_buffer *buffer):
-        self.exports -= 1
+        cdef size_t addr = <size_t>buffer.buf
+        if addr == <size_t><void*>self.pk.buf:
+            if self.exports > 0:
+                self.exports -= 1
+        else:
+            self._release_retired_addr(addr)

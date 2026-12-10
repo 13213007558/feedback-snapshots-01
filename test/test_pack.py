@@ -6,6 +6,7 @@ from collections import OrderedDict
 from io import BytesIO
 
 import pytest
+from pytest import raises
 
 from msgpack import Packer, Unpacker, packb, unpackb
 
@@ -220,3 +221,53 @@ def test_buf_size_is_converted_once():
     buf_size = Counting()
     Packer(buf_size=buf_size)
     assert buf_size.count == 1
+
+
+class _Unsupported:
+    """Deliberately not msgpack-serializable."""
+
+
+def test_pack_failure_discards_only_the_failed_object():
+    packer = Packer(autoreset=False)
+    packer.pack({"healthy": 1})
+    expected = packer.bytes()
+
+    with raises(TypeError):
+        packer.pack({"broken": _Unsupported()})
+    assert packer.bytes() == expected
+
+    with raises(TypeError):
+        packer.pack_map_pairs([("ok", 1), ("broken", _Unsupported())])
+    assert packer.bytes() == expected
+
+    # A later healthy object must not inherit any partial bytes.
+    packer.pack({"next": 2})
+    unpacker = Unpacker()
+    unpacker.feed(packer.bytes())
+    assert unpacker.unpack() == {"healthy": 1}
+    assert unpacker.unpack() == {"next": 2}
+
+
+def test_pack_map_pairs_failure_leaves_no_frame():
+    packer = Packer()
+    with raises(TypeError):
+        packer.pack_map_pairs([("ok", 1), ("broken", _Unsupported())])
+    assert packer.pack({"healthy": 2}) == packb({"healthy": 2})
+
+
+def test_exported_buffer_survives_later_packing():
+    packer = Packer(autoreset=False)
+    packer.pack({"first": b"A" * 4096})
+    view = packer.getbuffer()
+    published = bytes(view)
+
+    # Growing the buffer, failing a pack, and resetting must not touch the
+    # bytes already handed to another thread.
+    packer.pack({"second": b"B" * 4096})
+    with raises(TypeError):
+        packer.pack({"broken": _Unsupported()})
+    packer.reset()
+    packer.pack({"third": 3})
+
+    assert bytes(view) == published
+    view.release()

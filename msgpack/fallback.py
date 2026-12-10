@@ -695,9 +695,37 @@ class Packer:
         self._buffer = BytesIO()
         self._datetime = bool(datetime)
         self._unicode_errors = unicode_errors or "strict"
+        self._packing = False
+        self._exports = 0
         if default is not None and not callable(default):
             raise TypeError("default must be callable")
         self._default = default
+
+    def _check_packable(self):
+        if self._packing:
+            raise BufferError("Packer cannot be changed while packing is in progress")
+
+    def _load_buffer(self, data):
+        """Replace the builder and position it at the end for appending."""
+        buf = BytesIO()
+        if data:
+            buf.write(data)
+        self._buffer = buf
+
+    def _buffer_end(self):
+        if _USING_STRINGBUILDER:
+            return len(self._buffer.getvalue())
+        return self._buffer.tell()
+
+    def _rollback(self, start):
+        """Drop bytes written after *start*, keeping earlier data intact."""
+        if _USING_STRINGBUILDER:
+            self._load_buffer(self._buffer.getvalue()[:start])
+        elif self._buffer.tell() != start:
+            # Packing is exclusive; a published view points at the previous
+            # builder, never at the one being truncated here.
+            self._buffer.seek(start)
+            self._buffer.truncate()
 
     def _pack(
         self,
@@ -824,19 +852,44 @@ class Packer:
 
             raise TypeError(f"Cannot serialize {obj!r}")
 
-    def pack(self, obj):
+    def _retire_buffer(self):
+        """Swap in a fresh builder before mutating an exported one.
+
+        The old ``BytesIO`` stays alive through the view it handed out, so the
+        consumer keeps seeing exactly the bytes that were published.
+        """
+        if self._exports > 0:
+            self._load_buffer(self._buffer.getvalue())
+            self._exports = 0
+
+    def _pack_in_buffer(self, obj, n=None, pairs=None):
+        """Pack one unit as a transaction; discard its bytes if it fails."""
+        self._check_packable()
+        self._retire_buffer()
+        start = self._buffer_end()
+        self._packing = True
         try:
-            self._pack(obj)
+            if pairs is not None:
+                self._pack_map_pairs(n, pairs)
+            elif n is not None:
+                self._pack_array_header(n)
+            else:
+                self._pack(obj)
         except:
-            self._buffer = BytesIO()  # force reset
+            self._rollback(start)
             raise
+        finally:
+            self._packing = False
+
+    def pack(self, obj):
+        self._pack_in_buffer(obj)
         if self._autoreset:
             ret = self._buffer.getvalue()
             self._buffer = BytesIO()
             return ret
 
     def pack_map_pairs(self, pairs):
-        self._pack_map_pairs(len(pairs), pairs)
+        self._pack_in_buffer(None, n=len(pairs), pairs=pairs)
         if self._autoreset:
             ret = self._buffer.getvalue()
             self._buffer = BytesIO()
@@ -847,6 +900,7 @@ class Packer:
             raise ValueError("array size must be non-negative")
         if n >= 2**32:
             raise ValueError
+        self._check_packable()
         self._pack_array_header(n)
         if self._autoreset:
             ret = self._buffer.getvalue()
@@ -858,6 +912,7 @@ class Packer:
             raise ValueError("map size must be non-negative")
         if n >= 2**32:
             raise ValueError
+        self._check_packable()
         self._pack_map_header(n)
         if self._autoreset:
             ret = self._buffer.getvalue()
@@ -874,24 +929,33 @@ class Packer:
         L = len(data)
         if L > 0xFFFFFFFF:
             raise ValueError("Too large data")
-        if L == 1:
-            self._buffer.write(b"\xd4")
-        elif L == 2:
-            self._buffer.write(b"\xd5")
-        elif L == 4:
-            self._buffer.write(b"\xd6")
-        elif L == 8:
-            self._buffer.write(b"\xd7")
-        elif L == 16:
-            self._buffer.write(b"\xd8")
-        elif L <= 0xFF:
-            self._buffer.write(b"\xc7" + struct.pack("B", L))
-        elif L <= 0xFFFF:
-            self._buffer.write(b"\xc8" + struct.pack(">H", L))
-        else:
-            self._buffer.write(b"\xc9" + struct.pack(">I", L))
-        self._buffer.write(struct.pack("B", typecode))
-        self._buffer.write(data)
+        self._check_packable()
+        start = self._buffer_end()
+        self._packing = True
+        try:
+            if L == 1:
+                self._buffer.write(b"\xd4")
+            elif L == 2:
+                self._buffer.write(b"\xd5")
+            elif L == 4:
+                self._buffer.write(b"\xd6")
+            elif L == 8:
+                self._buffer.write(b"\xd7")
+            elif L == 16:
+                self._buffer.write(b"\xd8")
+            elif L <= 0xFF:
+                self._buffer.write(b"\xc7" + struct.pack("B", L))
+            elif L <= 0xFFFF:
+                self._buffer.write(b"\xc8" + struct.pack(">H", L))
+            else:
+                self._buffer.write(b"\xc9" + struct.pack(">I", L))
+            self._buffer.write(struct.pack("B", typecode))
+            self._buffer.write(data)
+        except:
+            self._rollback(start)
+            raise
+        finally:
+            self._packing = False
         if self._autoreset:
             ret = self._buffer.getvalue()
             self._buffer = BytesIO()
@@ -947,6 +1011,7 @@ class Packer:
 
     def bytes(self):
         """Return internal buffer contents as bytes object"""
+        self._check_packable()
         return self._buffer.getvalue()
 
     def reset(self):
@@ -954,11 +1019,16 @@ class Packer:
 
         This method is useful only when autoreset=False.
         """
+        self._check_packable()
+        # Replace the builder instead of truncating it: an outstanding
+        # getbuffer() view keeps the old bytes alive and unchanged.
         self._buffer = BytesIO()
+        self._exports = 0
 
     def getbuffer(self):
         """Return view of internal buffer."""
         if _USING_STRINGBUILDER:
             return memoryview(self.bytes())
         else:
+            self._exports += 1
             return self._buffer.getbuffer()

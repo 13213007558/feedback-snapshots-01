@@ -1,3 +1,18 @@
+# Unreleased
+
+- Keep exported ``Packer`` frames immutable.  A view from ``getbuffer()`` (or
+  the buffer protocol) remains byte-for-byte valid while later ``pack()``,
+  ``pack_*()``, ``reset()``, or a failed ``pack()`` run on the same packer.
+  The packer now retires an exported allocation and continues in a new one,
+  in both the C extension and the pure Python implementation.  Reading the
+  packer itself while a ``pack()`` call is in progress raises ``BufferError``.
+- Make a failed ``Packer.pack()`` final: only the bytes of the failed object
+  are rolled back.  Previously the whole buffer was discarded, losing earlier
+  healthy records, and ``pack_map_pairs()`` left partial bytes that merged
+  into the next frame and decoded as a different object.  The same rollback
+  now applies to ``pack_map_pairs()``, ``pack_ext_type()``, and the
+  ``pack_*_header()`` methods.
+
 # 1.2.4
 
 Release Date: 2026-10-27
