@@ -21,6 +21,22 @@ Revision 0.7.0, released XX-XX-2026
   qualifies for a private advisory and a CVE versus what is handled
   as an ordinary public bug report
   [issue #96](https://github.com/pyasn1/pyasn1/issues/96)
+- Fixed BER/CER/DER decoding of constructed values over non-seekable
+  streams corrupting results once the stream cache exceeded
+  ``io.DEFAULT_BUFFER_SIZE``. ``CachingStreamWrapper`` used to renumber
+  the stream when dropping consumed cache data, invalidating every
+  position the constructed decoders had captured: the decoded value of a
+  large constructed BIT STRING or OCTET STRING depended on chunk arrival
+  boundaries, and bytes belonging to subsequent records could be
+  consumed. Stream positions are now absolute and stay valid across
+  cache drops, while the cache itself remains bounded
+- Fixed truncated constructed BIT STRING decoding failing with a bare
+  ``EndOfStreamError`` carrying no detail. The decoder now reports the
+  1-based index of the fragment it was reading when the stream ended
+- Fixed ``BitString.prettyPrint()`` raising ``ValueError`` on values
+  whose decimal rendering exceeds the interpreter integer-to-string
+  conversion limit (Python 3.11+). It now falls back to hexadecimal,
+  matching the ``Tag`` repr guard
 
 Revision 0.6.5, released 26-10-2026
 ---------------------------------------

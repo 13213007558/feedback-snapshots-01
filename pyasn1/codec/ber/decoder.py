@@ -270,17 +270,26 @@ class BitStringPayloadDecoder(AbstractSimplePayloadDecoder):
 
         assembled = bytearray()
         bitLength = 0
+        fragments = 0
 
         current_position = substrate.tell()
 
         while substrate.tell() - current_position < length:
-            for component in decodeFun(
-                    substrate, self.protoComponent, substrateFun=substrateFun,
-                    **options):
-                if isinstance(component, SubstrateUnderrunError):
-                    yield component
+            try:
+                for component in decodeFun(
+                        substrate, self.protoComponent, substrateFun=substrateFun,
+                        **options):
+                    if isinstance(component, SubstrateUnderrunError):
+                        yield component
+
+            except error.EndOfStreamError:
+                raise error.EndOfStreamError(
+                    'Truncated constructed BIT STRING: stream ended '
+                    'at fragment %d' % (fragments + 1)
+                )
 
             bitLength = self._appendFragment(assembled, component, bitLength)
+            fragments += 1
 
         bitString = self.protoComponent.fromOctetString(
             assembled, internalFormat=True, padding=(-bitLength) % 8
@@ -306,23 +315,32 @@ class BitStringPayloadDecoder(AbstractSimplePayloadDecoder):
 
         assembled = bytearray()
         bitLength = 0
+        fragments = 0
 
         while True:  # loop over fragments
 
-            for component in decodeFun(
-                    substrate, self.protoComponent, substrateFun=substrateFun,
-                    allowEoo=True, **options):
+            try:
+                for component in decodeFun(
+                        substrate, self.protoComponent, substrateFun=substrateFun,
+                        allowEoo=True, **options):
 
-                if component is eoo.endOfOctets:
-                    break
+                    if component is eoo.endOfOctets:
+                        break
 
-                if isinstance(component, SubstrateUnderrunError):
-                    yield component
+                    if isinstance(component, SubstrateUnderrunError):
+                        yield component
+
+            except error.EndOfStreamError:
+                raise error.EndOfStreamError(
+                    'Truncated constructed BIT STRING: stream ended '
+                    'at fragment %d' % (fragments + 1)
+                )
 
             if component is eoo.endOfOctets:
                 break
 
             bitLength = self._appendFragment(assembled, component, bitLength)
+            fragments += 1
 
         bitString = self.protoComponent.fromOctetString(
             assembled, internalFormat=True, padding=(-bitLength) % 8

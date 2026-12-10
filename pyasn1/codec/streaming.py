@@ -19,11 +19,17 @@ class CachingStreamWrapper(io.IOBase):
 
     The read bytes are kept in an internal cache until
     setting _markedPosition which may reset the cache.
+
+    Positions reported by `tell` and accepted by `seek` are absolute
+    stream positions: they keep growing monotonically even when the
+    internal cache is trimmed, so positions captured before a cache
+    reset remain valid afterwards.
     """
     def __init__(self, raw):
         self._raw = raw
         self._cache = io.BytesIO()
         self._markedPosition = 0
+        self._offset = 0
 
     def peek(self, n):
         result = self.read(n)
@@ -35,7 +41,10 @@ class CachingStreamWrapper(io.IOBase):
 
     def seek(self, n=-1, whence=os.SEEK_SET):
         # Note that this not safe for seeking forward.
-        return self._cache.seek(n, whence)
+        if whence == os.SEEK_SET:
+            n -= self._offset
+
+        return self._cache.seek(n, whence) + self._offset
 
     def read(self, n=-1):
         read_from_cache = self._cache.read(n)
@@ -69,13 +78,15 @@ class CachingStreamWrapper(io.IOBase):
 
         # Whenever we set _marked_position, we know for sure
         # that we will not return back, and thus it is
-        # safe to drop all cached data.
+        # safe to drop all cached data. Absolute positions are
+        # preserved by accumulating the number of dropped octets
+        # in _offset.
         if self._cache.tell() > io.DEFAULT_BUFFER_SIZE:
+            self._offset += self._cache.tell()
             self._cache = io.BytesIO(self._cache.read())
-            self._markedPosition = 0
 
     def tell(self):
-        return self._cache.tell()
+        return self._cache.tell() + self._offset
 
 
 def asSeekableStream(substrate):

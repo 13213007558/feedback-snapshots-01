@@ -153,6 +153,18 @@ class BitStringDecoderTestCase(BaseTestCase):
             bytes((3, 3, 1, 169, 138))
         ) == ((1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1), b'')
 
+    def testEmptyDefMode(self):
+        value, rest = decoder.decode(bytes((3, 1, 0)))
+        assert value == univ.BitString(())
+        assert len(value) == 0
+        assert rest == b''
+
+    def testEmptyIndefModeChunked(self):
+        value, rest = decoder.decode(bytes((35, 128, 0, 0)))
+        assert value == univ.BitString(())
+        assert len(value) == 0
+        assert rest == b''
+
     def testIndefMode(self):
         assert decoder.decode(
             bytes((3, 3, 1, 169, 138))
@@ -220,6 +232,121 @@ class BitStringDecoderTestCase(BaseTestCase):
             pass
         else:
             assert 0, 'accepted mis-encoded bit-string constructed out of an integer'
+
+
+class ConstructedBitStringTruncationTestCase(BaseTestCase):
+    # Each substrate declares more content than it carries: the final
+    # fragment (03 02 01 8a) or the end-of-octets sentinel never arrives
+    def testDefModeMissingFinalFragment(self):
+        try:
+            decoder.decode(bytes((35, 8, 3, 2, 0, 169)))
+        except error.PyAsn1Error as exc:
+            assert 'fragment 2' in str(exc)
+        else:
+            assert 0, 'truncated constructed bit-string decoded'
+
+    def testIndefModeMissingFinalFragment(self):
+        try:
+            decoder.decode(bytes((35, 128, 3, 2, 0, 169)))
+        except error.PyAsn1Error as exc:
+            assert 'fragment 2' in str(exc)
+        else:
+            assert 0, 'truncated constructed bit-string decoded'
+
+    def testIndefModeMissingEndOfOctets(self):
+        try:
+            decoder.decode(bytes((35, 128, 3, 2, 0, 169, 3, 2, 1, 138)))
+        except error.PyAsn1Error as exc:
+            assert 'fragment 3' in str(exc)
+        else:
+            assert 0, 'truncated constructed bit-string decoded'
+
+
+class ConstructedBitStringStreamTestCase(BaseTestCase):
+    class ChunkedStream(io.RawIOBase):
+        """Non-seekable stream serving the substrate in fixed-size chunks."""
+        def __init__(self, substrate, chunkSize):
+            self._substrate = substrate
+            self._chunkSize = chunkSize
+            self._position = 0
+
+        def readable(self):
+            return True
+
+        def seekable(self):
+            return False
+
+        def read(self, size=-1):
+            if size == -1:
+                size = len(self._substrate) - self._position
+            size = min(size, self._chunkSize,
+                       len(self._substrate) - self._position)
+            if size <= 0:
+                return b''
+            chunk = self._substrate[self._position:self._position + size]
+            self._position += size
+            return chunk
+
+    @staticmethod
+    def decodeAll(stream):
+        return [asn1Object for asn1Object in decoder.StreamingDecoder(stream)
+                if not isinstance(asn1Object, error.SubstrateUnderrunError)]
+
+    def testChunkBoundariesDoNotMatter(self):
+        # 3000 single-octet fragments (8 bits each) assemble into a
+        # 24000-bit string; the 12k of content pushes the stream
+        # wrapper cache past its drop threshold
+        fragments = bytes((3, 2, 0, 169)) * 3000
+        record = b'\x23' + encode_length(len(fragments)) + fragments
+        nextRecord = bytes((3, 3, 1, 169, 138))
+        substrate = record + nextRecord
+
+        expected = univ.BitString.fromOctetString(bytes((169,)) * 3000)
+        expectedNext = univ.BitString.fromOctetString(
+            bytes((169, 138)), padding=1)
+
+        for chunkSize in (1, 100, 4096, 8192, 8193, 20000):
+            decoded = self.decodeAll(self.ChunkedStream(substrate, chunkSize))
+
+            assert len(decoded) == 2
+            assert decoded[0] == expected
+            assert len(decoded[0]) == 24000
+            assert decoded[1] == expectedNext
+            assert len(decoded[1]) == 15
+
+    def testTruncatedRecordNamesFragment(self):
+        # declares one more fragment than it carries
+        fragments = bytes((3, 2, 0, 169)) * 3000
+        record = b'\x23' + encode_length(len(fragments) + 4) + fragments
+
+        try:
+            self.decodeAll(self.ChunkedStream(record, 4096))
+        except error.PyAsn1Error as exc:
+            assert 'fragment 3001' in str(exc)
+        else:
+            assert 0, 'truncated constructed bit-string decoded'
+
+    def testBulkImportCacheStaysBounded(self):
+        # 8 MiB bulk import of constructed records: the stream wrapper
+        # cache must stay near its drop threshold rather than
+        # accumulating the whole import
+        fragment = b'\x03' + encode_length(1025) + b'\x00' + bytes((169,)) * 1024
+        record = b'\x23' + encode_length(len(fragment)) + fragment
+        recordCount = (8 * 1024 * 1024) // len(record)
+        substrate = record * recordCount
+
+        stream = streaming.CachingStreamWrapper(
+            self.ChunkedStream(substrate, 65536))
+
+        decoded = 0
+        for asn1Object in decoder.StreamingDecoder(stream):
+            if isinstance(asn1Object, error.SubstrateUnderrunError):
+                continue
+            decoded += 1
+            assert (len(stream._cache.getvalue()) <=
+                    2 * io.DEFAULT_BUFFER_SIZE)
+
+        assert decoded == recordCount
 
 
 class OctetStringDecoderTestCase(BaseTestCase):

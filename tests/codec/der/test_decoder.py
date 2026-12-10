@@ -54,6 +54,16 @@ class BitStringDecoderTestCase(BaseTestCase):
         assert len(value) == 13
         assert rest == b''
 
+    def testSchemaDrivenMissingFinalFragment(self):
+        # declares a final fragment (03 02 01 8a) that never arrives
+        try:
+            decoder.decode(bytes((35, 8, 3, 2, 0, 169)),
+                           asn1Spec=univ.BitString())
+        except PyAsn1Error as exc:
+            assert 'fragment 2' in str(exc)
+        else:
+            assert 0, 'truncated constructed bit-string decoded'
+
 
 class OctetStringDecoderTestCase(BaseTestCase):
     def testShortMode(self):

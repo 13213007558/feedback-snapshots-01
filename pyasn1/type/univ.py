@@ -453,6 +453,16 @@ class BitString(base.SimpleAsn1Type):
     def __str__(self):
         return self.asBinary()
 
+    def prettyOut(self, value):
+        # Decimal rendering of a huge bit string can exceed the
+        # interpreter's integer-to-string conversion limit
+        # (sys.get_int_max_str_digits(), Python 3.11+) and raise
+        # ValueError; hexadecimal is not limited
+        try:
+            return str(value)
+        except ValueError:
+            return hex(value)
+
     def __eq__(self, other):
         other = self.prettyIn(other)
         return self is other or self._value == other and len(self._value) == len(other)

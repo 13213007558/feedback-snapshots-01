@@ -58,10 +58,32 @@ class CachingStreamWrapperTestCase(BaseTestCase):
         wrapper.read(io.DEFAULT_BUFFER_SIZE)
         assert wrapper.tell() == 10 + io.DEFAULT_BUFFER_SIZE
 
-        # The following should clear the cache
+        # The following should clear the cache, while absolute
+        # stream positions keep growing monotonically
         wrapper.markedPosition = wrapper.tell()
-        assert wrapper.markedPosition == 0
+        assert wrapper.markedPosition == 10 + io.DEFAULT_BUFFER_SIZE
+        assert wrapper.tell() == 10 + io.DEFAULT_BUFFER_SIZE
         assert len(wrapper._cache.getvalue()) == 0
+
+    def testPositionsSurviveCacheReset(self):
+        wrapper = streaming.CachingStreamWrapper(self.longStream)
+        wrapper.read(10)
+        wrapper.markedPosition = wrapper.tell()
+
+        # Push the cache past its maximum capacity so the next
+        # markedPosition assignment drops it
+        wrapper.read(io.DEFAULT_BUFFER_SIZE + 5)
+        position = wrapper.tell()
+        wrapper.markedPosition = position
+
+        # Positions captured before the cache drop stay valid
+        assert wrapper.tell() == position
+        assert wrapper.read(4) == self.longText[position:position + 4]
+        assert wrapper.tell() == position + 4
+
+        # Seeking back to the marked position still works
+        wrapper.seek(wrapper.markedPosition)
+        assert wrapper.read(4) == self.longText[position:position + 4]
 
 
 suite = unittest.TestLoader().loadTestsFromModule(sys.modules[__name__])

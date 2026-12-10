@@ -1303,18 +1303,20 @@ rewinds to the start of the current TLV. `CachingStreamWrapper` fakes
 seekability by teeing reads into an internal cache, and it forgets history
 when told to: the decoder assigns `substrate.markedPosition` at the start of
 each item, and once the cache exceeds `io.DEFAULT_BUFFER_SIZE` the
-`markedPosition` setter discards consumed data and renumbers the stream so
-`tell()` restarts at 0. On a wrapped stream, positions saved across an item
-boundary are not stale, they are invalid: the coordinate system shifted
-underneath them. Code that stashes `tell()` across items passes every
-`bytes`-based test and reads garbage on wrapped streams. The cache-drop
-threshold is an interpreter constant (131072 on CPython 3.14), not a pyasn1
-one. Lowering it breaks the constructed decoders' position arithmetic (the
-`while substrate.tell() - original_position < length` loops in
-`ConstructedPayloadDecoderBase.valueDecoder`); forced to 0, a SEQUENCE
-containing an `ANY` fails with `Excessive components decoded`. Raising it
-grows peak memory for long-lived non-seekable streams, and nothing reports
-the growth.
+`markedPosition` setter discards the consumed data. Dropping the cache does
+not renumber the stream: the wrapper accumulates the dropped octet count in
+an offset so `tell()` keeps growing monotonically and positions captured
+before a cache drop stay valid afterwards. That stability is what the
+constructed decoders' position arithmetic relies on (the `while
+substrate.tell() - original_position < length` loops in
+`ConstructedPayloadDecoderBase.valueDecoder` and the fragment loops of the
+constructed BIT STRING and OCTET STRING decoders), which stash `tell()`
+across many inner items, each of which may trigger a cache drop. The
+cache-drop threshold is an interpreter constant (131072 on CPython 3.14),
+not a pyasn1 one. Lowering it, even to 0, stays correct because positions
+no longer shift at a drop; it only shrinks how far back the stream can
+rewind before `markedPosition` is set. Raising it grows peak memory for
+long-lived non-seekable streams, and nothing reports the growth.
 
 The passthrough design has two further edges. `markedPosition` is set as an
 ordinary attribute, so an exotic file-like whose class fixes its attribute
@@ -1522,6 +1524,17 @@ that signature verification depends on not happening. Symmetry in the
 `NonStreamingCompatibilityTestCase.testPartialDecodeWithDefaultSubstrateFun`
 (`tests/codec/ber/test_decoder.py`), whose synthesized callback is written
 to read zero bytes of a 14-byte value.
+
+Truncation gets a closer diagnostic than length mismatch. When the stream
+ends inside a constructed BIT STRING, the fragment loops of
+`BitStringPayloadDecoder.valueDecoder` and
+`BitStringPayloadDecoder.indefLenValueDecoder` re-raise the bare
+`EndOfStreamError` with the 1-based index of the fragment being read when
+the stream ended, so a record missing its tail reports where assembly
+stopped instead of failing silently or with an empty message.
+`ConstructedBitStringTruncationTestCase` pins the message in all three
+codecs (`tests/codec/ber/test_decoder.py`, `tests/codec/cer/test_decoder.py`,
+`tests/codec/der/test_decoder.py`).
 
 ### Two framing modes
 

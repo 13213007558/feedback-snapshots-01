@@ -63,6 +63,26 @@ class BitStringDecoderTestCase(BaseTestCase):
     # TODO: test failures on short chunked and long unchunked substrate samples
 
 
+class ConstructedBitStringTruncationTestCase(BaseTestCase):
+    # Each substrate declares more content than it carries: the final
+    # fragment (03 02 01 8a) or the end-of-octets sentinel never arrives
+    def testDefModeMissingFinalFragment(self):
+        try:
+            decoder.decode(bytes((35, 8, 3, 2, 0, 169)))
+        except PyAsn1Error as exc:
+            assert 'fragment 2' in str(exc)
+        else:
+            assert 0, 'truncated constructed bit-string decoded'
+
+    def testIndefModeMissingEndOfOctets(self):
+        try:
+            decoder.decode(bytes((35, 128, 3, 2, 0, 169, 3, 2, 1, 138)))
+        except PyAsn1Error as exc:
+            assert 'fragment 3' in str(exc)
+        else:
+            assert 0, 'truncated constructed bit-string decoded'
+
+
 class OctetStringDecoderTestCase(BaseTestCase):
     def testShortMode(self):
         assert decoder.decode(
