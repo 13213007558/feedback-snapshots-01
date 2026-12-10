@@ -29,23 +29,56 @@ class Atom(object):
     datalength = -- length of this atom without length, name
     name -- four byte name of the atom, as a str
     offset -- location in the constructor-given fileobj of this atom
+    valid -- if the atom lies completely within its containing range
+    status -- ``"ok"`` for a valid atom, ``"truncated"`` for one whose
+        declared length overruns the file or its parent atom
+
+    An atom whose declared length overruns its containing range keeps its
+    stable ``offset`` and the declared ``length``, but is marked with a
+    non-valid ``status``. Its payload is only the bytes that really exist
+    inside the containing range and never the bytes of the following atom.
 
     This structure should only be used internally by Mutagen.
     """
 
+    #: the atom is fully contained in its parent
+    VALID = "ok"
+    #: the atom header was complete but its declared length overruns the
+    #: file or the parent atom, so the payload is incomplete
+    TRUNCATED = "truncated"
+
     children = None
+    valid = True
+    status = VALID
 
     @convert_error(IOError, AtomError)
-    def __init__(self, fileobj, level=0):
-        """May raise AtomError"""
+    def __init__(self, fileobj, level=0, parent_end=None, file_end=None):
+        """May raise AtomError
+
+        ``parent_end`` is the exclusive end of the range this atom has to
+        fit into. ``file_end`` is the end of the whole file, used to avoid
+        seeking past it. For top level atoms both default to the file size.
+        """
 
         self.offset = fileobj.tell()
+        if file_end is None or parent_end is None:
+            fileobj.seek(0, 2)
+            end_of_file = fileobj.tell()
+            fileobj.seek(self.offset, 0)
+            if file_end is None:
+                file_end = end_of_file
+            if parent_end is None:
+                parent_end = end_of_file
+        self._parent_end = parent_end
+        self._file_end = file_end
+
         try:
             self.length, self.name = struct.unpack(">I4s", fileobj.read(8))
         except struct.error:
             raise AtomError("truncated data")
         self._dataoffset = self.offset + 8
-        if self.length == 1:
+        self._long_size = self.length == 1
+        if self._long_size:
             try:
                 self.length, = struct.unpack(">Q", fileobj.read(8))
             except struct.error:
@@ -60,30 +93,66 @@ class Atom(object):
                     "only a top-level atom can have zero length")
             # Only the last atom is supposed to have a zero-length, meaning it
             # extends to the end of file.
-            fileobj.seek(0, 2)
-            self.length = fileobj.tell() - self.offset
-            fileobj.seek(self.offset + 8, 0)
+            self.length = parent_end - self.offset
         elif self.length < 8:
             raise AtomError(
                 "atom length can only be 0, 1 or 8 and higher")
 
+        end = self.offset + self.length
+        if end > parent_end:
+            # The declared length overruns our containing range. Keep the
+            # header at its stable offset, but never treat the following
+            # atom's bytes as part of this one.
+            self._set_truncated()
+            fileobj.seek(parent_end, 0)
+            return
+
+        # Historical mutagen versions wrote the size of 64 bit atoms without
+        # counting the 8 byte extended header. If such an atom ends within
+        # those 8 bytes of its parent, let it reach the parent end so its
+        # children aren't cut off. A spec compliant atom with a real sibling
+        # ends further than 8 bytes before the parent and stays strict.
+        if self._long_size and end < parent_end and parent_end - end <= 8:
+            end = parent_end
+
         if self.name in _CONTAINERS:
             self.children = []
-            fileobj.seek(_SKIP_SIZE.get(self.name, 0), 1)
-            while fileobj.tell() < self.offset + self.length:
-                self.children.append(Atom(fileobj, level + 1))
+            fileobj.seek(self._dataoffset + _SKIP_SIZE.get(self.name, 0), 0)
+            while fileobj.tell() + 8 <= end:
+                child = Atom(fileobj, level + 1, end, file_end)
+                self.children.append(child)
+                if not child.valid:
+                    # The rest of this container belongs to the truncated
+                    # child, so don't parse its payload as more atoms.
+                    break
+            fileobj.seek(end, 0)
         else:
-            fileobj.seek(self.offset + self.length, 0)
+            fileobj.seek(end, 0)
+
+    def _set_truncated(self):
+        self.valid = False
+        self.status = self.TRUNCATED
 
     @property
     def datalength(self):
         return self.length - (self._dataoffset - self.offset)
 
+    @property
+    def available_datalength(self):
+        """Payload bytes that really exist within the containing range."""
+        available = self._parent_end - self._dataoffset
+        return max(0, min(self.datalength, available))
+
     def read(self, fileobj):
-        """Return if all data could be read and the atom payload"""
+        """Return if all data could be read and the atom payload
+
+        The returned payload is limited to the atom's containing range, so
+        a truncated atom can't return the neighbouring atom's bytes.
+        """
 
         fileobj.seek(self._dataoffset, 0)
-        data = fileobj.read(self.datalength)
+        length = self.datalength if self.valid else self.available_datalength
+        data = fileobj.read(length)
         return len(data) == self.datalength, data
 
     @staticmethod
@@ -123,14 +192,15 @@ class Atom(object):
 
     def __repr__(self):
         cls = self.__class__.__name__
+        status = "" if self.valid else ", status=%r" % self.status
         if self.children is None:
-            return "<%s name=%r length=%r offset=%r>" % (
-                cls, self.name, self.length, self.offset)
+            return "<%s name=%r length=%r offset=%r%s>" % (
+                cls, self.name, self.length, self.offset, status)
         else:
             children = "\n".join([" " + line for child in self.children
                                   for line in repr(child).splitlines()])
-            return "<%s name=%r length=%r offset=%r\n%s>" % (
-                cls, self.name, self.length, self.offset, children)
+            return "<%s name=%r length=%r offset=%r%s\n%s>" % (
+                cls, self.name, self.length, self.offset, status, children)
 
 
 class Atoms(object):
@@ -149,7 +219,12 @@ class Atoms(object):
         end = fileobj.tell()
         fileobj.seek(0)
         while fileobj.tell() + 8 <= end:
-            self.atoms.append(Atom(fileobj))
+            atom = Atom(fileobj, parent_end=end)
+            self.atoms.append(atom)
+            if not atom.valid:
+                # A truncated atom owns the rest of the file, stop here so
+                # its payload isn't reported as further top level atoms.
+                break
 
     def path(self, *names):
         """Look up and return the complete path of an atom.
@@ -186,6 +261,18 @@ class Atoms(object):
                 return child[names[1:]]
         else:
             raise KeyError("%r not found" % names[0])
+
+    def status(self):
+        """Classify the top-level atoms by whether their content is fully
+        contained in the file.
+
+        Returns a list of ``(offset, name, status)`` tuples, one per top
+        level atom, where an atom whose declared length overruns the file
+        is reported with `Atom.TRUNCATED`. The offset is stable between
+        loads and lets the caller point at the exact bad atom.
+        """
+
+        return [(atom.offset, atom.name, atom.status) for atom in self.atoms]
 
     def __repr__(self):
         return "\n".join([repr(child) for child in self.atoms])

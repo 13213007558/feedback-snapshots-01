@@ -92,6 +92,59 @@ class TAtom(TestCase):
         self.assertEqual(data, payload)
 
 
+class TAtomBounds(TestCase):
+
+    def test_long_size_overrunning_file_is_truncated(self):
+        # Complete 16 byte header, declared payload far beyond the file.
+        blob = struct.pack(">I4sQ", 1, b"mdat", 9741) + 16 * b"\x00"
+        fileobj = BytesIO(blob)
+        atom = Atom(fileobj)
+        self.assertEqual(atom.offset, 0)
+        self.assertEqual(atom.length, 9741)
+        self.assertFalse(atom.valid)
+        self.assertEqual(atom.status, Atom.TRUNCATED)
+        ok, data = atom.read(fileobj)
+        self.assertFalse(ok)
+        # Only the bytes that really exist, never a made-up tail
+        self.assertEqual(data, blob[16:])
+        self.assertEqual(len(data), 16)
+
+    def test_long_size_overrunning_parent_stops_at_parent(self):
+        # Healthy sibling first, then a child whose declared long size runs
+        # past the containing atom. The sibling stays readable, the child is
+        # reported at its own offset and doesn't absorb the sibling's bytes.
+        sibling = Atom.render(b"free", b"")
+        child = struct.pack(">I4sQ", 1, b"zzzz", 0x100) + b"\x00" * 8
+        body = sibling + child
+        container = struct.pack(">I4s", 8 + len(body), b"moov") + body
+        fileobj = BytesIO(container)
+        atoms = Atoms(fileobj)
+        moov = atoms[b"moov"]
+        self.assertEqual([c.name for c in moov.children], [b"free", b"zzzz"])
+        self.assertEqual(moov.children[0].status, Atom.VALID)
+        self.assertEqual(moov.children[1].status, Atom.TRUNCATED)
+        self.assertEqual(moov.children[1].offset, 8 + len(sibling))
+
+    def test_healthy_long_size_reads_like_normal(self):
+        # 64bit.mp4 stores 64 bit sizes, its payload must read normally.
+        with open(os.path.join(DATA_DIR, "64bit.mp4"), "rb") as fileobj:
+            atoms = Atoms(fileobj)
+            self.assertEqual([a.status for a in atoms.atoms], [Atom.VALID])
+            ok, data = atoms[b"moov"].read(fileobj)
+            self.assertTrue(ok)
+            self.assertEqual(len(data), atoms[b"moov"].datalength)
+
+    def test_truncated_sample_reports_stable_status(self):
+        path = os.path.join(DATA_DIR, "truncated-64bit.mp4")
+        with open(path, "rb") as fileobj:
+            first = Atoms(fileobj).status()
+        with open(path, "rb") as fileobj:
+            second = Atoms(fileobj).status()
+        self.assertEqual(first, second)
+        self.assertEqual(first[-1], (1442, b"mdat", Atom.TRUNCATED))
+        self.assertTrue(all(s == Atom.VALID for _, _, s in first[:-1]))
+
+
 class TAtoms(TestCase):
     filename = os.path.join(DATA_DIR, "has-tags.m4a")
 
@@ -177,6 +230,33 @@ class TMP4Tags(TestCase):
         data = Atom.render(b"moov", Atom.render(b"udta", meta))
         fileobj = BytesIO(data)
         return MP4Tags(Atoms(fileobj), fileobj)
+
+    def test_truncated_child_keeps_siblings(self):
+        # A legal tag followed by one whose declared long size runs past
+        # the ilst. The legal sibling must still be readable, the bad one
+        # listed at its own offset instead of returning neighbour bytes.
+        good = Atom.render(
+            b"\xa9ART", Atom.render(
+                b"data", struct.pack(">2I", 1, 0) + b"Foobarella"))
+        bad = struct.pack(">I4sQ", 1, b"\xa9nam", 0x100) + \
+            struct.pack(">2I", 1, 0) + b"hi"
+        blob = Atom.render(b"ilst", good + bad)
+        meta = Atom.render(b"meta", b"\x00" * 4 + blob)
+        data = Atom.render(b"moov", Atom.render(b"udta", meta))
+        fileobj = BytesIO(data)
+        tags = MP4Tags(Atoms(fileobj), fileobj)
+        # moov/udta/meta/ilst headers, plus meta's 4 byte flags
+        bad_offset = 8 + 8 + 4 + 8 + 8 + len(good)
+        self.assertEqual(tags["\xa9ART"], [u"Foobarella"])
+        self.assertNotIn("\xa9nam", tags)
+        self.assertEqual(tags._bad_atoms, [(bad_offset, "\xa9nam")])
+
+    def test_truncated_child_reopen_stable(self):
+        path = os.path.join(DATA_DIR, "truncated-64bit.mp4")
+        first = MP4(path)
+        second = MP4(path)
+        self.assertEqual(dict(first.tags), dict(second.tags))
+        self.assertEqual(first.pprint(), second.pprint())
 
     def test_parse_multiple_atoms(self):
         # while we don't write multiple values as multiple atoms

@@ -336,6 +336,7 @@ class MP4Tags(DictProxy, Tags):
 
     def __init__(self, *args, **kwargs):
         self._failed_atoms = {}
+        self._bad_atoms = []
         super(MP4Tags, self).__init__()
         if args or kwargs:
             self.load(*args, **kwargs)
@@ -350,7 +351,17 @@ class MP4Tags(DictProxy, Tags):
         self._padding = free.datalength if free is not None else 0
 
         ilst = path[-1]
+        if ilst.children is None:
+            raise MP4MetadataError("truncated %r atom" % ilst.name)
+
         for atom in ilst.children:
+            if not atom.valid:
+                # The declared size overruns its parent. Keep the legal
+                # siblings parsed below, but record this atom at its stable
+                # position instead of reading the neighbouring bytes.
+                self._bad_atoms.append((atom.offset, _name2key(atom.name)))
+                continue
+
             ok, data = atom.read(fileobj)
             if not ok:
                 raise MP4MetadataError("Not enough data")
@@ -1203,6 +1214,7 @@ class MP4(FileType):
         except AtomError as err:
             reraise(error, err, sys.exc_info()[2])
 
+        self._atom_status = atoms.status()
         self.info = MP4Info()
         try:
             self.info.load(atoms, fileobj)
@@ -1251,12 +1263,25 @@ class MP4(FileType):
             text: stream information, comment key=value pairs and chapters.
         """
         stream = "%s (%s)" % (self.info.pprint(), self.mime[0])
+
+        # Report atoms whose declared size doesn't fit in the file so a
+        # listing doesn't suggest their payload is available.
+        for atom_offset, atom_name, atom_status in getattr(
+                self, "_atom_status", ()):
+            if atom_status != Atom.VALID:
+                stream += "\natom=%s offset=%d status=%s" % (
+                    atom_name.decode("latin-1"), atom_offset, atom_status)
+
         try:
             tags = self.tags.pprint()
         except AttributeError:
             pass
         else:
             stream += ((tags and "\n" + tags) or "")
+
+        for offset, key in getattr(self.tags, "_bad_atoms", ()):
+            stream += "\ntag=%s offset=%d status=%s" % (
+                key, offset, Atom.TRUNCATED)
 
         try:
             chapters = self.chapters.pprint()
