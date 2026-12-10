@@ -26,6 +26,8 @@ pub struct ZstdDecompressionWriter {
     entered: bool,
     closing: bool,
     closed: bool,
+    frame_started: bool,
+    frame_finished: bool,
 }
 
 unsafe impl Sync for ZstdDecompressionWriter {}
@@ -48,6 +50,8 @@ impl ZstdDecompressionWriter {
             entered: false,
             closing: false,
             closed: false,
+            frame_started: false,
+            frame_finished: false,
         })
     }
 }
@@ -114,6 +118,12 @@ impl ZstdDecompressionWriter {
         self.closed = true;
 
         res?;
+
+        if self.frame_started && !self.frame_finished {
+            return Err(ZstdError::new_err(
+                "decompression error: did not decompress full frame",
+            ));
+        }
 
         if let Ok(close) = self.writer.getattr(py, "close") {
             if self.closefd {
@@ -262,7 +272,7 @@ impl ZstdDecompressionWriter {
         Err(PyErr::from_value(exc))
     }
 
-    fn write(&self, py: Python, buffer: PyBuffer<u8>) -> PyResult<usize> {
+    fn write(&mut self, py: Python, buffer: PyBuffer<u8>) -> PyResult<usize> {
         if self.closed {
             return Err(PyValueError::new_err("stream is closed"));
         }
@@ -277,10 +287,19 @@ impl ZstdDecompressionWriter {
 
         let mut dest_buffer = Vec::with_capacity(self.write_size);
 
+        if in_buffer.size > 0 {
+            self.frame_started = true;
+        }
+
         while in_buffer.pos < in_buffer.size {
-            self.dctx
+            let zresult = self
+                .dctx
                 .decompress_into_vec(&mut dest_buffer, &mut in_buffer)
                 .map_err(|msg| ZstdError::new_err(format!("zstd decompress error: {}", msg)))?;
+
+            if zresult == 0 {
+                self.frame_finished = true;
+            }
 
             if !dest_buffer.is_empty() {
                 // TODO avoid buffer copy.

@@ -20,6 +20,8 @@ pub struct ZstdDecompressorIterator {
     source: Box<dyn InBufferSource + Send>,
     write_size: usize,
     finished_output: bool,
+    frame_finished: bool,
+    received_input: bool,
 }
 
 unsafe impl Sync for ZstdDecompressorIterator {}
@@ -45,6 +47,10 @@ impl ZstdDecompressorIterator {
         while let Some(mut in_buffer) = slf.source.input_buffer(py)? {
             let old_pos = in_buffer.pos;
 
+            if in_buffer.size > in_buffer.pos {
+                slf.received_input = true;
+            }
+
             let zresult = slf
                 .dctx
                 .decompress_into_vec(&mut dest_buffer, &mut in_buffer)
@@ -54,6 +60,7 @@ impl ZstdDecompressorIterator {
 
             if zresult == 0 {
                 slf.finished_output = true;
+                slf.frame_finished = true;
             }
 
             // Emit chunk if output buffer has data.
@@ -72,6 +79,10 @@ impl ZstdDecompressorIterator {
             // TODO avoid buffer copy.
             let chunk = PyBytes::new(py, &dest_buffer);
             Ok(Some(chunk.into_py_any(py)?))
+        } else if slf.received_input && !slf.frame_finished {
+            Err(ZstdError::new_err(
+                "decompression error: did not decompress full frame",
+            ))
         } else {
             Ok(None)
         }
@@ -105,6 +116,8 @@ impl ZstdDecompressorIterator {
             source,
             write_size,
             finished_output: false,
+            frame_finished: false,
+            received_input: false,
         })
     }
 }

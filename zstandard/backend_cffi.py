@@ -2593,6 +2593,33 @@ def get_frame_parameters(data, format=FORMAT_ZSTD1):
     return FrameParameters(params[0])
 
 
+def _frame_window_exceeds_limit(data, max_window_size, format):
+    """Return True if a frame's window exceeds ``max_window_size``.
+
+    Only complete frame headers can be evaluated. Incomplete or invalid
+    headers return False and defer diagnostics to the decoder.
+    """
+    if not max_window_size:
+        return False
+
+    params = ffi.new("ZSTD_FrameHeader *")
+    data_buffer = ffi.from_buffer(data)
+    zresult = lib.ZSTD_getFrameHeader_advanced(
+        params, data_buffer, len(data_buffer), format
+    )
+    if lib.ZSTD_isError(zresult) or zresult:
+        return False
+
+    if params.frameType != lib.ZSTD_frame:
+        return False
+
+    window_size = params.windowSize
+    if window_size < 1024:
+        return False
+
+    return window_size > max_window_size
+
+
 class ZstdCompressionDict(object):
     """Represents a computed compression dictionary.
 
@@ -2952,6 +2979,9 @@ class ZstdDecompressionObj(object):
         self._finished = False
         self._read_across_frames = read_across_frames
         self._unused_input = b""
+        self._received_input = False
+        self._frame_content_size = None
+        self._frame_finished = False
 
     def decompress(self, data):
         """Send compressed data to the decompressor and obtain decompressed data.
@@ -2970,7 +3000,30 @@ class ZstdDecompressionObj(object):
         data_buffer = ffi.from_buffer(data)
 
         if len(data_buffer) == 0:
+            if self._finished:
+                return b""
+
+            if self._received_input and not self._frame_finished:
+                if self._frame_content_size == 0:
+                    self._finished = True
+                    return b""
+
+                raise ZstdError(
+                    "decompression error: did not decompress full frame"
+                )
+
+            self._finished = True
             return b""
+
+        self._received_input = True
+
+        if self._frame_content_size is None:
+            params = ffi.new("ZSTD_FrameHeader *")
+            hresult = lib.ZSTD_getFrameHeader_advanced(
+                params, data_buffer, len(data_buffer), lib.ZSTD_f_zstd1
+            )
+            if hresult == 0 and params.frameType == lib.ZSTD_frame:
+                self._frame_content_size = params.frameContentSize
 
         in_buffer.src = data_buffer
         in_buffer.size = len(data_buffer)
@@ -3003,12 +3056,14 @@ class ZstdDecompressionObj(object):
                 # Mark the instance as done and make any unconsumed input available
                 # for retrieval.
                 self._finished = True
+                self._frame_finished = True
                 self._decompressor = None
                 self._unused_input = data[in_buffer.pos : in_buffer.size]
                 break
             elif zresult == 0 and self._read_across_frames:
                 # We're at the end of a fully flushed frame and we can read more.
                 # Try to read more if there's any more input.
+                self._frame_finished = True
                 if in_buffer.pos == in_buffer.size:
                     break
                 else:
@@ -3024,11 +3079,24 @@ class ZstdDecompressionObj(object):
                 in_buffer.pos == in_buffer.size
                 and out_buffer.pos < out_buffer.size
             ):
+                self._frame_finished = False
                 break
             else:
                 out_buffer.pos = 0
 
         return b"".join(chunks)
+
+    def _check_truncated(self, data):
+        if self._finished or not self._received_input:
+            return
+
+        if self._frame_content_size == 0:
+            self._finished = True
+            return
+
+        raise ZstdError(
+            "decompression error: did not decompress full frame"
+        )
 
     def flush(self, length=0):
         """Effectively a no-op.
@@ -3144,6 +3212,10 @@ class ZstdDecompressionReader(object):
         self._bytes_decompressed = 0
         self._finished_input = False
         self._finished_output = False
+        self._frame_finished = False
+        self._frame_in_progress = False
+        self._received_input = False
+        self._frame_content_size = None
         self._in_buffer = ffi.new("ZSTD_inBuffer *")
         # Holds a ref to self._in_buffer.src.
         self._source_buffer = None
@@ -3251,17 +3323,27 @@ class ZstdDecompressionReader(object):
             self._in_buffer.src = self._source_buffer
             self._in_buffer.size = len(self._source_buffer)
             self._in_buffer.pos = 0
+            self._received_input = True
+            self._note_frame_header()
         else:
             self._source_buffer = ffi.from_buffer(self._source)
             self._in_buffer.src = self._source_buffer
             self._in_buffer.size = len(self._source_buffer)
             self._in_buffer.pos = 0
+            if self._in_buffer.size:
+                self._received_input = True
+                self._note_frame_header()
 
     def _decompress_into_buffer(self, out_buffer):
         """Decompress available input into an output buffer.
 
         Returns True if data in output buffer should be emitted.
         """
+        # Do not invoke the decoder with an empty input buffer. Doing so could
+        # reset the recorded frame state and mask a completed frame at EOF.
+        if self._in_buffer.pos >= self._in_buffer.size:
+            return False
+
         zresult = lib.ZSTD_decompressStream(
             self._decompressor._dctx, out_buffer, self._in_buffer
         )
@@ -3278,6 +3360,13 @@ class ZstdDecompressionReader(object):
         if lib.ZSTD_isError(zresult):
             raise ZstdError("zstd decompress error: %s" % _zstd_error(zresult))
 
+        if zresult == 0:
+            self._frame_finished = True
+            self._frame_in_progress = False
+        else:
+            self._frame_finished = False
+            self._frame_in_progress = True
+
         # Emit data if there is data AND either:
         # a) output buffer is full (read amount is satisfied)
         # b) we're at end of a frame and not in frame spanning mode
@@ -3286,6 +3375,40 @@ class ZstdDecompressionReader(object):
             or zresult == 0
             and not self._read_across_frames
         )
+
+    def _note_frame_header(self):
+        """Record the first frame's declared content size, if available."""
+        if self._frame_content_size is not None or self._frame_finished:
+            return
+
+        if self._in_buffer.size < 5:
+            return
+
+        params = ffi.new("ZSTD_FrameHeader *")
+        zresult = lib.ZSTD_getFrameHeader_advanced(
+            params, self._in_buffer.src, self._in_buffer.size, lib.ZSTD_f_zstd1
+        )
+        if zresult == 0 and params.frameType == lib.ZSTD_frame:
+            self._frame_content_size = params.frameContentSize
+
+    def _check_truncated_frame(self):
+        """Raise if input ended before a complete frame was decoded."""
+        if not self._finished_input:
+            return
+
+        if not self._received_input:
+            return
+
+        # Empty frames are complete but produce no output.
+        if self._frame_content_size == 0:
+            self._frame_finished = True
+            self._finished_output = True
+            return
+
+        if self._frame_in_progress:
+            raise ZstdError(
+                "decompression error: did not decompress full frame"
+            )
 
     def read(self, size=-1):
         if self._closed:
@@ -3320,6 +3443,9 @@ class ZstdDecompressionReader(object):
                 self._bytes_decompressed += out_buffer.pos
                 return ffi.buffer(out_buffer.dst, out_buffer.pos)[:]
 
+        if out_buffer.pos == 0:
+            self._check_truncated_frame()
+
         self._bytes_decompressed += out_buffer.pos
         return ffi.buffer(out_buffer.dst, out_buffer.pos)[:]
 
@@ -3348,6 +3474,9 @@ class ZstdDecompressionReader(object):
             if self._decompress_into_buffer(out_buffer):
                 self._bytes_decompressed += out_buffer.pos
                 return out_buffer.pos
+
+        if out_buffer.pos == 0:
+            self._check_truncated_frame()
 
         self._bytes_decompressed += out_buffer.pos
         return out_buffer.pos
@@ -3383,6 +3512,8 @@ class ZstdDecompressionReader(object):
             if out_buffer.pos:
                 break
 
+        self._check_truncated_frame()
+
         self._bytes_decompressed += out_buffer.pos
         return ffi.buffer(out_buffer.dst, out_buffer.pos)[:]
 
@@ -3408,6 +3539,8 @@ class ZstdDecompressionReader(object):
 
             if out_buffer.pos:
                 break
+
+        self._check_truncated_frame()
 
         self._bytes_decompressed += out_buffer.pos
         return out_buffer.pos
@@ -3517,6 +3650,8 @@ class ZstdDecompressionWriter(object):
         self._entered = False
         self._closing = False
         self._closed = False
+        self._frame_started = False
+        self._frame_finished = False
 
     def __enter__(self):
         if self._closed:
@@ -3554,6 +3689,11 @@ class ZstdDecompressionWriter(object):
         finally:
             self._closing = False
             self._closed = True
+
+        if self._frame_started and not self._frame_finished:
+            raise ZstdError(
+                "decompression error: did not decompress full frame"
+            )
 
         f = getattr(self._writer, "close", None)
         if self._closefd and f:
@@ -3638,12 +3778,18 @@ class ZstdDecompressionWriter(object):
 
         dctx = self._decompressor._dctx
 
+        if in_buffer.size:
+            self._frame_started = True
+
         while in_buffer.pos < in_buffer.size:
             zresult = lib.ZSTD_decompressStream(dctx, out_buffer, in_buffer)
             if lib.ZSTD_isError(zresult):
                 raise ZstdError(
                     "zstd decompress error: %s" % _zstd_error(zresult)
                 )
+
+            if zresult == 0:
+                self._frame_finished = True
 
             if out_buffer.pos:
                 self._writer.write(
@@ -3689,9 +3835,13 @@ class ZstdDecompressor(object):
     :param dict_data:
        Compression dictionary to use.
     :param max_window_size:
-       Sets an upper limit on the window size for decompression operations in
-       kibibytes. This setting can be used to prevent large memory allocations
-       for inputs using large compression windows.
+       Sets an upper limit on the window size for decompression operations, in
+       bytes. This setting can be used to prevent large memory allocations for
+       inputs using large compression windows. It is enforced before any
+       output buffer is sized from the frame header, so a frame whose declared
+       window exceeds the budget fails with an explicit error instead of
+       allocating the declared output. This budget is about the decoding
+       window and is independent of the frame's content size.
     :param format:
        Set the format of data for the decoder.
 
@@ -3817,6 +3967,14 @@ class ZstdDecompressor(object):
             )
 
         self._ensure_dctx()
+
+        if _frame_window_exceeds_limit(
+            data, self._max_window_size, self._format
+        ):
+            raise ZstdError(
+                "decompression error: Frame requires too much memory "
+                "for decoding"
+            )
 
         data_buffer = ffi.from_buffer(data)
 
@@ -4039,6 +4197,9 @@ class ZstdDecompressor(object):
         out_buffer.size = len(dst_buffer)
         out_buffer.pos = 0
 
+        frame_finished = False
+        received_input = False
+
         while True:
             assert out_buffer.pos == 0
 
@@ -4053,6 +4214,8 @@ class ZstdDecompressor(object):
             # No new input. Break out of read loop.
             if not read_result:
                 break
+
+            received_input = True
 
             # Feed all read data into decompressor and emit output until
             # exhausted.
@@ -4078,12 +4241,17 @@ class ZstdDecompressor(object):
                     yield data
 
                 if zresult == 0:
+                    frame_finished = True
                     return
 
             # Repeat loop to collect more input data.
             continue
 
         # If we get here, input is exhausted.
+        if received_input and not frame_finished:
+            raise ZstdError(
+                "decompression error: did not decompress full frame"
+            )
 
     def stream_writer(
         self,
@@ -4190,12 +4358,16 @@ class ZstdDecompressor(object):
         out_buffer.pos = 0
 
         total_read, total_write = 0, 0
+        received_input = False
+        frame_finished = False
 
         # Read all available input.
         while True:
             data = ifh.read(read_size)
             if not data:
                 break
+
+            received_input = True
 
             data_buffer = ffi.from_buffer(data)
             total_read += len(data_buffer)
@@ -4213,12 +4385,20 @@ class ZstdDecompressor(object):
                         "zstd decompressor error: %s" % _zstd_error(zresult)
                     )
 
+                if zresult == 0:
+                    frame_finished = True
+
                 if out_buffer.pos:
                     ofh.write(ffi.buffer(out_buffer.dst, out_buffer.pos))
                     total_write += out_buffer.pos
                     out_buffer.pos = 0
 
             # Continue loop to keep reading.
+
+        if received_input and not frame_finished:
+            raise ZstdError(
+                "decompression error: did not decompress full frame"
+            )
 
         return total_read, total_write
 
@@ -4300,6 +4480,14 @@ class ZstdDecompressor(object):
         if params.frameContentSize == lib.ZSTD_CONTENTSIZE_UNKNOWN:
             raise ValueError("chunk 0 missing content size in frame")
 
+        if _frame_window_exceeds_limit(
+            chunk, self._max_window_size, self._format
+        ):
+            raise ZstdError(
+                "could not decompress chunk 0: Frame requires too much "
+                "memory for decoding"
+            )
+
         self._ensure_dctx(load_dict=False)
 
         last_buffer = ffi.new("char[]", params.frameContentSize)
@@ -4345,6 +4533,14 @@ class ZstdDecompressor(object):
 
             if params.frameContentSize == lib.ZSTD_CONTENTSIZE_UNKNOWN:
                 raise ValueError("chunk %d missing content size in frame" % i)
+
+            if _frame_window_exceeds_limit(
+                chunk, self._max_window_size, self._format
+            ):
+                raise ZstdError(
+                    "could not decompress chunk %d: Frame requires too much "
+                    "memory for decoding" % i
+                )
 
             dest_buffer = ffi.new("char[]", params.frameContentSize)
 

@@ -123,6 +123,8 @@ impl ZstdDecompressor {
 
         let mut total_read = 0;
         let mut total_write = 0;
+        let mut received_input = false;
+        let mut frame_finished = false;
 
         // Read all available input.
         loop {
@@ -134,6 +136,7 @@ impl ZstdDecompressor {
                 break;
             }
 
+            received_input = true;
             total_read += read_data.len();
 
             in_buffer.src = read_data.as_ptr() as *const _;
@@ -142,9 +145,14 @@ impl ZstdDecompressor {
 
             // Flush all read data to output.
             while in_buffer.pos < in_buffer.size {
-                self.dctx
+                let zresult = self
+                    .dctx
                     .decompress_into_vec(&mut dest_buffer, &mut in_buffer)
                     .map_err(|msg| ZstdError::new_err(format!("zstd decompress error: {}", msg)))?;
+
+                if zresult == 0 {
+                    frame_finished = true;
+                }
 
                 if !dest_buffer.is_empty() {
                     // TODO avoid buffer copy.
@@ -156,6 +164,12 @@ impl ZstdDecompressor {
                 }
             }
             // Continue loop to keep reading.
+        }
+
+        if received_input && !frame_finished {
+            return Err(ZstdError::new_err(
+                "decompression error: did not decompress full frame",
+            ));
         }
 
         Ok((total_read, total_write))
@@ -191,6 +205,16 @@ impl ZstdDecompressor {
         if zresult != 0 {
             return Err(ZstdError::new_err(
                 "error determining content size from frame header",
+            ));
+        }
+
+        if self.max_window_size != 0
+            && header.frameType == zstd_sys::ZSTD_FrameType_e::ZSTD_frame
+            && header.windowSize >= (1u64 << 10)
+            && header.windowSize > self.max_window_size as u64
+        {
+            return Err(ZstdError::new_err(
+                "decompression error: Frame requires too much memory for decoding",
             ));
         }
 
@@ -419,6 +443,7 @@ impl ZstdDecompressor {
         multi_decompress_to_buffer(
             py,
             self.dict_data.as_ref(),
+            self.max_window_size,
             frames,
             decompressed_sizes,
             threads,

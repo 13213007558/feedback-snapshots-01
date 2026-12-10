@@ -145,3 +145,50 @@ class TestDecompressor_decompressobj(unittest.TestCase):
         self.assertEqual(dobj.decompress(foo + bar), b"foobar")
         self.assertEqual(dobj.unused_data, b"")
         self.assertEqual(dobj.unconsumed_tail, b"")
+
+
+class TestDecompressor_decompressobj_truncation(unittest.TestCase):
+    def test_truncated_input_at_end_of_stream(self):
+        frame = zstd.ZstdCompressor().compress(b"payload" * 100)
+
+        dctx = zstd.ZstdDecompressor()
+        dobj = dctx.decompressobj()
+        self.assertEqual(dobj.decompress(frame[: len(frame) // 2]), b"")
+
+        with self.assertRaisesRegex(
+            zstd.ZstdError, "did not decompress full frame"
+        ):
+            dobj.decompress(b"")
+
+    def test_complete_input_at_end_of_stream(self):
+        frame = zstd.ZstdCompressor().compress(b"payload" * 100)
+
+        dctx = zstd.ZstdDecompressor()
+        dobj = dctx.decompressobj()
+        self.assertEqual(
+            dobj.decompress(frame), b"payload" * 100
+        )
+        self.assertTrue(dobj.eof)
+
+    def test_read_across_frames_clean_end(self):
+        frame = zstd.ZstdCompressor().compress(b"payload" * 100)
+
+        dctx = zstd.ZstdDecompressor()
+        dobj = dctx.decompressobj(read_across_frames=True)
+        self.assertEqual(dobj.decompress(frame), b"payload" * 100)
+        # An explicit empty chunk marks end of input; a completed frame is a
+        # clean end even when spanning is enabled.
+        self.assertEqual(dobj.decompress(b""), b"")
+        self.assertTrue(dobj.eof)
+
+    def test_read_across_frames_truncated(self):
+        frame = zstd.ZstdCompressor().compress(b"payload" * 100)
+
+        dctx = zstd.ZstdDecompressor()
+        dobj = dctx.decompressobj(read_across_frames=True)
+        dobj.decompress(frame[:-1])
+
+        with self.assertRaisesRegex(
+            zstd.ZstdError, "did not decompress full frame"
+        ):
+            dobj.decompress(b"")

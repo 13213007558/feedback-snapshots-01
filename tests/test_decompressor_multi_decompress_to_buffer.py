@@ -237,3 +237,68 @@ class TestDecompressor_multi_decompress_to_buffer(unittest.TestCase):
             "error decompressing item 1: (Data corruption detected|Destination buffer is too small)",
         ):
             dctx.multi_decompress_to_buffer(frames, threads=2)
+
+
+@unittest.skipUnless(
+    "multi_decompress_to_buffer" in zstd.backend_features,
+    "multi_decompress_to_buffer feature not available",
+)
+class TestDecompressor_multi_decompress_to_buffer_limits(unittest.TestCase):
+    """Batch inputs must distinguish window budget, truncation, and success."""
+
+    @classmethod
+    def setUpClass(cls):
+        block = bytes((i * 37 + 11) & 0xFF for i in range(1 << 20))
+        cls.source = block * 8
+        params = zstd.ZstdCompressionParameters.from_level(
+            3, window_log=24, write_content_size=False
+        )
+        cls.frame = zstd.ZstdCompressor(
+            compression_params=params
+        ).compress(cls.source)
+        cls.window_size = zstd.get_frame_parameters(cls.frame).window_size
+        assert cls.window_size > (1 << 20)
+        cls.sizes = struct.pack("=Q", len(cls.source))
+
+    def test_window_budget_exceeded(self):
+        dctx = zstd.ZstdDecompressor(max_window_size=1 << 20)
+
+        with self.assertRaisesRegex(
+            zstd.ZstdError, "Frame requires too much memory for decoding"
+        ):
+            dctx.multi_decompress_to_buffer(
+                [self.frame], decompressed_sizes=self.sizes
+            )
+
+    def test_truncated_input(self):
+        dctx = zstd.ZstdDecompressor()
+
+        with self.assertRaisesRegex(
+            zstd.ZstdError, "did not decompress full frame"
+        ):
+            dctx.multi_decompress_to_buffer(
+                [self.frame[:-1]], decompressed_sizes=self.sizes
+            )
+
+    def test_complete_small_frame(self):
+        dctx = zstd.ZstdDecompressor()
+
+        result = dctx.multi_decompress_to_buffer(
+            [self.frame], decompressed_sizes=self.sizes
+        )
+        self.assertEqual(result.size(), len(self.source))
+        self.assertEqual(result[0].tobytes(), self.source)
+
+    def test_context_reusable_after_error(self):
+        dctx = zstd.ZstdDecompressor()
+
+        with self.assertRaises(zstd.ZstdError):
+            dctx.multi_decompress_to_buffer(
+                [self.frame[:-1]], decompressed_sizes=self.sizes
+            )
+
+        result = dctx.multi_decompress_to_buffer(
+            [self.frame], decompressed_sizes=self.sizes
+        )
+        self.assertEqual(result.size(), len(self.source))
+        self.assertEqual(result[0].tobytes(), self.source)

@@ -40,11 +40,25 @@ static PyObject *DecompressionObj_decompress(ZstdDecompressionObj *self,
         return NULL;
     }
 
-    /* Special case of empty input. Output will always be empty. */
+    /* Special case of empty input. Output will always be empty. An empty
+       input is valid only if no frame bytes were previously supplied. */
     if (source.len == 0) {
+        if (self->frameFinished || self->finished) {
+            /* A frame completed earlier: this is a clean end of input. */
+            self->finished = 1;
+            self->frameFinished = 1;
+        }
+        else if (self->receivedInput) {
+            PyErr_SetString(ZstdError,
+                            "decompression error: did not decompress full frame");
+            goto except;
+        }
+
         result = PyBytes_FromString("");
         goto finally;
     }
+
+    self->receivedInput = 1;
 
     input.src = source.buf;
     input.size = source.len;
@@ -91,6 +105,7 @@ static PyObject *DecompressionObj_decompress(ZstdDecompressionObj *self,
 
         if (0 == zresult && !self->readAcrossFrames) {
             self->finished = 1;
+            self->frameFinished = 1;
 
             /* We should only get here at most once. */
             assert(!self->unused_data);
@@ -99,6 +114,7 @@ static PyObject *DecompressionObj_decompress(ZstdDecompressionObj *self,
             break;
         }
         else if (0 == zresult && self->readAcrossFrames) {
+            self->frameFinished = 1;
             if (input.pos == input.size) {
                 break;
             } else {
@@ -106,6 +122,11 @@ static PyObject *DecompressionObj_decompress(ZstdDecompressionObj *self,
             }
         }
         else if (input.pos == input.size && output.pos == 0) {
+            /* This call consumed its whole input chunk without completing a
+               frame. The caller may be feeding a frame in pieces, so this is
+               not by itself truncation. Stop this call; a later empty chunk
+               signals the caller's end of input. */
+            self->frameFinished = 0;
             break;
         }
         else {

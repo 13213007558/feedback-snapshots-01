@@ -7,6 +7,21 @@ Version History
 0.26.0 (released 2026-12-04)
 ============================
 
+Bug Fixes
+---------
+
+* ``ZstdDecompressor`` now enforces ``max_window_size`` consistently across
+  streaming and batch decompression paths. A frame whose required decoding
+  window exceeds the budget raises an error before output buffers are sized
+  from the frame header. This is distinct from a frame's content size.
+* Streaming decompression now reports a physically truncated frame
+  (``decompression error: did not decompress full frame``) instead of
+  returning clean end-of-stream. This applies to stream readers, writers,
+  iterators, ``decompressobj``, ``copy_stream``, and
+  ``multi_decompress_to_buffer`` on the C, CFFI, and Rust backends.
+* Decompression contexts remain usable after a frame error, so a failed file
+  does not poison subsequent healthy files.
+
 Backwards Compatibility Notes
 -----------------------------
 

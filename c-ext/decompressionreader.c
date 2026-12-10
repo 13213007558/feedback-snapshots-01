@@ -106,6 +106,43 @@ static PyObject *decompressionreader_isatty(PyObject *self) {
 }
 
 /**
+ * Raise an error if input has been exhausted before a complete frame was
+ * decoded. This distinguishes a physically truncated stream from a stream
+ * that ended after a complete frame (or is legitimately empty).
+ *
+ * Returns 0 on success (either a frame was completed or no frame had started).
+ * Returns -1 if an error was set.
+ */
+int check_truncated_frame(ZstdDecompressionReader *self) {
+    if (!self->finishedInput) {
+        return 0;
+    }
+
+    /* An empty source is treated as a valid empty stream, matching the
+       historical behavior of the API. */
+    if (!self->receivedInput) {
+        return 0;
+    }
+
+    /* Empty frames are complete frames that produce no output. */
+    if (self->frameContentSize == 0) {
+        self->frameFinished = 1;
+        self->finishedOutput = 1;
+        return 0;
+    }
+
+    /* If the last decode call reported a frame in progress, the stream
+       ended mid-frame regardless of whether an earlier frame completed. */
+    if (self->frameInProgress) {
+        PyErr_SetString(ZstdError,
+                        "decompression error: did not decompress full frame");
+        return -1;
+    }
+
+    return 0;
+}
+
+/**
  * Read available input.
  *
  * Returns 0 if no data was added to input.
@@ -144,6 +181,16 @@ int read_decompressor_input(ZstdDecompressionReader *self) {
             Py_CLEAR(self->readResult);
         }
         else {
+            self->receivedInput = 1;
+            if (self->frameContentSize == ZSTD_CONTENTSIZE_UNKNOWN &&
+                !self->frameFinished) {
+                ZSTD_FrameHeader header;
+                size_t hresult = ZSTD_getFrameHeader_advanced(
+                    &header, buffer.buf, buffer.len, ZSTD_f_zstd1);
+                if (hresult == 0 && header.frameType == ZSTD_frame) {
+                    self->frameContentSize = header.frameContentSize;
+                }
+            }
             self->input.src = buffer.buf;
             self->input.size = buffer.len;
             self->input.pos = 0;
@@ -162,6 +209,9 @@ int read_decompressor_input(ZstdDecompressionReader *self) {
         self->input.src = self->buffer.buf;
         self->input.size = self->buffer.len;
         self->input.pos = 0;
+        if (self->buffer.len) {
+            self->receivedInput = 1;
+        }
     }
 
     return 1;
@@ -199,6 +249,21 @@ int decompress_input(ZstdDecompressionReader *self, ZSTD_outBuffer *output) {
         PyErr_Format(ZstdError, "zstd decompress error: %s",
                      ZSTD_getErrorName(zresult));
         return -1;
+    }
+
+    /* `ZSTD_decompressStream` returns 0 only when a frame is completely
+       decoded and fully flushed. A positive result means the decoder is in
+       the middle of a frame, including when a new frame has just begun after
+       a completed one. Record the most recent transition so a later check at
+       end-of-input can tell "finished on a frame boundary" from "finished
+       mid-frame". */
+    if (zresult == 0) {
+        self->frameFinished = 1;
+        self->frameInProgress = 0;
+    }
+    else {
+        self->frameInProgress = 1;
+        self->frameFinished = 0;
     }
 
     /* We fulfilled the full read request. Signal to emit. */
@@ -271,6 +336,11 @@ readinput:
     else if (0 == decompressResult) {
     }
     else if (1 == decompressResult) {
+        if (output.pos == 0 && check_truncated_frame(self)) {
+            Py_XDECREF(result);
+            return NULL;
+        }
+
         self->bytesDecompressed += output.pos;
 
         if (output.pos != output.size) {
@@ -286,7 +356,6 @@ readinput:
     }
 
     readResult = read_decompressor_input(self);
-
     if (-1 == readResult) {
         Py_XDECREF(result);
         return NULL;
@@ -304,6 +373,11 @@ readinput:
     }
 
     /* EOF */
+    if (output.pos == 0 && check_truncated_frame(self)) {
+        Py_XDECREF(result);
+        return NULL;
+    }
+
     self->bytesDecompressed += output.pos;
 
     if (safe_pybytes_resize(&result, output.pos)) {
@@ -395,6 +469,11 @@ static PyObject *decompressionreader_read1(ZstdDecompressionReader *self,
         }
     }
 
+    if (!output.pos && check_truncated_frame(self)) {
+        Py_XDECREF(result);
+        return NULL;
+    }
+
     self->bytesDecompressed += output.pos;
     if (safe_pybytes_resize(&result, output.pos)) {
         Py_XDECREF(result);
@@ -464,6 +543,10 @@ readinput:
     }
 
     /* EOF */
+    if (output.pos == 0 && check_truncated_frame(self)) {
+        goto finally;
+    }
+
     self->bytesDecompressed += output.pos;
     result = PyLong_FromSize_t(output.pos);
 
@@ -524,6 +607,10 @@ static PyObject *decompressionreader_readinto1(ZstdDecompressionReader *self,
         if (output.pos) {
             break;
         }
+    }
+
+    if (!output.pos && check_truncated_frame(self)) {
+        goto finally;
     }
 
     self->bytesDecompressed += output.pos;

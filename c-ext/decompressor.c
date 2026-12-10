@@ -11,6 +11,44 @@
 extern PyObject *ZstdError;
 
 /**
+ * Determine whether the frame starting at ``src`` can be decompressed within
+ * the window budget of a decompressor.
+ *
+ * Returns 0 if the window is acceptable (or cannot be determined yet, in
+ * which case zstd enforces the limit when it decodes the header).
+ * Returns 1 if the frame requires a window larger than the budget.
+ */
+int frame_window_exceeds_limit(size_t maxWindowSize, int maxWindowSizeSet,
+                               ZSTD_format_e format, const void *src,
+                               size_t srcSize) {
+    ZSTD_FrameHeader header;
+    size_t zresult;
+
+    if (!maxWindowSizeSet) {
+        return 0;
+    }
+
+    memset(&header, 0, sizeof(header));
+    zresult = ZSTD_getFrameHeader_advanced(&header, src, srcSize, format);
+    if (ZSTD_isError(zresult) || zresult != 0) {
+        /* Header is incomplete or invalid. Defer to the decoder, which will
+         * produce the appropriate diagnostic. */
+        return 0;
+    }
+
+    if (header.frameType != ZSTD_frame) {
+        return 0;
+    }
+
+    /* Mirror the minimum window enforcement performed by zstd. */
+    if (header.windowSize < (1ULL << 10)) {
+        return 0;
+    }
+
+    return header.windowSize > maxWindowSize;
+}
+
+/**
  * Ensure the ZSTD_DCtx on a decompressor is initiated and ready for a new
  * operation.
  */
@@ -19,7 +57,7 @@ int ensure_dctx(ZstdDecompressor *decompressor, int loadDict) {
 
     ZSTD_DCtx_reset(decompressor->dctx, ZSTD_reset_session_only);
 
-    if (decompressor->maxWindowSize) {
+    if (decompressor->maxWindowSizeSet) {
         zresult = ZSTD_DCtx_setMaxWindowSize(decompressor->dctx,
                                              decompressor->maxWindowSize);
         if (ZSTD_isError(zresult)) {
@@ -65,6 +103,9 @@ static int Decompressor_init(ZstdDecompressor *self, PyObject *args,
 
     self->dctx = NULL;
     self->dict = NULL;
+    self->maxWindowSize = 0;
+    self->maxWindowSizeSet = 0;
+    self->format = ZSTD_f_zstd1;
 
     if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|OnI:ZstdDecompressor",
                                      kwlist, &dict, &maxWindowSize, &format)) {
@@ -90,6 +131,9 @@ static int Decompressor_init(ZstdDecompressor *self, PyObject *args,
     }
 
     self->maxWindowSize = maxWindowSize;
+    /* We can't distinguish an explicit 0 from no value via the parser, so
+       treat any positive value as explicitly configured. */
+    self->maxWindowSizeSet = maxWindowSize > 0;
     self->format = format;
 
     if (dict) {
@@ -157,6 +201,8 @@ static PyObject *Decompressor_copy_stream(ZstdDecompressor *self,
     PyObject *writeResult;
     PyObject *totalReadPy;
     PyObject *totalWritePy;
+    int frameFinished = 0;
+    int frameInProgress = 0;
 
     if (!PyArg_ParseTupleAndKeywords(args, kwargs, "OO|kk:copy_stream", kwlist,
                                      &source, &dest, &inSize, &outSize)) {
@@ -225,6 +271,15 @@ static PyObject *Decompressor_copy_stream(ZstdDecompressor *self,
                 goto finally;
             }
 
+            if (zresult == 0) {
+                frameFinished = 1;
+                frameInProgress = 0;
+            }
+            else {
+                frameInProgress = 1;
+                frameFinished = 0;
+            }
+
             if (output.pos) {
                 writeResult = PyObject_CallMethod(dest, "write", "y#",
                                                   output.dst, output.pos);
@@ -242,7 +297,14 @@ static PyObject *Decompressor_copy_stream(ZstdDecompressor *self,
         Py_CLEAR(readResult);
     }
 
-    /* Source stream is exhausted. Finish up. */
+    /* Source stream is exhausted. If a frame was in progress, fail instead
+       of reporting a clean finish. */
+    if (totalRead > 0 && frameInProgress && !frameFinished) {
+        PyErr_SetString(ZstdError,
+                        "decompression error: did not decompress full frame");
+        res = NULL;
+        goto finally;
+    }
 
     totalReadPy = PyLong_FromSsize_t(totalRead);
     totalWritePy = PyLong_FromSsize_t(totalWrite);
@@ -303,6 +365,15 @@ PyObject *Decompressor_decompress(ZstdDecompressor *self, PyObject *args,
     if (ZSTD_getFrameHeader_advanced(&frameHeader, source.buf, source.len, self->format) != 0) {
         PyErr_SetString(ZstdError,
                         "error determining content size from frame header");
+        goto finally;
+    }
+    /* The content size is not the window size. Enforce the configured window
+       budget before trusting the frame header to size an allocation. */
+    if (frame_window_exceeds_limit(self->maxWindowSize, self->maxWindowSizeSet,
+                                   self->format, source.buf, source.len)) {
+        PyErr_SetString(ZstdError,
+                        "decompression error: Frame requires too much memory "
+                        "for decoding");
         goto finally;
     }
     decompressedSize = frameHeader.frameContentSize;
@@ -561,6 +632,7 @@ Decompressor_stream_reader(ZstdDecompressor *self, PyObject *args,
     result->readAcrossFrames =
         readAcrossFrames ? PyObject_IsTrue(readAcrossFrames) : 0;
     result->closefd = closefd ? PyObject_IsTrue(closefd) : 1;
+    result->frameContentSize = ZSTD_CONTENTSIZE_UNKNOWN;
 
     return result;
 }
@@ -914,6 +986,8 @@ typedef enum {
     DecompressorWorkerError_memory = 2,
     DecompressorWorkerError_sizeMismatch = 3,
     DecompressorWorkerError_unknownSize = 4,
+    DecompressorWorkerError_windowTooLarge = 5,
+    DecompressorWorkerError_incompleteFrame = 6,
 } DecompressorWorkerError;
 
 typedef struct {
@@ -927,6 +1001,11 @@ typedef struct {
     /* Compression state and settings. */
     ZSTD_DCtx *dctx;
     int requireOutputSizes;
+    size_t maxWindowSize;
+    int maxWindowSizeSet;
+    ZSTD_format_e format;
+    /* Sum of caller-supplied output sizes for this worker's frames. */
+    unsigned long long totalDecompressedSize;
 
     /* Output storage. */
     DecompressorDestBuffer *destBuffers;
@@ -977,11 +1056,42 @@ static void decompress_worker(DecompressorWorkerState *state) {
      * For now, we only support #1 and #2.
      */
 
+    /* Compute a safe allocation hint from caller-supplied output sizes. This
+       is only usable when every frame in this worker's range has one, since
+       unknown sizes are resolved from the frame header below. */
+    state->totalDecompressedSize = 0;
+    {
+        int allDeclared = 1;
+        unsigned long long sum = 0;
+
+        for (frameIndex = state->startOffset; frameIndex <= state->endOffset;
+             frameIndex++) {
+            if (!framePointers[frameIndex].destSize) {
+                allDeclared = 0;
+                break;
+            }
+
+            sum += framePointers[frameIndex].destSize;
+        }
+
+        if (allDeclared) {
+            state->totalDecompressedSize = sum;
+        }
+    }
+
     /* Resolve ouput segments. */
     for (frameIndex = state->startOffset; frameIndex <= state->endOffset;
          frameIndex++) {
         FramePointer *fp = &framePointers[frameIndex];
         unsigned long long decompressedSize;
+
+        if (frame_window_exceeds_limit(state->maxWindowSize,
+                                       state->maxWindowSizeSet, state->format,
+                                       fp->sourceData, fp->sourceSize)) {
+            state->error = DecompressorWorkerError_windowTooLarge;
+            state->errorOffset = frameIndex;
+            return;
+        }
 
         if (0 == fp->destSize) {
             decompressedSize =
@@ -1025,10 +1135,19 @@ static void decompress_worker(DecompressorWorkerState *state) {
 
     assert(framePointers[state->startOffset].destSize > 0); /* For now. */
 
-    allocationSize = roundpow2((size_t)state->totalSourceSize);
+    if (state->totalDecompressedSize) {
+        /* Prefer the caller-supplied decompressed size when it is known. This
+           avoids sizing based on a frame header that may be malicious and
+           keeps memory proportional to the actual output. */
+        allocationSize = roundpow2((size_t)state->totalDecompressedSize);
+    }
+    else {
+        allocationSize = roundpow2((size_t)state->totalSourceSize);
 
-    if (framePointers[state->startOffset].destSize > allocationSize) {
-        allocationSize = roundpow2(framePointers[state->startOffset].destSize);
+        if (framePointers[state->startOffset].destSize > allocationSize) {
+            allocationSize =
+                roundpow2(framePointers[state->startOffset].destSize);
+        }
     }
 
     destBuffer->dest = malloc(allocationSize);
@@ -1154,7 +1273,16 @@ static void decompress_worker(DecompressorWorkerState *state) {
             state->errorOffset = frameIndex;
             return;
         }
-        else if (zresult || outBuffer.pos != decompressedSize) {
+        else if (zresult != 0) {
+            /* The frame was not completely decoded. Report an incomplete
+               frame rather than a size mismatch, since the declared output
+               size may be correct but the input physically truncated. */
+            state->error = DecompressorWorkerError_incompleteFrame;
+            state->zresult = outBuffer.pos;
+            state->errorOffset = frameIndex;
+            return;
+        }
+        else if (outBuffer.pos != decompressedSize) {
             state->error = DecompressorWorkerError_sizeMismatch;
             state->zresult = outBuffer.pos;
             state->errorOffset = frameIndex;
@@ -1262,8 +1390,22 @@ decompress_from_framesources(ZstdDecompressor *decompressor,
             }
         }
 
+        if (decompressor->maxWindowSizeSet) {
+            zresult = ZSTD_DCtx_setMaxWindowSize(workerStates[i].dctx,
+                                                 decompressor->maxWindowSize);
+            if (ZSTD_isError(zresult)) {
+                PyErr_Format(ZstdError, "unable to set max window size: %s",
+                             ZSTD_getErrorName(zresult));
+                goto finally;
+            }
+        }
+
         workerStates[i].framePointers = framePointers;
         workerStates[i].requireOutputSizes = 1;
+        workerStates[i].maxWindowSize = decompressor->maxWindowSize;
+        workerStates[i].maxWindowSizeSet = decompressor->maxWindowSizeSet;
+        workerStates[i].format = decompressor->format;
+        workerStates[i].totalDecompressedSize = 0;
     }
 
     Py_BEGIN_ALLOW_THREADS
@@ -1354,6 +1496,22 @@ decompress_from_framesources(ZstdDecompressor *decompressor,
         case DecompressorWorkerError_unknownSize:
             PyErr_Format(PyExc_ValueError,
                          "could not determine decompressed size of item %zd",
+                         workerStates[i].errorOffset);
+            errored = 1;
+            break;
+
+        case DecompressorWorkerError_windowTooLarge:
+            PyErr_Format(ZstdError,
+                         "error decompressing item %zd: Frame requires too "
+                         "much memory for decoding",
+                         workerStates[i].errorOffset);
+            errored = 1;
+            break;
+
+        case DecompressorWorkerError_incompleteFrame:
+            PyErr_Format(ZstdError,
+                         "error decompressing item %zd: did not decompress "
+                         "full frame",
                          workerStates[i].errorOffset);
             errored = 1;
             break;

@@ -211,6 +211,8 @@ typedef struct {
     ZstdCompressionDict *dict;
     size_t maxWindowSize;
     ZSTD_format_e format;
+    /* Whether maxWindowSize was set explicitly. */
+    int maxWindowSizeSet;
 } ZstdDecompressor;
 
 extern PyTypeObject *ZstdDecompressorType;
@@ -222,6 +224,10 @@ typedef struct {
     size_t outSize;
     int readAcrossFrames;
     int finished;
+    /* Whether a frame has been fully decoded. */
+    int frameFinished;
+    /* Whether any input bytes were supplied. */
+    int receivedInput;
     PyObject *unused_data;
 } ZstdDecompressionObj;
 
@@ -261,6 +267,14 @@ typedef struct {
     int finishedInput;
     /* Whether all output has been flushed from the decompressor. */
     int finishedOutput;
+    /* Whether a frame was fully decoded (beyond any streamed data). */
+    int frameFinished;
+    /* Whether any input bytes were ever supplied. */
+    int receivedInput;
+    /* Declared content size of the first frame, or CONTENTSIZE_UNKNOWN. */
+    unsigned long long frameContentSize;
+    /* Whether a frame is currently being decoded. */
+    int frameInProgress;
 } ZstdDecompressionReader;
 
 extern PyTypeObject *ZstdDecompressionReaderType;
@@ -276,6 +290,10 @@ typedef struct {
     char closed;
     int writeReturnRead;
     int closefd;
+    /* Whether any input was fed to the decoder. */
+    int frameStarted;
+    /* Whether a frame was fully decoded. */
+    int frameFinished;
 } ZstdDecompressionWriter;
 
 extern PyTypeObject *ZstdDecompressionWriterType;
@@ -295,6 +313,8 @@ typedef struct {
     Py_ssize_t readCount;
     int finishedInput;
     int finishedOutput;
+    /* Whether a frame was fully decoded. */
+    int frameFinished;
 } ZstdDecompressorIterator;
 
 extern PyTypeObject *ZstdDecompressorIteratorType;
@@ -378,6 +398,9 @@ FrameParametersObject *get_frame_parameters(PyObject *self, PyObject *args,
                                             PyObject *kwargs);
 int ensure_ddict(ZstdCompressionDict *dict);
 int ensure_dctx(ZstdDecompressor *decompressor, int loadDict);
+int frame_window_exceeds_limit(size_t maxWindowSize, int maxWindowSizeSet,
+                               ZSTD_format_e format, const void *src,
+                               size_t srcSize);
 ZstdCompressionDict *train_dictionary(PyObject *self, PyObject *args,
                                       PyObject *kwargs);
 ZstdBufferWithSegments *

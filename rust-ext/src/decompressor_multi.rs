@@ -9,7 +9,7 @@ use {
         buffers::{BufferSegment, ZstdBufferWithSegments, ZstdBufferWithSegmentsCollection},
         compression_dict::ZstdCompressionDict,
         exceptions::ZstdError,
-        zstd_safe::DCtx,
+        zstd_safe::{frame_window_exceeds_limit, DCtx},
     },
     pyo3::{
         buffer::PyBuffer,
@@ -28,6 +28,7 @@ struct DataSource<'a> {
 pub fn multi_decompress_to_buffer(
     py: Python,
     dict_data: Option<&Py<ZstdCompressionDict>>,
+    max_window_size: usize,
     frames: &Bound<'_, PyAny>,
     decompressed_sizes: Option<&Bound<'_, PyAny>>,
     threads: isize,
@@ -129,13 +130,15 @@ pub fn multi_decompress_to_buffer(
         ));
     }
 
-    decompress_from_datasources(py, dict_data, sources, threads)
+    decompress_from_datasources(py, dict_data, max_window_size, sources, threads)
 }
 
 #[derive(Debug, PartialEq)]
 enum WorkerError {
     None,
     NoSize,
+    WindowTooLarge,
+    Incomplete,
     Zstd(&'static str),
 }
 
@@ -149,6 +152,7 @@ struct WorkerResult {
 fn decompress_from_datasources(
     py: Python,
     dict_data: Option<&Py<ZstdCompressionDict>>,
+    max_window_size: usize,
     sources: Vec<DataSource>,
     thread_count: usize,
 ) -> PyResult<ZstdBufferWithSegmentsCollection> {
@@ -169,6 +173,11 @@ fn decompress_from_datasources(
 
         if let Some(dict_data) = dict_data {
             dict_data.borrow_mut(py).load_into_dctx(&dctx)?;
+        }
+
+        if max_window_size != 0 {
+            dctx.set_max_window_size(max_window_size)
+                .map_err(|msg| ZstdError::new_err(format!("unable to set max window size: {}", msg)))?;
         }
 
         dctxs.push(dctx);
@@ -193,6 +202,14 @@ fn decompress_from_datasources(
                     error: WorkerError::None,
                     data: None,
                 };
+
+                if max_window_size != 0
+                    && frame_window_exceeds_limit(source.data, max_window_size)
+                {
+                    result.error = WorkerError::WindowTooLarge;
+                    results.lock().unwrap().push(result);
+                    return;
+                }
 
                 let decompressed_size = if source.decompressed_size == 0 {
                     let frame_size = match zstd_safe::get_frame_content_size(source.data) {
@@ -221,8 +238,11 @@ fn decompress_from_datasources(
                     };
 
                     match dctx.decompress_into_vec(&mut dest_buffer, &mut in_buffer) {
-                        Ok(_) => {
+                        Ok(0) => {
                             result.data = Some(dest_buffer);
+                        }
+                        Ok(_) => {
+                            result.error = WorkerError::Incomplete;
                         }
                         Err(msg) => {
                             result.error = WorkerError::Zstd(msg);
@@ -257,6 +277,14 @@ fn decompress_from_datasources(
                     ))),
                     WorkerError::NoSize => Err(PyValueError::new_err(format!(
                         "could not determine decompressed size of item {}",
+                        result.source_offset
+                    ))),
+                    WorkerError::WindowTooLarge => Err(ZstdError::new_err(format!(
+                        "error decompressing item {}: Frame requires too much memory for decoding",
+                        result.source_offset
+                    ))),
+                    WorkerError::Incomplete => Err(ZstdError::new_err(format!(
+                        "error decompressing item {}: did not decompress full frame",
                         result.source_offset
                     ))),
                 }?;

@@ -85,6 +85,10 @@ static PyObject *ZstdDecompressionWriter_write(ZstdDecompressionWriter *self,
     input.size = source.len;
     input.pos = 0;
 
+    if (source.len) {
+        self->frameStarted = 1;
+    }
+
     while (input.pos < (size_t)source.len) {
         Py_BEGIN_ALLOW_THREADS zresult =
             ZSTD_decompressStream(self->decompressor->dctx, &output, &input);
@@ -95,6 +99,11 @@ static PyObject *ZstdDecompressionWriter_write(ZstdDecompressionWriter *self,
             PyErr_Format(ZstdError, "zstd decompress error: %s",
                          ZSTD_getErrorName(zresult));
             goto finally;
+        }
+
+        self->frameStarted = 1;
+        if (zresult == 0) {
+            self->frameFinished = 1;
         }
 
         if (output.pos) {
@@ -136,6 +145,16 @@ static PyObject *ZstdDecompressionWriter_close(ZstdDecompressionWriter *self) {
     self->closed = 1;
 
     if (NULL == result) {
+        return NULL;
+    }
+
+    Py_DECREF(result);
+
+    /* If input was supplied but no complete frame was ever decoded, closing
+       the writer must not silently report success. */
+    if (self->frameStarted && !self->frameFinished) {
+        PyErr_SetString(ZstdError,
+                        "decompression error: did not decompress full frame");
         return NULL;
     }
 

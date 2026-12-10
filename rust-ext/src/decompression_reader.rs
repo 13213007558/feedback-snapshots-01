@@ -29,6 +29,10 @@ pub struct ZstdDecompressionReader {
     closed: bool,
     bytes_decompressed: usize,
     finished_output: bool,
+    frame_finished: bool,
+    frame_in_progress: bool,
+    received_input: bool,
+    frame_content_size: Option<u64>,
 }
 
 unsafe impl Sync for ZstdDecompressionReader {}
@@ -51,6 +55,10 @@ impl ZstdDecompressionReader {
             closed: false,
             bytes_decompressed: 0,
             finished_output: false,
+            frame_finished: false,
+            frame_in_progress: false,
+            received_input: false,
+            frame_content_size: None,
         })
     }
 }
@@ -70,7 +78,34 @@ impl ZstdDecompressionReader {
                     pos: 0,
                 });
 
+        if in_buffer.pos >= in_buffer.size {
+            return Ok(false);
+        }
+
         let old_pos = in_buffer.pos;
+
+        if in_buffer.size > 0 {
+            self.received_input = true;
+
+            if self.frame_content_size.is_none() && !self.frame_finished && in_buffer.pos == 0 {
+                let offset = in_buffer.pos;
+                let mut header: zstd_sys::ZSTD_FrameHeader = unsafe { std::mem::zeroed() };
+                let zresult = unsafe {
+                    zstd_sys::ZSTD_getFrameHeader_advanced(
+                        &mut header,
+                        (in_buffer.src as *const u8).add(offset) as *const _,
+                        in_buffer.size - offset,
+                        zstd_sys::ZSTD_format_e::ZSTD_f_zstd1,
+                    )
+                };
+
+                if zresult == 0
+                    && header.frameType == zstd_sys::ZSTD_FrameType_e::ZSTD_frame
+                {
+                    self.frame_content_size = Some(header.frameContentSize);
+                }
+            }
+        }
 
         let zresult = self
             .dctx
@@ -81,11 +116,41 @@ impl ZstdDecompressionReader {
             self.source.record_bytes_read(in_buffer.pos - old_pos);
         }
 
+        if zresult == 0 {
+            self.frame_finished = true;
+            self.frame_in_progress = false;
+        } else {
+            self.frame_finished = false;
+            self.frame_in_progress = true;
+        }
+
         // Emit data if there is data AND either:
         // a) output buffer is full (read amount is satisfied)
         // b) we're at the end of a frame and not in frame spanning mode
         return Ok(out_buffer.pos != 0
             && (out_buffer.pos == out_buffer.size || zresult == 0 && !self.read_across_frames));
+    }
+
+    fn check_truncated_frame(&self) -> PyResult<()> {
+        if !self.source.finished() {
+            return Ok(());
+        }
+
+        if !self.received_input {
+            return Ok(());
+        }
+
+        if self.frame_content_size == Some(0) {
+            return Ok(());
+        }
+
+        if self.frame_in_progress {
+            return Err(ZstdError::new_err(
+                "decompression error: did not decompress full frame",
+            ));
+        }
+
+        Ok(())
     }
 }
 
@@ -286,6 +351,10 @@ impl ZstdDecompressionReader {
             }
         }
 
+        if out_buffer.pos == 0 {
+            self.check_truncated_frame()?;
+        }
+
         self.bytes_decompressed += out_buffer.pos;
         unsafe {
             dest_buffer.set_len(out_buffer.pos);
@@ -327,6 +396,10 @@ impl ZstdDecompressionReader {
 
                 return Ok(out_buffer.pos);
             }
+        }
+
+        if out_buffer.pos == 0 {
+            self.check_truncated_frame()?;
         }
 
         self.bytes_decompressed += out_buffer.pos;
@@ -377,6 +450,10 @@ impl ZstdDecompressionReader {
             }
         }
 
+        if out_buffer.pos == 0 {
+            self.check_truncated_frame()?;
+        }
+
         unsafe {
             dest_buffer.set_len(out_buffer.pos);
         }
@@ -412,6 +489,10 @@ impl ZstdDecompressionReader {
             if out_buffer.pos > 0 {
                 break;
             }
+        }
+
+        if out_buffer.pos == 0 {
+            self.check_truncated_frame()?;
         }
 
         self.bytes_decompressed += out_buffer.pos;

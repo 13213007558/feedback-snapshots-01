@@ -590,3 +590,97 @@ class TestDecompressor_stream_reader(unittest.TestCase):
 
         self.assertEqual(len(lines), 1024)
         self.assertEqual(b"".join(lines), source)
+
+
+class TestDecompressor_stream_reader_limits(unittest.TestCase):
+    """Behavior distinguishing a window-budget failure from truncation."""
+
+    @classmethod
+    def setUpClass(cls):
+        # Build a frame that genuinely requires an 8 MiB window. Repeating a
+        # 1 MiB block creates long-distance matches.
+        block = bytes((i * 37 + 11) & 0xFF for i in range(1 << 20))
+        cls.source = block * 8
+        cls.params = zstd.ZstdCompressionParameters.from_level(
+            3, window_log=24, write_content_size=False
+        )
+        cls.frame = zstd.ZstdCompressor(
+            compression_params=cls.params
+        ).compress(cls.source)
+        cls.window_size = zstd.get_frame_parameters(cls.frame).window_size
+        assert cls.window_size > (1 << 20)
+
+    def test_window_budget_exceeded(self):
+        dctx = zstd.ZstdDecompressor(max_window_size=1 << 20)
+
+        with self.assertRaisesRegex(
+            zstd.ZstdError, "Frame requires too much memory for decoding"
+        ):
+            dctx.stream_reader(io.BytesIO(self.frame)).read()
+
+    def test_physically_truncated(self):
+        dctx = zstd.ZstdDecompressor()
+
+        with self.assertRaisesRegex(
+            zstd.ZstdError, "did not decompress full frame"
+        ):
+            dctx.stream_reader(io.BytesIO(self.frame[:-1])).read()
+
+    def test_complete_small_frame(self):
+        dctx = zstd.ZstdDecompressor()
+
+        self.assertEqual(
+            dctx.stream_reader(io.BytesIO(self.frame)).read(), self.source
+        )
+
+    def test_distinct_outcomes(self):
+        dctx = zstd.ZstdDecompressor(max_window_size=1 << 20)
+        errors = {}
+
+        # A legal frame that needs more window than allowed.
+        try:
+            dctx.stream_reader(io.BytesIO(self.frame)).read()
+        except zstd.ZstdError as exc:
+            errors["window"] = str(exc)
+        else:
+            self.fail("window frame unexpectedly decompressed")
+
+        # A physically truncated small frame with a modest window.
+        small = zstd.ZstdCompressor().compress(b"small frame" * 100)
+        try:
+            zstd.ZstdDecompressor().stream_reader(
+                io.BytesIO(small[:-1])
+            ).read()
+        except zstd.ZstdError as exc:
+            errors["truncated"] = str(exc)
+        else:
+            self.fail("truncated frame unexpectedly decompressed")
+
+        self.assertIn("too much memory", errors["window"])
+        self.assertIn("did not decompress full frame", errors["truncated"])
+        self.assertNotEqual(errors["window"], errors["truncated"])
+
+    def test_context_reusable_after_error(self):
+        dctx = zstd.ZstdDecompressor()
+
+        with self.assertRaises(zstd.ZstdError):
+            dctx.stream_reader(
+                io.BytesIO(b"\x28\xb5\x2f\xfd" + b"\x00" * 24)
+            ).read()
+
+        self.assertEqual(
+            dctx.stream_reader(io.BytesIO(self.frame)).read(), self.source
+        )
+
+    def test_truncated_second_frame(self):
+        cctx = zstd.ZstdCompressor()
+        first = cctx.compress(b"first frame" * 100)
+        second = cctx.compress(b"second frame" * 100)
+
+        dctx = zstd.ZstdDecompressor()
+        with self.assertRaisesRegex(
+            zstd.ZstdError, "did not decompress full frame"
+        ):
+            dctx.stream_reader(
+                io.BytesIO(first + second[:-1]), read_across_frames=True
+            ).read()

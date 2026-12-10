@@ -470,3 +470,38 @@ pub fn train_dictionary_fastcover(
         Ok(())
     }
 }
+
+/// Return whether the frame starting at `data` requires a window larger than
+/// `max_window_size`.
+///
+/// Incomplete or invalid headers return false so the decoder can produce the
+/// appropriate diagnostic.
+pub fn frame_window_exceeds_limit(data: &[u8], max_window_size: usize) -> bool {
+    if max_window_size == 0 || data.len() < 5 {
+        return false;
+    }
+
+    let mut header: zstd_sys::ZSTD_FrameHeader = unsafe { std::mem::zeroed() };
+    let zresult = unsafe {
+        zstd_sys::ZSTD_getFrameHeader_advanced(
+            &mut header,
+            data.as_ptr() as *const _,
+            data.len(),
+            zstd_sys::ZSTD_format_e::ZSTD_f_zstd1,
+        )
+    };
+
+    if unsafe { zstd_sys::ZSTD_isError(zresult) } != 0 || zresult != 0 {
+        return false;
+    }
+
+    if header.frameType != zstd_sys::ZSTD_FrameType_e::ZSTD_frame {
+        return false;
+    }
+
+    if header.windowSize < (1u64 << 10) {
+        return false;
+    }
+
+    header.windowSize > max_window_size as u64
+}
