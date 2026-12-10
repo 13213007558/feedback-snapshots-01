@@ -43,11 +43,12 @@ import subprocess
 import zlib
 from base64 import a85decode
 from dataclasses import dataclass
+from enum import Enum, auto
 from functools import lru_cache
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, cast
+from typing import Any, NoReturn, cast
 
 from ._codecs._codecs import LzwCodec as _LzwCodec
 from ._codecs._predictors import Predictor
@@ -64,7 +65,13 @@ from .constants import (
     ImageAttributes,
     StreamAttributes,
 )
-from .errors import DependencyError, LimitReachedError, PdfReadError, PdfStreamError
+from .errors import (
+    DependencyError,
+    LimitReachedError,
+    PdfReadError,
+    PdfStreamError,
+    PdfStreamFilterError,
+)
 from .generic import (
     ArrayObject,
     BooleanObject,
@@ -306,7 +313,42 @@ class RunLengthDecode:
           PdfStreamError:
 
         """
-        lst = []
+        output, _ = RunLengthDecode.decode_with_status(data)
+        return output
+
+    class Status(Enum):
+        """How a run-length encoded stream ended."""
+
+        COMPLETE = auto()
+        """The EOD marker (length byte 128) was reached normally."""
+
+        TRAILING_NEWLINE = auto()
+        """The EOD marker was followed only by a single trailing newline."""
+
+        EARLY_EOD = auto()
+        """Data followed the EOD marker, so decoding stopped early."""
+
+        MISSING_EOD = auto()
+        """The data ended before an EOD marker was found."""
+
+    @staticmethod
+    def decode_with_status(data: bytes) -> tuple[bytes, "RunLengthDecode.Status"]:
+        """
+        Decode the data and also report how the run-length stream ended.
+
+        The output and the log messages are identical to :meth:`decode`. The
+        extra status lets callers distinguish a complete stream, which may
+        legally decode to an empty result when it only contains the EOD marker,
+        from a stream that is missing its trailing bytes.
+
+        Args:
+          data: a bytes sequence of length/data
+
+        Returns:
+          The decoded bytes and the :class:`Status` of the encoded stream.
+
+        """
+        lst: list[bytes] = []
         index = 0
         data_length = len(data)
         total_length = 0
@@ -316,7 +358,7 @@ class RunLengthDecode:
                 logger_warning(
                     "missing EOD in RunLengthDecode, check if output is OK", source=__name__
                 )
-                break  # Reached end of string without an EOD
+                return b"".join(lst), RunLengthDecode.Status.MISSING_EOD
             length = data[index]
             index += 1
             if length == 128:
@@ -328,14 +370,15 @@ class RunLengthDecode:
                         logger_warning(
                             "Found trailing newline in stream data, check if output is OK", source=__name__
                         )
-                        break
+                        return b"".join(lst), RunLengthDecode.Status.TRAILING_NEWLINE
                     # Raising an exception here breaks all image extraction for this file, which might
                     # not be desirable. For this reason, indicate that the output is most likely wrong,
                     # as processing stopped after the first EOD marker. See issue #3517.
                     logger_warning(
                         "Early EOD in RunLengthDecode, check if output is OK", source=__name__
                     )
-                break
+                    return b"".join(lst), RunLengthDecode.Status.EARLY_EOD
+                return b"".join(lst), RunLengthDecode.Status.COMPLETE
             if length < 128:
                 length += 1
                 lst.append(data[index : (index + length)])
@@ -345,14 +388,18 @@ class RunLengthDecode:
                     logger_warning(
                         "Missing EOD in RunLengthDecode, check if output is OK", source=__name__
                     )
-                    break  # Reached end of string without the replicated byte
+                    return b"".join(lst), RunLengthDecode.Status.MISSING_EOD
                 length = 257 - length
                 lst.append(bytes((data[index],)) * length)
                 index += 1
             total_length += length
             if total_length > configuration.run_length_maximum_output_length:
                 raise LimitReachedError("Limit reached while decompressing.")
-        return b"".join(lst)
+
+    @staticmethod
+    def is_complete(status: "RunLengthDecode.Status") -> bool:
+        """Whether the status describes an intact, fully present stream."""
+        return status in (RunLengthDecode.Status.COMPLETE, RunLengthDecode.Status.TRAILING_NEWLINE)
 
 
 class LZWDecode:
@@ -796,6 +843,176 @@ def _deprecate_inline_image_filters(filter_name: str, old_name: str, new_name: s
     )
 
 
+def _stream_object_reference(stream: StreamObject) -> str | None:
+    """Return a readable ``"<idnum> <generation> R"`` reference for a stream."""
+    reference = getattr(stream, "indirect_reference", None)
+    idnum = getattr(reference, "idnum", None)
+    generation = getattr(reference, "generation", None)
+    if idnum is None or generation is None:
+        return None
+    return f"{idnum} {generation} R"
+
+
+def _filter_chain_error(
+    *,
+    stream: StreamObject,
+    filter_name: Any,
+    filter_index: int,
+    filter_count: int,
+    reason: str,
+    cause: BaseException | None = None,
+) -> NoReturn:
+    """
+    Build the error for a filter that failed inside a stacked filter chain.
+
+    The message and the attributes carry the failing filter, its position and,
+    when the stream is an indirect object, the reference of the object holding
+    it. This makes the failure traceable to the document object instead of the
+    image or text parser that reads the decoded data later.
+    """
+    name = str(filter_name)
+    reference = _stream_object_reference(stream)
+    position = f"filter {filter_index + 1} of {filter_count} ({name})"
+    location = f" in object {reference}" if reference is not None else ""
+    error = PdfStreamFilterError(
+        f"{reason} while decoding {position}{location}",
+        filter_name=name,
+        filter_index=filter_index,
+        filter_count=filter_count,
+        object_reference=reference,
+    )
+    if cause is not None:
+        raise error from cause
+    raise error
+
+
+def _check_encoded_input_complete(
+    *,
+    data: bytes,
+    stream: StreamObject,
+    filter_name: Any,
+    filter_index: int,
+    filter_count: int,
+) -> None:
+    """
+    Reject an incompletely encoded input *before* the filter decodes it.
+
+    ASCII85 recovers from a missing end marker by falling back to its non-Adobe
+    form. When the end marker was actually cut off, that fallback ends in a
+    confusing "Non-Ascii85 digit found" message anyway. Checking the markers
+    first yields a stable, explicit diagnosis that names this filter and the
+    object holding it.
+
+    Filters that can completely decode their input are left to
+    :func:`_check_decoded_output`; the run-length sentinel is verified there
+    with the status of the single decode, so its payload is not scanned twice.
+    """
+    if not data:
+        # No encoded bytes at all: nothing can be truncated.
+        return
+    if filter_name in (FilterTypes.ASCII_85_DECODE, FilterTypeAbbreviations.A85):
+        raw = data.encode() if isinstance(data, str) else data
+        stripped = raw.strip(WHITESPACES_AS_BYTES)
+        # The Adobe form starts with "<~" and ends with "~>". A stream may omit
+        # the leading delimiter and still be valid, so only an Adobe start
+        # without its end marker is treated as a cut-off stream.
+        if stripped.startswith(b"<~") and not stripped.endswith(b"~>"):
+            _filter_chain_error(
+                stream=stream, filter_name=filter_name, filter_index=filter_index,
+                filter_count=filter_count,
+                reason="ASCII85Decode stream is missing its end marker ('~>')",
+            )
+
+
+def _check_decoded_output(
+    *,
+    stream: StreamObject,
+    filter_name: Any,
+    filter_index: int,
+    filter_count: int,
+    run_length_status: "RunLengthDecode.Status | None" = None,
+) -> None:
+    """
+    Reject a run-length stream that ended before its sentinel.
+
+    ``RunLengthDecode`` recovers from a missing EOD marker by returning the
+    bytes decoded so far. In a stacked chain, the next filter then receives a
+    truncated input and reports a confusing failure that points to itself. The
+    status produced by the single decode is reused here to attribute the damage
+    to the run-length link instead.
+
+    A complete stream may legally decode to an empty result: a stream that only
+    holds the EOD marker is intact, not damaged.
+    """
+    if filter_name not in (FilterTypes.RUN_LENGTH_DECODE, FilterTypeAbbreviations.RL):
+        return
+    if run_length_status is None or RunLengthDecode.is_complete(run_length_status):
+        return
+    if run_length_status is RunLengthDecode.Status.MISSING_EOD:
+        reason = "RunLengthDecode stream is missing its EOD marker"
+    else:
+        reason = "RunLengthDecode stream ends at an early EOD marker"
+    _filter_chain_error(
+        stream=stream, filter_name=filter_name, filter_index=filter_index,
+        filter_count=filter_count, reason=reason,
+    )
+
+
+def _decode_filter(  # noqa: PLR0911
+    *, data: bytes, filter_name: Any, params: Any, stream: StreamObject
+) -> bytes:
+    """Apply one filter to the bytes produced by the previous filter."""
+    if filter_name in (FilterTypes.ASCII_HEX_DECODE, FilterTypeAbbreviations.AHx):
+        _deprecate_inline_image_filters(
+            filter_name=filter_name, old_name=FilterTypeAbbreviations.AHx, new_name=FilterTypes.ASCII_HEX_DECODE
+        )
+        return ASCIIHexDecode.decode(data)
+    if filter_name in (FilterTypes.ASCII_85_DECODE, FilterTypeAbbreviations.A85):
+        _deprecate_inline_image_filters(
+            filter_name=filter_name, old_name=FilterTypeAbbreviations.A85, new_name=FilterTypes.ASCII_85_DECODE
+        )
+        return ASCII85Decode.decode(data)
+    if filter_name in (FilterTypes.LZW_DECODE, FilterTypeAbbreviations.LZW):
+        _deprecate_inline_image_filters(
+            filter_name=filter_name, old_name=FilterTypeAbbreviations.LZW, new_name=FilterTypes.LZW_DECODE
+        )
+        return LZWDecode.decode(data, params)
+    if filter_name in (FilterTypes.FLATE_DECODE, FilterTypeAbbreviations.FL):
+        _deprecate_inline_image_filters(
+            filter_name=filter_name, old_name=FilterTypeAbbreviations.FL, new_name=FilterTypes.FLATE_DECODE
+        )
+        return FlateDecode.decode(data, params)
+    if filter_name in (FilterTypes.RUN_LENGTH_DECODE, FilterTypeAbbreviations.RL):
+        _deprecate_inline_image_filters(
+            filter_name=filter_name, old_name=FilterTypeAbbreviations.RL, new_name=FilterTypes.RUN_LENGTH_DECODE
+        )
+        return RunLengthDecode.decode(data)
+    if filter_name in (FilterTypes.CCITT_FAX_DECODE, FilterTypeAbbreviations.CCF):
+        _deprecate_inline_image_filters(
+            filter_name=filter_name, old_name=FilterTypeAbbreviations.CCF, new_name=FilterTypes.CCITT_FAX_DECODE
+        )
+        height = stream.get(ImageAttributes.HEIGHT, 0)
+        return CCITTFaxDecode.decode(data, params, height)
+    if filter_name in (FilterTypes.DCT_DECODE, FilterTypeAbbreviations.DCT):
+        _deprecate_inline_image_filters(
+            filter_name=filter_name, old_name=FilterTypeAbbreviations.DCT, new_name=FilterTypes.DCT_DECODE
+        )
+        return DCTDecode.decode(data)
+    if filter_name == FilterTypes.JPX_DECODE:
+        return JPXDecode.decode(data)
+    if filter_name == FilterTypes.BROTLI_DECODE:
+        return BrotliDecode.decode(data)
+    if filter_name == FilterTypes.JBIG2_DECODE:
+        return JBIG2Decode.decode(data, params)
+    if filter_name == "/Crypt":
+        if "/Name" in params or "/Type" in params:
+            raise NotImplementedError(
+                "/Crypt filter with /Name or /Type not supported yet"
+            )
+        return data
+    raise NotImplementedError(f"Unsupported filter {filter_name}")
+
+
 def decode_stream_data(stream: StreamObject) -> bytes:
     """
     Decode the stream data based on the specified filters.
@@ -811,6 +1028,9 @@ def decode_stream_data(stream: StreamObject) -> bytes:
 
     Raises:
         NotImplementedError: If an unsupported filter type is encountered.
+        PdfStreamFilterError: If one filter of a stacked filter chain cannot
+            decode its input. The error names the failing filter, its position
+            in the chain and the reference of the affected document object.
 
     """
     configuration = get_configuration()
@@ -829,7 +1049,8 @@ def decode_stream_data(stream: StreamObject) -> bytes:
     if not isinstance(decode_parms, (list, tuple)):
         decode_parms = (decode_parms,)
     data: bytes = stream._data
-    # If there is no data to decode, we should not try to decode it.
+    # If there is no data to decode, we should not try to decode it. A stream
+    # without encoded bytes is a complete, valid empty stream.
     if not data:
         return data
 
@@ -845,9 +1066,10 @@ def decode_stream_data(stream: StreamObject) -> bytes:
                 f"decoding work of {decoding_work_maximum_length} bytes."
             )
 
-    for filter_name, params in zip(filters, decode_parms, strict=False):
+    for filter_index, filter_name in enumerate(filters):
         _check_decoding_work(amount=len(data))
 
+        params = decode_parms[filter_index] if filter_index < len(decode_parms) else DictionaryObject()
         params = params.get_object()
         if is_null_or_none(params):
             # The decoders are typed for a DictionaryObject; a plain {} is not
@@ -859,56 +1081,54 @@ def decode_stream_data(stream: StreamObject) -> bytes:
                 source=__name__, value=params,
             )
             params = DictionaryObject()
-        if filter_name in (FilterTypes.ASCII_HEX_DECODE, FilterTypeAbbreviations.AHx):
-            _deprecate_inline_image_filters(
-                filter_name=filter_name, old_name=FilterTypeAbbreviations.AHx, new_name=FilterTypes.ASCII_HEX_DECODE
+
+        filter_input = data
+        run_length_status = None
+        _check_encoded_input_complete(
+            data=filter_input,
+            stream=stream,
+            filter_name=filter_name,
+            filter_index=filter_index,
+            filter_count=filter_count,
+        )
+        try:
+            if filter_name in (FilterTypes.RUN_LENGTH_DECODE, FilterTypeAbbreviations.RL):
+                # Decode once and keep the completion status, so that the
+                # payload is not inspected twice (which would duplicate the
+                # "missing EOD" log message).
+                data, run_length_status = RunLengthDecode.decode_with_status(filter_input)
+            else:
+                data = _decode_filter(data=filter_input, filter_name=filter_name, params=params, stream=stream)
+        except NotImplementedError:
+            raise
+        except PdfStreamFilterError:
+            raise
+        except PdfReadError as error:
+            _filter_chain_error(
+                stream=stream,
+                filter_name=filter_name,
+                filter_index=filter_index,
+                filter_count=filter_count,
+                reason=str(error),
+                cause=error,
             )
-            data = ASCIIHexDecode.decode(data)
-        elif filter_name in (FilterTypes.ASCII_85_DECODE, FilterTypeAbbreviations.A85):
-            _deprecate_inline_image_filters(
-                filter_name=filter_name, old_name=FilterTypeAbbreviations.A85, new_name=FilterTypes.ASCII_85_DECODE
-            )
-            data = ASCII85Decode.decode(data)
-        elif filter_name in (FilterTypes.LZW_DECODE, FilterTypeAbbreviations.LZW):
-            _deprecate_inline_image_filters(
-                filter_name=filter_name, old_name=FilterTypeAbbreviations.LZW, new_name=FilterTypes.LZW_DECODE
-            )
-            data = LZWDecode.decode(data, params)
-        elif filter_name in (FilterTypes.FLATE_DECODE, FilterTypeAbbreviations.FL):
-            _deprecate_inline_image_filters(
-                filter_name=filter_name, old_name=FilterTypeAbbreviations.FL, new_name=FilterTypes.FLATE_DECODE
-            )
-            data = FlateDecode.decode(data, params)
-        elif filter_name in (FilterTypes.RUN_LENGTH_DECODE, FilterTypeAbbreviations.RL):
-            _deprecate_inline_image_filters(
-                filter_name=filter_name, old_name=FilterTypeAbbreviations.RL, new_name=FilterTypes.RUN_LENGTH_DECODE
-            )
-            data = RunLengthDecode.decode(data)
-        elif filter_name in (FilterTypes.CCITT_FAX_DECODE, FilterTypeAbbreviations.CCF):
-            _deprecate_inline_image_filters(
-                filter_name=filter_name, old_name=FilterTypeAbbreviations.CCF, new_name=FilterTypes.CCITT_FAX_DECODE
-            )
-            height = stream.get(ImageAttributes.HEIGHT, 0)
-            data = CCITTFaxDecode.decode(data, params, height)
-        elif filter_name in (FilterTypes.DCT_DECODE, FilterTypeAbbreviations.DCT):
-            _deprecate_inline_image_filters(
-                filter_name=filter_name, old_name=FilterTypeAbbreviations.DCT, new_name=FilterTypes.DCT_DECODE
-            )
-            data = DCTDecode.decode(data)
-        elif filter_name == FilterTypes.JPX_DECODE:
-            data = JPXDecode.decode(data)
-        elif filter_name == FilterTypes.BROTLI_DECODE:
-            data = BrotliDecode.decode(data)
-        elif filter_name == FilterTypes.JBIG2_DECODE:
-            data = JBIG2Decode.decode(data, params)
-        elif filter_name == "/Crypt":
-            if "/Name" in params or "/Type" in params:
-                raise NotImplementedError(
-                    "/Crypt filter with /Name or /Type not supported yet"
-                )
-        else:
-            raise NotImplementedError(f"Unsupported filter {filter_name}")
+
+        _check_decoded_output(
+            stream=stream,
+            filter_name=filter_name,
+            filter_index=filter_index,
+            filter_count=filter_count,
+            run_length_status=run_length_status,
+        )
 
         _check_decoding_work(amount=len(data))
+
+        if not data:
+            # A filter may legally produce empty output, for example when a
+            # RunLengthDecode stream only holds its EOD marker. The chain is
+            # then complete: there is nothing left for the remaining filters to
+            # decode, and feeding them empty input would wrongly look like
+            # truncation. Return the empty result as a healthy outcome.
+            return data
 
     return data

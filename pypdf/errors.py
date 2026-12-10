@@ -36,6 +36,40 @@ class PdfStreamError(PdfReadError):
     """Raised when there is an issue reading the stream of data in a PDF file."""
 
 
+class PdfStreamFilterError(PdfStreamError):
+    """
+    Raised when one filter of a stacked filter chain cannot decode its input.
+
+    A stream may be encoded with several filters that are applied one after
+    another. Each filter has its own completion marker (for example ``~>`` for
+    ASCII85 or ``128`` for RunLengthDecode). If such a marker is missing, the
+    failure belongs to that specific link of the chain and to the document
+    object holding the stream, not to the image or text parser that happens to
+    read the decoded data later on.
+
+    Attributes:
+        filter_name: The name of the filter which failed.
+        filter_index: The zero-based position of the filter in the chain.
+        filter_count: The number of filters in the chain.
+        object_reference: The reference of the object containing the chain.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        filter_name: str | None = None,
+        filter_index: int | None = None,
+        filter_count: int | None = None,
+        object_reference: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.filter_name = filter_name
+        self.filter_index = filter_index
+        self.filter_count = filter_count
+        self.object_reference = object_reference
+
+
 class ParseError(PyPdfError):
     """
     Raised when there is an issue parsing (analyzing and understanding the

@@ -21,7 +21,14 @@ from PIL import Image, ImageOps
 from pypdf import PdfReader, PdfWriter, apply_configuration
 from pypdf._codecs._codecs import LzwCodec
 from pypdf._codecs._predictors import Predictor
-from pypdf.errors import DependencyError, DeprecationError, LimitReachedError, PdfReadError, PdfStreamError
+from pypdf.errors import (
+    DependencyError,
+    DeprecationError,
+    LimitReachedError,
+    PdfReadError,
+    PdfStreamError,
+    PdfStreamFilterError,
+)
 from pypdf.filters import (
     ASCII85Decode,
     ASCIIHexDecode,
@@ -1037,6 +1044,201 @@ def test_rle_decode_truncated_after_run_length(caplog):
     # past the end of the data.
     assert RunLengthDecode.decode(b"\x00A\xff") == b"A"
     assert caplog.messages == ["Missing EOD in RunLengthDecode, check if output is OK"]
+
+
+@pytest.mark.parametrize(
+    ("data", "expected", "status"),
+    [
+        (b"\x00A\x80", b"A", RunLengthDecode.Status.COMPLETE),
+        # The EOD marker alone is a complete, legally empty stream.
+        (b"\x80", b"", RunLengthDecode.Status.COMPLETE),
+        (b"\x00A\x80\n", b"A", RunLengthDecode.Status.TRAILING_NEWLINE),
+        (b"\x00A", b"A", RunLengthDecode.Status.MISSING_EOD),
+        (b"\x00A\xff", b"A", RunLengthDecode.Status.MISSING_EOD),
+        (b"", b"", RunLengthDecode.Status.MISSING_EOD),
+        (b"\x00A\x80X", b"A", RunLengthDecode.Status.EARLY_EOD),
+    ],
+)
+def test_runlengthdecode__status(data, expected, status):
+    """``decode_with_status`` returns the same bytes and reports the end state."""
+    assert RunLengthDecode.decode(data) == expected
+    assert RunLengthDecode.decode_with_status(data) == (expected, status)
+    assert RunLengthDecode.is_complete(status) == (
+        status in (RunLengthDecode.Status.COMPLETE, RunLengthDecode.Status.TRAILING_NEWLINE)
+    )
+
+
+def _stacked_filter_stream(filters, data, *, reference: bool):
+    """Build a stream carrying a stacked filter chain."""
+    stream = DecodedStreamObject() if not reference else StreamObject()
+    stream[NameObject("/Filter")] = ArrayObject([NameObject(name) for name in filters])
+    stream._data = data
+    return stream
+
+
+def test_decode_stream_data__healthy_stack_is_byte_exact():
+    """A healthy stacked chain returns the exact decoded payload."""
+    payload = b"BT /F1 12 Tf 10 50 Td (Hello) Tj ET"
+    encoded = base64.a85encode(bytes([len(payload) - 1]) + payload + b"\x80", adobe=True)
+    stream = _stacked_filter_stream(["/ASCII85Decode", "/RunLengthDecode"], encoded, reference=False)
+    assert decode_stream_data(stream) == payload
+
+
+@pytest.mark.parametrize(
+    ("filters", "data"),
+    [
+        # A fully valid empty stream: the RunLength EOD marker inside ASCII85.
+        (["/ASCII85Decode", "/RunLengthDecode"], base64.a85encode(b"\x80", adobe=True)),
+        # Empty encoded bytes behind an otherwise healthy chain.
+        (["/ASCII85Decode", "/RunLengthDecode"], b""),
+    ],
+    ids=["rle-empty-payload", "no-encoded-bytes"],
+)
+def test_decode_stream_data__healthy_empty_output_is_kept(filters, data):
+    """A complete empty stream must not be reported as damaged and stays empty."""
+    stream = _stacked_filter_stream(filters, data, reference=False)
+    assert decode_stream_data(stream) == b""
+
+
+def test_decode_stream_data__inner_truncation_is_attributed_to_its_filter():
+    """A missing inner RunLength EOD points at RunLengthDecode, not the caller."""
+    payload = b"BT /F1 12 Tf 10 50 Td (Hello) Tj ET"
+    truncated = bytes([len(payload) - 1]) + payload  # missing EOD marker
+    stream = _stacked_filter_stream(
+        ["/ASCII85Decode", "/RunLengthDecode"],
+        base64.a85encode(truncated, adobe=True),
+        reference=True,
+    )
+    stream.indirect_reference = IndirectObject(17, 0, None)
+
+    with pytest.raises(PdfStreamFilterError) as exc_info:
+        decode_stream_data(stream)
+
+    error = exc_info.value
+    assert error.filter_name == "/RunLengthDecode"
+    assert (error.filter_index, error.filter_count) == (1, 2)
+    assert error.object_reference == "17 0 R"
+    assert "RunLengthDecode" in str(error)
+    assert "17 0 R" in str(error)
+
+
+def test_decode_stream_data__outer_truncation_is_attributed_to_its_filter():
+    """A missing outer ASCII85 end marker points at ASCII85Decode."""
+    payload = b"BT /F1 12 Tf 10 50 Td (Hello) Tj ET"
+    encoded = base64.a85encode(bytes([len(payload) - 1]) + payload + b"\x80", adobe=True)
+    stream = _stacked_filter_stream(
+        ["/ASCII85Decode", "/RunLengthDecode"],
+        encoded[:-3],  # strip the "~>" end marker
+        reference=True,
+    )
+    stream.indirect_reference = IndirectObject(23, 1, None)
+
+    with pytest.raises(PdfStreamFilterError) as exc_info:
+        decode_stream_data(stream)
+
+    error = exc_info.value
+    assert error.filter_name == "/ASCII85Decode"
+    assert (error.filter_index, error.filter_count) == (0, 2)
+    assert error.object_reference == "23 1 R"
+    assert "ASCII85Decode" in str(error)
+    assert "23 1 R" in str(error)
+
+
+def test_decode_stream_data__diagnostics_do_not_repeat_log_messages(caplog):
+    """A broken inner chain logs the underlying reason exactly once."""
+    payload = b"BT (Hello) Tj ET"
+    truncated = bytes([len(payload) - 1]) + payload
+    stream = _stacked_filter_stream(
+        ["/ASCII85Decode", "/RunLengthDecode"],
+        base64.a85encode(truncated, adobe=True),
+        reference=False,
+    )
+    with pytest.raises(PdfStreamFilterError):
+        decode_stream_data(stream)
+    assert caplog.messages == ["missing EOD in RunLengthDecode, check if output is OK"]
+
+
+def test_decode_stream_data__single_filter_error_keeps_chain_context():
+    """Even a single FilterDecode error carries the object reference."""
+    stream = StreamObject()
+    stream[NameObject("/Filter")] = NameObject("/ASCII85Decode")
+    stream._data = b"<~not-valid~~>"
+    stream.indirect_reference = IndirectObject(5, 0, None)
+
+    with pytest.raises(PdfStreamFilterError) as exc_info:
+        decode_stream_data(stream)
+
+    error = exc_info.value
+    assert error.filter_name == "/ASCII85Decode"
+    assert (error.filter_index, error.filter_count) == (0, 1)
+    assert error.object_reference == "5 0 R"
+
+
+def _add_helvetica(writer: PdfWriter, page) -> None:
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    page[NameObject("/Resources")][NameObject("/Font")] = DictionaryObject(
+        {NameObject("/F1"): writer._add_object(font)}
+    )
+
+
+def test_stacked_filter_truncation_is_attributed_and_pages_stay_isolated():
+    """
+    A damaged image filter chain reports the failing object, while an
+    independent later page still yields its own healthy content.
+    """
+    writer = PdfWriter()
+    first_page = writer.add_blank_page(width=200, height=200)
+    first_page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/XObject"): DictionaryObject()}
+    )
+    image = DecodedStreamObject()
+    image[NameObject("/Type")] = NameObject("/XObject")
+    image[NameObject("/Subtype")] = NameObject("/Image")
+    image[NameObject("/Width")] = NumberObject(2)
+    image[NameObject("/Height")] = NumberObject(2)
+    image[NameObject("/BitsPerComponent")] = NumberObject(8)
+    image[NameObject("/ColorSpace")] = NameObject("/DeviceGray")
+    image[NameObject("/Filter")] = ArrayObject(
+        [NameObject("/ASCII85Decode"), NameObject("/RunLengthDecode")]
+    )
+    # Valid RunLength literal run, but the trailing EOD marker is missing.
+    pixels = bytes([10, 20, 30, 40])
+    image._data = base64.a85encode(bytes([len(pixels) - 1]) + pixels, adobe=True)
+    image_reference = writer._add_object(image)
+    first_page["/Resources"]["/XObject"][NameObject("/Im0")] = image_reference
+    first_content = DecodedStreamObject()
+    first_content.set_data(b"q 10 0 0 10 10 10 cm /Im0 Do Q")
+    first_page[NameObject("/Contents")] = writer._add_object(first_content)
+
+    second_page = writer.add_blank_page(width=300, height=80)
+    second_page[NameObject("/Resources")] = DictionaryObject()
+    _add_helvetica(writer, second_page)
+    second_content = DecodedStreamObject()
+    second_content.set_data(b"BT /F1 12 Tf 10 40 Td (SECOND PAGE OK) Tj ET")
+    second_page[NameObject("/Contents")] = writer._add_object(second_content)
+
+    output = BytesIO()
+    writer.write(output)
+    output.seek(0)
+    reader = PdfReader(output)
+
+    with pytest.raises(PdfStreamFilterError) as exc_info:
+        reader.pages[0].images[0].image
+
+    error = exc_info.value
+    assert error.filter_name == "/RunLengthDecode"
+    assert (error.filter_index, error.filter_count) == (1, 2)
+    assert error.object_reference == f"{image_reference.idnum} 0 R"
+
+    # The independent later page is unaffected by the damaged chain.
+    assert reader.pages[1].extract_text() == "SECOND PAGE OK"
+    assert list(reader.pages[1].images) == []
 
 
 def test_decompress():
