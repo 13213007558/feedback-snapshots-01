@@ -69,6 +69,17 @@ Recipes
 
 .. autodecorator:: diskcache.memoize_stampede
 
+.. autoclass:: diskcache.ComputeOwnership
+   :members:
+
+.. autodecorator:: diskcache.memoize_singleflight
+
+.. autofunction:: diskcache.recover_ownership
+
+.. autofunction:: diskcache.inspect_ownership
+
+.. autofunction:: diskcache.ownership_key
+
 .. _constants:
 
 Constants
