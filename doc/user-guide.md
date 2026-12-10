@@ -193,3 +193,41 @@ interpreted in a special manner. **pyelftools** attempts to provide a
 convenient Pythonic API for this information whenever possible. There\'s
 no way around it - to even understand the API one must have some grasp
 of the [DWARF standard](https://dwarfstd.org/).
+
+#### Range lists and function coverage
+
+`DW_AT_ranges` attributes point into `.debug_ranges` (DWARF version <= 4)
+or `.debug_rnglists` (DWARF version 5). Use
+`DWARFInfo.range_lists()` and `RangeLists.get_range_list_at_offset(offset, cu)`
+to decode one list; the [range list example](../examples/dwarf_range_lists.py)
+shows how to fold base-address entries into absolute `[begin, end)`
+intervals.
+
+Range lists are only terminated by an end marker (and, for DWARF <= 4,
+have no length prefix), so a truncated or half-preserved table used to
+be decoded straight into the following compile unit's table. The decoder
+now bounds each read by the section end, by an optional `end_offset`, and
+by the start of another CU's referenced table. A list that cannot reach
+its terminator raises `RangeListTruncatedError`, whose `recovered`
+attribute holds only the fully decoded prefix of that unit; the
+non-raising `get_range_list_outcome_at_offset()` returns the same prefix
+as a `RangeListOutcome` together with a `RangeListDiagnostic` carrying the
+CU offset and the read boundary. No intervals from adjacent units are
+ever appended.
+
+For coverage tables and random address queries,
+`elftools.dwarf.coverage` provides `iter_function_coverage(dwarfinfo)`
+(the streaming sequential summary) and `CoverageIndex.build(dwarfinfo)`
+with `CoverageIndex.lookup(address)`; both resolve ranges through the
+same safe decoder, so sequential and random answers agree. The
+`scripts/dwarf_coverage.py` terminal tool exposes both workflows:
+
+```bash
+python scripts/dwarf_coverage.py summary <file> [--json] [--strict]
+python scripts/dwarf_coverage.py lookup  <file> <address> [<address> ...] [--json]
+```
+
+Truncated units are printed with their provable prefix and a
+`DIAGNOSTIC cu_offset=... list_offset=... boundary_offset=...` line on
+stderr; `--strict` makes the tool exit with status 2 when any table is
+incomplete.

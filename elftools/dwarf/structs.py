@@ -609,24 +609,26 @@ class DWARFStructs:
             self.Dwarf_uint32('offset_count'),
             StreamOffset('offset_table_offset'))
 
+        self.Dwarf_rnglists_entry = Struct('entry',
+            StreamOffset('entry_offset'),
+            Enum(self.Dwarf_uint8('entry_type'), **e.ENUM_DW_RLE),
+            Embed(Switch('', lambda ctx: ctx.entry_type,
+            {
+                'DW_RLE_end_of_list'      : Struct('end_of_list'),
+                'DW_RLE_base_addressx'    : Struct('base_addressx', self.Dwarf_uleb128('index')),
+                'DW_RLE_startx_endx'      : Struct('startx_endx', self.Dwarf_uleb128('start_index'), self.Dwarf_uleb128('end_index')),
+                'DW_RLE_startx_length'    : Struct('startx_endx', self.Dwarf_uleb128('start_index'), self.Dwarf_uleb128('length')),
+                'DW_RLE_offset_pair'      : Struct('startx_endx', self.Dwarf_uleb128('start_offset'), self.Dwarf_uleb128('end_offset')),
+                'DW_RLE_base_address'     : Struct('base_address', self.Dwarf_target_addr('address')),
+                'DW_RLE_start_end'        : Struct('start_end', self.Dwarf_target_addr('start_address'), self.Dwarf_target_addr('end_address')),
+                'DW_RLE_start_length'     : Struct('start_length', self.Dwarf_target_addr('start_address'), self.Dwarf_uleb128('length'))
+            })),
+            StreamOffset('entry_end_offset'),
+            Value('entry_length', lambda ctx: ctx.entry_end_offset - ctx.entry_offset))
+
         self.Dwarf_rnglists_entries = RepeatUntilExcluding(
             lambda obj, ctx: obj.entry_type == 'DW_RLE_end_of_list',
-            Struct('entry',
-                StreamOffset('entry_offset'),
-                Enum(self.Dwarf_uint8('entry_type'), **e.ENUM_DW_RLE),
-                Embed(Switch('', lambda ctx: ctx.entry_type,
-                {
-                    'DW_RLE_end_of_list'      : Struct('end_of_list'),
-                    'DW_RLE_base_addressx'    : Struct('base_addressx', self.Dwarf_uleb128('index')),
-                    'DW_RLE_startx_endx'      : Struct('startx_endx', self.Dwarf_uleb128('start_index'), self.Dwarf_uleb128('end_index')),
-                    'DW_RLE_startx_length'    : Struct('startx_endx', self.Dwarf_uleb128('start_index'), self.Dwarf_uleb128('length')),
-                    'DW_RLE_offset_pair'      : Struct('startx_endx', self.Dwarf_uleb128('start_offset'), self.Dwarf_uleb128('end_offset')),
-                    'DW_RLE_base_address'     : Struct('base_address', self.Dwarf_target_addr('address')),
-                    'DW_RLE_start_end'        : Struct('start_end', self.Dwarf_target_addr('start_address'), self.Dwarf_target_addr('end_address')),
-                    'DW_RLE_start_length'     : Struct('start_length', self.Dwarf_target_addr('start_address'), self.Dwarf_uleb128('length'))
-                })),
-                StreamOffset('entry_end_offset'),
-                Value('entry_length', lambda ctx: ctx.entry_end_offset - ctx.entry_offset)))
+            self.Dwarf_rnglists_entry)
 
 
 class _InitialLengthAdapter(Adapter):

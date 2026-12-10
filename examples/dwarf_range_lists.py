@@ -67,10 +67,21 @@ def process_file(filename):
                 # pyelftools has already resolved the index to an offset.
                 # Pass the CU to select the right section and resolve
                 # DWARF 5 entries that refer to its address table.
-                rangelist = range_lists.get_range_list_at_offset(attr.value, cu)
+                # The outcome path stops at the unit/read boundary and
+                # reports a diagnostic instead of reading a truncated
+                # table into a neighboring CU's ranges.
+                outcome = range_lists.get_range_list_outcome_at_offset(
+                    attr.value, cu)
                 print(f'   DIE {die.tag} at {die.offset:#x}. '
                       f'DW_AT_ranges ({attr.form})')
-                show_range_list(rangelist, cu_base)
+                show_range_list(outcome.entries, cu_base)
+                if outcome.diagnostic is not None:
+                    diag = outcome.diagnostic
+                    boundary = (f', boundary {diag.boundary_offset:#x}'
+                                if diag.boundary_offset is not None else '')
+                    print(f'    WARNING: incomplete range list ({diag.reason}) '
+                          f'at section offset {diag.list_offset:#x}{boundary}')
+                    print(f'    {diag.message}')
 
 
 def show_range_list(rangelist, cu_base):

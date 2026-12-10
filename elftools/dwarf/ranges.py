@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from typing import IO, TYPE_CHECKING, NamedTuple, NoReturn
 
-from ..common.exceptions import DWARFError
+from ..common.exceptions import DWARFError, ELFParseError
 from ..common.utils import struct_parse
 from .dwarf_util import _iter_CUs_in_section
 
@@ -35,6 +35,74 @@ class RangeEntry(NamedTuple):
 class BaseAddressEntry(NamedTuple):
     entry_offset: int
     base_address: int
+
+
+class RangeListDiagnostic(NamedTuple):
+    """Describes why a range list could not be decoded to its terminator.
+
+    The offsets are relative to the start of the range/rnglists section,
+    matching the offsets used by DW_AT_ranges. ``boundary_offset`` is the
+    read boundary that stopped decoding (section end, an explicit bound,
+    or the start of another CU's referenced table).
+    """
+    reason: str
+    section: str | None
+    version: int
+    list_offset: int
+    boundary_offset: int | None
+    cu_offset: int | None
+    recovered_count: int
+    message: str
+
+
+class RangeListOutcome(NamedTuple):
+    """Result of a bounded range-list decode.
+
+    ``entries`` always contains only the entries that were fully decoded
+    before the boundary -- the provable prefix of the requested list.
+    ``complete`` is True when the list terminator was reached.
+    """
+    entries: list[RangeEntry | BaseAddressEntry]
+    complete: bool
+    diagnostic: RangeListDiagnostic | None
+
+
+class _Truncation(NamedTuple):
+    reason: str
+    boundary_offset: int | None
+    cu_offset: int | None
+    message: str
+
+
+class RangeListTruncatedError(DWARFError, ELFParseError):
+    """A range list ended before its terminator or before its declared bound.
+
+    This is the corruption-safe failure for truncated/half-preserved range
+    tables. The parser never crosses the boundary into another compile
+    unit's table; ``recovered`` holds the fully decoded prefix entries.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        section: str | None = None,
+        version: int | None = None,
+        list_offset: int | None = None,
+        boundary_offset: int | None = None,
+        cu_offset: int | None = None,
+        reason: str = 'truncated',
+        recovered: list[RangeEntry | BaseAddressEntry] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.section = section
+        self.version = version
+        self.list_offset = list_offset
+        self.boundary_offset = boundary_offset
+        self.cu_offset = cu_offset
+        self.reason = reason
+        self.recovered = recovered if recovered is not None else []
+
 
 # If we ever see a list with a base entry at the end, there will be an error that entry_length is not a field.
 
@@ -72,6 +140,8 @@ class RangeListsPair:
         self,
         offset: int,
         cu: CompileUnit | None = None,
+        *,
+        end_offset: int | None = None,
     ) -> list[RangeEntry | BaseAddressEntry]:
         """Forwards the call to either v4 section or v5 one,
         depending on DWARF version in the CU.
@@ -79,7 +149,22 @@ class RangeListsPair:
         if cu is None:
             raise DWARFError("For this binary, \"cu\" needs to be provided")
         section = self._rnglists if cu.header.version >= 5 else self._ranges
-        return section.get_range_list_at_offset(offset, cu)
+        return section.get_range_list_at_offset(offset, cu, end_offset=end_offset)
+
+    def get_range_list_outcome_at_offset(
+        self,
+        offset: int,
+        cu: CompileUnit | None = None,
+        *,
+        end_offset: int | None = None,
+    ) -> RangeListOutcome:
+        """Like get_range_list_at_offset, but returns the provable prefix
+        and a diagnostic instead of raising on a truncated list.
+        """
+        if cu is None:
+            raise DWARFError("For this binary, \"cu\" needs to be provided")
+        section = self._rnglists if cu.header.version >= 5 else self._ranges
+        return section.get_range_list_outcome_at_offset(offset, cu, end_offset=end_offset)
 
     def get_range_list_at_offset_ex(self, offset: int) -> Container:
         """Gets an untranslated v5 rangelist from the v5 section.
@@ -117,6 +202,7 @@ class RangeListsPair:
         """
         return self._rnglists.translate_v5_entry(entry, cu)
 
+
 class RangeLists:
     """ A single range list is a Python list consisting of RangeEntry or
         BaseAddressEntry objects.
@@ -141,20 +227,130 @@ class RangeLists:
         self._max_addr = 2 ** (self.structs.address_size * 8) - 1
         self.version = version
         self._dwarfinfo = dwarfinfo
+        # Cached reference index for this section version:
+        # (sorted DW_AT_ranges offsets, offset -> owning CU .debug_info offset).
+        # Used as an ownership boundary so a truncated list can never decode
+        # another CU's table.
+        self._reference_index: tuple[list[int], dict[int, int]] | None = None
+        self._section_size: int | None = None
+
+    @property
+    def section_name(self) -> str:
+        """Name of the backing section when the DWARFInfo context is known."""
+        fallback = '.debug_rnglists' if self.version >= 5 else '.debug_ranges'
+        if self._dwarfinfo is None:
+            return fallback
+        sec = (self._dwarfinfo.debug_rnglists_sec if self.version >= 5
+               else self._dwarfinfo.debug_ranges_sec)
+        if sec is not None and sec.stream is self.stream:
+            return sec.name
+        return fallback
+
+    def _get_section_size(self) -> int:
+        if self._section_size is None:
+            pos = self.stream.tell()
+            try:
+                self.stream.seek(0, os.SEEK_END)
+                self._section_size = self.stream.tell()
+            finally:
+                self.stream.seek(pos, os.SEEK_SET)
+        return self._section_size
+
+    def _get_reference_index(self) -> tuple[list[int], dict[int, int]]:
+        """Map every DW_AT_ranges offset in this section version to the
+        .debug_info offset of the CU that references it.
+
+        The scan only walks the small DIE metadata (never the range section
+        bytes) and is cached for the lifetime of this RangeLists object.
+        """
+        if self._reference_index is not None:
+            return self._reference_index
+        owners: dict[int, int] = {}
+        if self._dwarfinfo is not None:
+            want_ver5 = self.version >= 5
+            for cu in self._dwarfinfo.iter_CUs():
+                if (cu.header.version >= 5) != want_ver5:
+                    continue
+                for die in cu.iter_DIEs():
+                    attr = die.attributes.get('DW_AT_ranges')
+                    if attr is not None:
+                        owners[attr.value] = cu.cu_offset
+        ordered_offsets = sorted(owners)
+        self._reference_index = (ordered_offsets, owners)
+        return self._reference_index
 
     def get_range_list_at_offset(
         self,
         offset: int,
         cu: CompileUnit | None = None,
+        *,
+        end_offset: int | None = None,
     ) -> list[RangeEntry | BaseAddressEntry]:
         """ Get a range list at the given offset in the section.
 
             The cu argument is necessary if the ranges section is a
             DWARFv5 debug_rnglists one, and the target rangelist
-            contains indirect encodings
+            contains indirect encodings.
+
+            ``end_offset`` optionally bounds the decode to the half-open
+            section range ``[offset, end_offset)``. If the list is
+            truncated (its terminator is missing before the bound, the
+            section end, or another CU's referenced table), a
+            RangeListTruncatedError is raised with the fully decoded
+            prefix in ``recovered``.
+        """
+        outcome = self.get_range_list_outcome_at_offset(
+            offset, cu, end_offset=end_offset)
+        if outcome.diagnostic is not None:
+            raise self._truncation_error(outcome.diagnostic, outcome.entries)
+        return outcome.entries
+
+    def get_range_list_outcome_at_offset(
+        self,
+        offset: int,
+        cu: CompileUnit | None = None,
+        *,
+        end_offset: int | None = None,
+    ) -> RangeListOutcome:
+        """Decode a range list without raising on truncation.
+
+        Returns a RangeListOutcome whose ``entries`` are the complete
+        prefix provable from this unit's own bytes and whose
+        ``diagnostic`` describes the read boundary when the terminator
+        was not reached. No entries from adjacent CU tables are ever
+        included.
         """
         self.stream.seek(offset, os.SEEK_SET)
-        return self._parse_range_list_from_stream(cu)
+        entries, truncation = self._parse_range_list(
+            cu, start_offset=offset, end_offset=end_offset)
+        if truncation is None:
+            return RangeListOutcome(entries, True, None)
+        cu_offset = cu.cu_offset if cu is not None else truncation.cu_offset
+        diagnostic = RangeListDiagnostic(
+            reason=truncation.reason,
+            section=self.section_name,
+            version=self.version,
+            list_offset=offset,
+            boundary_offset=truncation.boundary_offset,
+            cu_offset=cu_offset,
+            recovered_count=len(entries),
+            message=truncation.message)
+        return RangeListOutcome(entries, False, diagnostic)
+
+    def _truncation_error(
+        self,
+        diagnostic: RangeListDiagnostic,
+        recovered: list[RangeEntry | BaseAddressEntry],
+    ) -> RangeListTruncatedError:
+        return RangeListTruncatedError(
+            diagnostic.message,
+            section=diagnostic.section,
+            version=diagnostic.version,
+            list_offset=diagnostic.list_offset,
+            boundary_offset=diagnostic.boundary_offset,
+            cu_offset=diagnostic.cu_offset,
+            reason=diagnostic.reason,
+            recovered=recovered)
 
     def get_range_list_at_offset_ex(self, offset: int) -> Container:
         """Get a DWARF v5 range list, addresses and offsets unresolved,
@@ -186,7 +382,10 @@ class RangeLists:
         all_offsets.sort()
 
         for offset in all_offsets:
-            yield self.get_range_list_at_offset(offset, cu_map[offset])
+            # Use the outcome path so a truncated list yields only its
+            # provable prefix instead of reading into a neighbor CU table.
+            yield self.get_range_list_outcome_at_offset(
+                offset, cu_map[offset]).entries
 
     def iter_CUs(self) -> Iterator[CompileUnit]:
         """For DWARF5 returns an array of objects, where each one has an array of offsets
@@ -218,35 +417,132 @@ class RangeLists:
 
     #------ PRIVATE ------#
 
-    def _parse_range_list_from_stream(
+    def _parse_range_list(
         self,
         cu: CompileUnit | None,
-    ) -> list[RangeEntry | BaseAddressEntry]:
+        *,
+        start_offset: int,
+        end_offset: int | None,
+    ) -> tuple[list[RangeEntry | BaseAddressEntry], _Truncation | None]:
+        """Parse one range list starting at the current stream position.
+
+        Returns ``(entries, truncation)``. ``truncation`` is None once the
+        list terminator is consumed; otherwise it describes the boundary
+        that stopped the decode and the reason. Decoding is bounded by
+        ``end_offset`` (when given), the section end, and the start of any
+        other CU's referenced table, so a half-preserved list can never
+        absorb intervals from an adjacent unit.
+        """
+        section_size = self._get_section_size()
+        hard_end = section_size if end_offset is None else min(end_offset, section_size)
+
+        owners: dict[int, int] | None = None
+        list_owner: int | None = None
+        if self._dwarfinfo is not None:
+            _, owners = self._get_reference_index()
+            list_owner = owners.get(start_offset)
+            if list_owner is None and cu is not None:
+                list_owner = cu.cu_offset
+
+        def boundary_stop(pos: int) -> _Truncation | None:
+            if pos >= hard_end:
+                if end_offset is not None and end_offset <= section_size:
+                    reason = 'read_boundary'
+                    boundary = hard_end
+                    boundary_desc = f"caller-supplied read boundary 0x{hard_end:x}"
+                else:
+                    reason = 'section_end'
+                    boundary = section_size
+                    boundary_desc = (
+                        f"end of {self.section_name} (section size 0x{section_size:x})")
+                unit_desc = (f" for CU at .debug_info offset 0x{list_owner:x}"
+                             if list_owner is not None else "")
+                return _Truncation(
+                    reason=reason,
+                    boundary_offset=boundary,
+                    cu_offset=list_owner,
+                    message=(
+                        f"{self.section_name} DWARF v{self.version}: range list at "
+                        f"offset 0x{start_offset:x}{unit_desc} is incomplete: reached "
+                        f"{boundary_desc} before its terminator; only the fully decoded "
+                        f"prefix up to offset 0x{pos:x} is provable"))
+            if (owners is not None and list_owner is not None
+                    and pos in owners and owners[pos] != list_owner):
+                other_owner = owners[pos]
+                return _Truncation(
+                    reason='foreign_table',
+                    boundary_offset=pos,
+                    cu_offset=list_owner,
+                    message=(
+                        f"{self.section_name} DWARF v{self.version}: range list at "
+                        f"offset 0x{start_offset:x} for CU at .debug_info offset "
+                        f"0x{list_owner:x} has no terminator before another CU's "
+                        f"referenced range table at offset 0x{pos:x} (CU .debug_info "
+                        f"offset 0x{other_owner:x}); stopping at the unit boundary "
+                        f"instead of borrowing that unit's intervals"))
+            return None
+
+        def short_read_truncation(entry_offset: int, detail: object) -> _Truncation:
+            boundary = self.stream.tell()
+            unit_desc = (f" for CU at .debug_info offset 0x{list_owner:x}"
+                         if list_owner is not None else "")
+            return _Truncation(
+                reason='short_read',
+                boundary_offset=boundary,
+                cu_offset=list_owner,
+                message=(
+                    f"{self.section_name} DWARF v{self.version}: range list at "
+                    f"offset 0x{start_offset:x}{unit_desc} is truncated mid-entry at "
+                    f"offset 0x{entry_offset:x} (read boundary 0x{boundary:x}): {detail}; "
+                    f"only complete preceding entries are reported as provable"))
+
+        entries: list[RangeEntry | BaseAddressEntry] = []
         if self.version >= 5:
             assert cu is not None
-            return [entry_translate[entry.entry_type](entry, cu)
-                for entry
-                in struct_parse(self.structs.Dwarf_rnglists_entries, self.stream)]
+            while True:
+                pos = self.stream.tell()
+                truncation = boundary_stop(pos)
+                if truncation is not None:
+                    return entries, truncation
+                try:
+                    entry = struct_parse(self.structs.Dwarf_rnglists_entry, self.stream)
+                    if entry.entry_type == 'DW_RLE_end_of_list':
+                        # End of list - terminator is not part of the result.
+                        return entries, None
+                    entries.append(entry_translate[entry.entry_type](entry, cu))
+                except ELFParseError as exc:
+                    return entries, short_read_truncation(pos, exc)
+                except KeyError as exc:
+                    # Unknown/unsupported entry encoding at the corruption
+                    # boundary: keep the fully decoded prefix as provable.
+                    return entries, short_read_truncation(
+                        pos, f'unsupported DW_RLE entry type {exc!r}')
         else:
-            lst: list[RangeEntry | BaseAddressEntry] = []
             while True:
                 entry_offset = self.stream.tell()
-                begin_offset = struct_parse(
-                    self.structs.the_Dwarf_target_addr, self.stream)
-                end_offset = struct_parse(
-                    self.structs.the_Dwarf_target_addr, self.stream)
+                truncation = boundary_stop(entry_offset)
+                if truncation is not None:
+                    return entries, truncation
+                try:
+                    begin_offset = struct_parse(
+                        self.structs.the_Dwarf_target_addr, self.stream)
+                    end_offset = struct_parse(
+                        self.structs.the_Dwarf_target_addr, self.stream)
+                except ELFParseError as exc:
+                    return entries, short_read_truncation(entry_offset, exc)
                 if begin_offset == 0 and end_offset == 0:
                     # End of list - we're done.
-                    break
+                    return entries, None
                 elif begin_offset == self._max_addr:
                     # Base address selection entry
-                    lst.append(BaseAddressEntry(entry_offset=entry_offset, base_address=end_offset))
+                    entries.append(BaseAddressEntry(
+                        entry_offset=entry_offset, base_address=end_offset))
                 else:
                     # Range entry
-                    lst.append(RangeEntry(
+                    entries.append(RangeEntry(
                         entry_offset=entry_offset,
                         entry_length=self.stream.tell() - entry_offset,
                         begin_offset=begin_offset,
                         end_offset=end_offset,
                         is_absolute=False))
-            return lst
+        return entries, None
