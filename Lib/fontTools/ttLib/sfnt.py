@@ -15,6 +15,8 @@ a table's length changes you need to rewrite the whole file anyway.
 
 from __future__ import annotations
 
+import array
+import sys
 from collections.abc import KeysView
 from io import BytesIO, UnsupportedOperation
 from types import SimpleNamespace
@@ -415,6 +417,63 @@ class SFNTWriter(object):
 
         self.setEntry(tag, entry)
 
+    def writeTableData(self, tag, chunks, length):
+        """Write table data from an iterable of byte chunks without buffering
+        the whole table in memory.
+
+        Like ``self[tag] = data``, but the data is supplied as an iterable of
+        chunks (for example streamed from another file) and the checksum is
+        accumulated as the chunks arrive, so tables far larger than available
+        memory can be copied through. The supplied ``length`` must equal the
+        total number of data bytes yielded by ``chunks``; the entry is padded to
+        a 4-byte boundary exactly as in :meth:`__setitem__`.
+        """
+        if tag in self.tables:
+            raise TTLibError("cannot rewrite '%s' table" % tag)
+
+        entry = self.DirectoryEntry()
+        entry.tag = tag
+        entry.offset = self.nextTableOffset
+        self.file.seek(entry.offset)
+
+        # Sum the table's 4-byte longs as the chunks arrive. The head table's
+        # checksum adjustment field (bytes 8..11) is counted as zero; the field
+        # itself is written verbatim and overwritten on close().
+        checksum = _StreamingChecksum(zeroRange=(8, 12) if tag == "head" else None)
+        written = 0
+        for chunk in chunks:
+            if not chunk:
+                continue
+            self.file.write(chunk)
+            checksum.update(chunk)
+            written += len(chunk)
+        if written != length:
+            raise TTLibError(
+                "table '%s' declared %d bytes but streamed %d"
+                % (Tag(tag), length, written)
+            )
+        entry.checkSum = checksum.digest()
+        entry.length = length
+
+        if tag == "head":
+            # Keep a copy only of the fixed-size head table (always 54 bytes)
+            # so the WOFF header version can be derived on close().
+            self.file.seek(entry.offset)
+            self.headTable = self.file.read(length)
+            entry.uncompressed = True
+            self.file.seek(entry.offset + length)
+
+        if self.flavor == "woff":
+            entry.origLength = length
+            entry.origOffset = self.origNextTableOffset
+            self.origNextTableOffset += (length + 3) & ~3
+
+        self.nextTableOffset = self.nextTableOffset + ((length + 3) & ~3)
+        self.file.write(b"\0" * (self.nextTableOffset - self.file.tell()))
+        assert self.nextTableOffset == self.file.tell()
+
+        self.setEntry(tag, entry)
+
     def __getitem__(self, tag):
         return self.tables[tag]
 
@@ -801,6 +860,70 @@ def calcChecksum(data):
         longs = struct.unpack(">%dL" % (len(block) // 4), block)
         value = (value + sum(longs)) & 0xFFFFFFFF
     return value
+
+
+class _StreamingChecksum(object):
+    """Incremental counterpart of :func:`calcChecksum`.
+
+    Data is fed through :meth:`update` in arbitrary chunks (for example while
+    streaming a table from disk); :meth:`digest` returns the same value
+    ``calcChecksum`` would produce for the concatenated data, padding the final
+    partial long with NUL bytes.
+
+    The checksum is computed over compact :class:`array.array` buffers rather
+    than a tuple of Python ints, so the transient memory stays proportional to
+    one chunk instead of the whole table. ``zeroRange`` optionally names a
+    half-open byte interval ``(start, end)`` that is counted as all zeros
+    regardless of its contents -- used to ignore the head table's checksum
+    adjustment field.
+    """
+
+    def __init__(self, zeroRange=None):
+        self.value = 0
+        self._carry = b""
+        self._length = 0
+        self._zeroStart, self._zeroEnd = (
+            zeroRange if zeroRange is not None else (None, None)
+        )
+
+    def update(self, data):
+        if not data:
+            return
+        base = self._length
+        data = self._carry + data
+        alignedLen = len(data) - (len(data) % 4)
+        self._length = base + alignedLen
+        block = data[:alignedLen]
+        if self._zeroStart is not None:
+            block = bytearray(block)
+            for pos in range(
+                max(self._zeroStart, base),
+                min(self._zeroEnd, base + len(block)),
+            ):
+                block[pos - base] = 0
+        if block:
+            longs = array.array("I")
+            longs.frombytes(bytes(block))
+            if sys.byteorder == "little":
+                # The sfnt checksum sums big-endian unsigned longs.
+                longs.byteswap()
+            self.value = (self.value + sum(longs)) & 0xFFFFFFFF
+        self._carry = data[alignedLen:]
+
+    def digest(self):
+        if self._carry:
+            start = self._length - len(self._carry)
+            padded = bytearray(self._carry + b"\0" * (4 - len(self._carry)))
+            if self._zeroStart is not None:
+                for pos in range(
+                    max(self._zeroStart, start), min(self._zeroEnd, start + 4)
+                ):
+                    padded[pos - start] = 0
+            self.value = (
+                self.value + struct.unpack(">L", bytes(padded))[0]
+            ) & 0xFFFFFFFF
+            self._carry = b""
+        return self.value
 
 
 def readTTCHeader(file):
