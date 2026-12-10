@@ -723,6 +723,7 @@ def read_zlib_chunks_at(
     unpacked: UnpackedObject,
     include_comp: bool = False,
     buffer_size: int = _ZLIB_BUFSIZE,
+    end: int | None = None,
 ) -> int:
     """Read zlib data from a buffer at a given offset.
 
@@ -738,6 +739,14 @@ def read_zlib_chunks_at(
     straight out of the mapping. With ``include_comp`` the chunks are kept on
     ``unpacked`` and outlive the mapping, so those are copied.
 
+    Completion is accepted only when the zlib stream itself reports its end
+    (``unused_data`` or ``Decompress.eof``). The returned offset therefore
+    names the end of *this* member's stream; bytes belonging to the following
+    member are never consumed to finish a truncated stream. When ``end`` is
+    given it is the exclusive end of this member's own compressed range (for
+    a pack member, the start of the next member's header or the pack
+    checksum); a stream that has not ended by then is a short tail and raises.
+
     Args:
       contents: Buffer holding the compressed data.
       offset: Offset in contents at which the zlib stream starts.
@@ -745,13 +754,17 @@ def read_zlib_chunks_at(
         :func:`read_zlib_chunks` for the attributes set on it.
       include_comp: If True, include compressed data in the result.
       buffer_size: Number of bytes to feed to zlib at a time.
+      end: Optional exclusive offset bounding this member's compressed range.
     Returns: Offset in contents just past the end of the zlib stream.
 
     Raises:
-      zlib.error: if a decompression error occurred.
+      zlib.error: if a decompression error occurred, the stream is truncated
+        within its own range, or the decompressed size does not match.
     """
     if unpacked.decomp_len is None or unpacked.decomp_len <= -1:
         raise ValueError("non-negative zlib data stream size expected")
+    if end is not None and end < offset:
+        raise ValueError("zlib member end offset precedes its start offset")
     decomp_obj = zlib.decompressobj()
 
     comp_chunks = []
@@ -760,10 +773,14 @@ def read_zlib_chunks_at(
     crc32 = unpacked.crc32
     max_decomp = unpacked.decomp_len
     pos = offset
+    stream_ended = False
+    range_end = len(contents) if end is None else min(end, len(contents))
 
     with memoryview(contents) as view:
         while True:
-            add = view[pos : pos + buffer_size]
+            if pos >= range_end:
+                break
+            add = view[pos : min(pos + buffer_size, range_end)]
             if not add:
                 raise zlib.error("EOF before end of zlib stream")
             pos += len(add)
@@ -779,12 +796,26 @@ def read_zlib_chunks_at(
                 left = len(unused)
                 pos -= left
                 add = add[:-left]
+                stream_ended = True
+            elif decomp_obj.eof:
+                # The stream's final byte was the last byte of this slice, so
+                # there is no unused suffix to position us past the stream.
+                stream_ended = True
             if crc32 is not None:
                 crc32 = binascii.crc32(add, crc32)
             if include_comp:
                 comp_chunks.append(bytes(add))
-            if unused:
+            if stream_ended:
                 break
+
+    if not stream_ended:
+        if end is not None and pos >= end:
+            raise zlib.error(
+                f"truncated zlib member at offset {offset}: stream did not "
+                f"end within its own range [{offset}, {end})"
+            )
+        raise zlib.error("EOF before end of zlib stream")
+
     if crc32 is not None:
         crc32 &= 0xFFFFFFFF
 
@@ -1818,6 +1849,8 @@ def unpack_object_at(
     compute_crc32: bool = False,
     include_comp: bool = False,
     zlib_bufsize: int = _ZLIB_BUFSIZE,
+    end: int | None = None,
+    verify_sha: "ObjectID | RawObjectID | str | bytes | None" = None,
 ) -> tuple[UnpackedObject, int]:
     """Unpack a Git object from a buffer at a given offset.
 
@@ -1832,11 +1865,20 @@ def unpack_object_at(
       compute_crc32: If True, compute the CRC32 of the compressed data.
       include_comp: If True, include compressed data in the result.
       zlib_bufsize: An optional buffer size for zlib operations.
+      end: Optional exclusive offset bounding this member's compressed range
+        (typically the next member's start or the pack checksum). A short
+        tail that runs past the available bytes raises ``zlib.error`` instead
+        of consuming neighbouring members to finish the stream.
+      verify_sha: Optional expected object ID (hex or raw). For a plain
+        (non-delta) member the decompressed digest is checked against it and
+        ``ChecksumMismatch`` is raised on disagreement, so a read can only be
+        reported complete when it matches this member's own summary.
     Returns: A tuple of (unpacked, end), where end is the offset just past
         the object and unpacked is an UnpackedObject with its ``offset`` set;
         see :func:`unpack_object` for the other attributes.
     """
     crc32: int | None = 0 if compute_crc32 else None
+    hash_size = len(hash_func().digest())
 
     raw, pos, crc32 = take_msb_bytes_at(contents, offset, crc32=crc32)
     type_num, size = _decode_object_header(raw)
@@ -1846,7 +1888,6 @@ def unpack_object_at(
         raw, pos, crc32 = take_msb_bytes_at(contents, pos, crc32=crc32)
         delta_base = _decode_delta_base_offset(raw)
     elif type_num == REF_DELTA:
-        hash_size = len(hash_func().digest())
         delta_base_obj = bytes(contents[pos : pos + hash_size])
         if len(delta_base_obj) != hash_size:
             raise AssertionError(f"unexpected end of pack data at {pos}")
@@ -1865,14 +1906,35 @@ def unpack_object_at(
         hash_func=hash_func,
     )
     unpacked.offset = offset
-    end = read_zlib_chunks_at(
+    member_end = read_zlib_chunks_at(
         contents,
         pos,
         unpacked,
         buffer_size=zlib_bufsize,
         include_comp=include_comp,
+        end=end,
     )
-    return unpacked, end
+
+    if verify_sha is not None and type_num not in DELTA_TYPES:
+        expected_raw = _normalize_object_id(verify_sha, hash_size)
+        actual_raw = unpacked.sha()
+        if actual_raw != expected_raw:
+            raise ChecksumMismatch(expected_raw, actual_raw)
+
+    return unpacked, member_end
+
+
+def _normalize_object_id(
+    sha: "ObjectID | RawObjectID | str | bytes", hash_size: int
+) -> RawObjectID:
+    """Normalize a hex or raw object ID to its raw digest."""
+    if isinstance(sha, str):
+        sha = sha.encode("ascii")
+    if len(sha) == hash_size:
+        return RawObjectID(bytes(sha))
+    if len(sha) in (40, 64) and len(sha) == hash_size * 2:
+        return hex_to_sha(ObjectID(sha))
+    raise ValueError(f"invalid object id {sha!r} for {hash_size * 8}-bit hash")
 
 
 def _compute_object_size(value: tuple[int, Any]) -> int:
@@ -2602,15 +2664,30 @@ class PackData:
             raise ChecksumMismatch(stored, actual)
 
     def get_unpacked_object_at(
-        self, offset: int, *, include_comp: bool = False
+        self,
+        offset: int,
+        *,
+        include_comp: bool = False,
+        end: int | None = None,
+        verify_sha: "ObjectID | RawObjectID | str | bytes | None" = None,
     ) -> UnpackedObject:
-        """Given offset in the packfile return a UnpackedObject."""
+        """Given offset in the packfile return a UnpackedObject.
+
+        Args:
+          offset: Offset of the member (its object header) in the pack.
+          include_comp: Include the compressed member bytes on the result.
+          end: Optional exclusive end of this member's own compressed range.
+          verify_sha: Optional expected object ID; plain members whose
+            digest does not match raise ``ChecksumMismatch``.
+        """
         assert offset >= self._header_size
         unpacked, _ = unpack_object_at(
             self._buffer(),
             offset,
             self.object_format.hash_func,
             include_comp=include_comp,
+            end=end,
+            verify_sha=verify_sha,
         )
         return unpacked
 
