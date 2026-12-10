@@ -180,6 +180,48 @@ class TestCreation:
         assert source.tell() == 0
         assert Array.from_file('u8', source).to_list() == [65, 66]
 
+    @pytest.mark.parametrize('dtype', ['u3', 'u9', 'u12', 'u17', 'u5', 'u8', 'bits5', 'u1'])
+    def test_from_file_keeps_a_partial_final_item(self, dtype, tmp_path):
+        # Without n, the whole of what is read is kept, so a final item that is only
+        # partly present stays as trailing bits, exactly as from_bytes() keeps it.
+        data = bytes([0xAB, 0xCD, 0xEF, 0x12, 0x3F])
+        by_bytes = Array.from_bytes(dtype, data)
+        filename = tmp_path / 'partial.bin'
+        filename.write_bytes(data)
+        for by_file in (Array.from_file(dtype, filename),
+                        Array.from_file(dtype, io.BytesIO(data))):
+            assert len(by_file) == len(by_bytes)
+            assert by_file.data == by_bytes.data
+            assert by_file.trailing_bits == by_bytes.trailing_bits
+            assert by_file.to_list() == by_bytes.to_list()
+            assert by_file.to_bytes() == by_bytes.to_bytes()
+
+    @pytest.mark.parametrize('dtype', ['u3', 'u9', 'u12', 'u17', 'u5'])
+    def test_from_file_partial_final_item_agrees_across_views(self, dtype):
+        # len(), to_list() and item indexing must all agree when a partial item is
+        # in the data, both for a file path and for a short-reading stream.
+        class ShortReader(io.BytesIO):
+            def read(self, size=-1):
+                return super().read(min(size, 3) if size >= 0 else 3)
+
+        data = bytes(range(23))
+        by_bytes = Array.from_bytes(dtype, data)
+        result = Array.from_file(dtype, ShortReader(data))
+        assert len(result) == len(by_bytes) == len(result.to_list())
+        assert result.to_list() == by_bytes.to_list() == list(result)
+        assert [result[i] for i in range(len(result))] == by_bytes.to_list()
+        assert result.data == by_bytes.data
+
+    def test_from_file_collects_short_reads_without_n(self):
+        class ChunkedFile(io.BytesIO):
+            def read(self, size=-1):
+                return super().read(min(size, 2) if size >= 0 else 2)
+
+        data = bytes(range(31))
+        expected = Array.from_bytes('u3', data)
+        result = Array.from_file('u3', ChunkedFile(data))
+        assert result.data == expected.data
+
     def test_creation_from_file(self):
         filename = os.path.join(THIS_DIR, 'test.m1v')
         with open(filename, 'rb') as f:

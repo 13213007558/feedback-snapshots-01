@@ -266,8 +266,8 @@ Methods
 
     Create a new ``Array`` with items read from a file path or binary file object.
 
-    If a file object is given the items are read from its current file position.
-    If *n* is specified then exactly that many items are read, and an :exc:`EOFError` is raised if there is not enough data. Otherwise as many whole items as possible are read. Short reads from a binary stream are collected until the requested number of items is available or the stream reaches EOF.
+    If a file object is given the items are read from its current file position, which is advanced past the data read.
+    If *n* is specified then exactly that many items are read, and an :exc:`EOFError` is raised if there is not enough data, in which case the position is left unchanged. Otherwise every bit that is read is kept, so a final item that is only partly present is left in :attr:`~Array.trailing_bits` rather than being dropped, and the result is the same as :meth:`~Array.from_bytes` given the same data. Short reads from a binary stream are collected until the requested number of items is available or the stream reaches EOF.
 
 .. classmethod:: Array.from_zeros(dtype: str | Dtype, n: int, /) -> Array
 

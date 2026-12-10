@@ -59,6 +59,15 @@ This is a bug fix release, with several minor edge cases fixed.
   NumPy integer arrays.
 * Fixed `Array.from_file(..., n=...)` reporting premature EOF after a short read
   from a binary stream that still has more data.
+* `Array.from_file()` without an item count now keeps the whole of what it reads, so a
+  final item that is only partly present stays in `trailing_bits` instead of being
+  dropped. `len()`, `to_list()`, iteration, item indexing and `to_bytes()` now agree with
+  each other and with `Array.from_bytes()` on the same data, so a batch and a per-item
+  view of the same buffer no longer disagree about the count. Short reads are collected
+  when `n` is omitted too, and a file object's position is advanced past the data read.
+* `Array.from_file()` now reads a file path or file object through a memory map (and a
+  `BytesIO` through its buffer), so the bytes reach the core without first being copied
+  into a `bytes` object as well. On a 32 MiB buffer the peak extra memory is halved.
 
 #### Performance
 

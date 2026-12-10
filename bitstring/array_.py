@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import mmap
 import numbers
 from collections.abc import Sized
 from typing import Any, BinaryIO, overload, TextIO
@@ -569,9 +570,12 @@ class Array:
     def from_file(cls, dtype: str | Dtype, source: str | pathlib.Path | BinaryIO | None = None, /, n: int | None = None) -> Array:
         """Create a new Array with items read from a file path or binary file object.
 
-        If a file object is given the items are read from its current file position.
+        If a file object is given the items are read from its current file position,
+        which is advanced past the data read.
         If n is given then exactly n items are read, and an EOFError is raised if
-        not enough data is available. Otherwise as many whole items as possible are read.
+        not enough data is available. Otherwise every bit that is read is kept, so the
+        result is the same as from_bytes() on the same data, including any trailing
+        bits that don't make up a whole item.
         """
         if source is None:
             raise TypeError("Array.from_file() missing its 'source' argument: a file path or binary file object.")
@@ -580,34 +584,140 @@ class Array:
             raise ValueError("n must be >= 0.")
         item_bits = x.itemsize
         bytes_wanted = None if n is None else (n * item_bits + 7) // 8
-        def read_data(f: BinaryIO) -> bytes:
-            if bytes_wanted is None:
-                return f.read()
-            data = f.read(bytes_wanted)
-            if not data or len(data) == bytes_wanted:
-                return data
-            parts = [data]
-            remaining = bytes_wanted - len(data)
-            while remaining:
-                part = f.read(remaining)
-                if not part:
-                    break
-                parts.append(part)
-                remaining -= len(part)
-            return b''.join(parts)
 
+        def bits_to_use(bits_available: int) -> int:
+            """The number of bits to take from what was read, checking for EOF if n was given."""
+            if n is None:
+                # Every bit that was read is kept, matching from_bytes().
+                return bits_available
+            if bits_available // item_bits < n:
+                raise EOFError(f"Only {bits_available // item_bits} items were available, "
+                               f"not the {n} items requested.")
+            return n * item_bits
+
+        def store_from_view(view: memoryview, bits_available: int) -> MutableBitStore | None:
+            bits = bits_to_use(bits_available)
+            return MutableBitStore.from_bytes(view, length=bits) if bits else None
+
+        def store_from_stream(f: BinaryIO) -> MutableBitStore | None:
+            # A read() is free to return less than was asked for without being at the end
+            # of the stream, so keep going until it returns nothing. The data is built up
+            # in chunks so that a large stream doesn't need a Python copy of all of it at
+            # once; a file or BytesIO goes through a buffer or memory map instead.
+            start = None
+            try:
+                start = f.tell()
+            except (AttributeError, OSError, ValueError):
+                pass
+            wanted_bits = None if n is None else n * item_bits
+            got_bits = 0
+            store = MutableBitStore.from_bytes(b'')
+            chunk_size = 4 * 1024 * 1024
+            try:
+                while wanted_bits is None or got_bits < wanted_bits:
+                    want = chunk_size if wanted_bits is None else min(chunk_size, (wanted_bits - got_bits + 7) // 8)
+                    chunk = f.read(want)
+                    if not chunk:
+                        break
+                    in_chunk = len(chunk) * 8
+                    if wanted_bits is not None:
+                        in_chunk = min(in_chunk, wanted_bits - got_bits)
+                    if in_chunk == len(chunk) * 8:
+                        store.extend_bytes(chunk)
+                    else:
+                        store.extend_bytes(chunk, length=in_chunk)
+                    got_bits += in_chunk
+                if wanted_bits is not None and got_bits // item_bits < n:
+                    raise EOFError(f"Only {got_bits // item_bits} items were available, "
+                                   f"not the {n} items requested.")
+            except BaseException:
+                # A failed read mustn't leave a seekable stream part way through the
+                # data, so that the same boundary can be tried again.
+                if start is not None:
+                    try:
+                        f.seek(start)
+                    except (AttributeError, OSError, ValueError):
+                        pass
+                raise
+            return store if len(store) else None
+
+        store = None
         if isinstance(source, (str, pathlib.Path)):
+            # A memory map hands the core the bytes without first reading the whole file
+            # into a Python bytes object, so a large read is copied once rather than twice.
             with open(pathlib.Path(source), 'rb') as f:
-                b = read_data(f)
+                try:
+                    m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+                except (OSError, ValueError):
+                    m = None
+                if m is None:
+                    store = store_from_stream(f)
+                else:
+                    try:
+                        take = len(m) if bytes_wanted is None else min(bytes_wanted, len(m))
+                        view = memoryview(m)[:take]
+                        try:
+                            store = store_from_view(view, take * 8)
+                        finally:
+                            view.release()
+                    finally:
+                        m.close()
         else:
-            b = read_data(source)
-        max_items = len(b) * 8 // item_bits
-        items_to_use = max_items if n is None else min(n, max_items)
-        if n is not None and items_to_use < n:
-            raise EOFError(f"Only {items_to_use} items were available, not the {n} items requested.")
-        bits_to_use = items_to_use * item_bits
-        if bits_to_use:
-            x._data._bitstore += MutableBitStore.from_bytes(b, length=bits_to_use)
+            # An in-memory stream can expose its buffer directly, and a file object on a
+            # real file can be memory mapped, so either way the bytes reach the core
+            # without a whole extra Python copy of them first. Only exact built-in types
+            # take those routes, as a subclass may override read() to do something the
+            # buffer doesn't show - a short-read test does - and that has to be honoured.
+            # Anything else, such as a pipe, is read normally.
+            if type(source) is io.BytesIO:
+                try:
+                    buffer = source.getbuffer()
+                except (AttributeError, OSError, ValueError, BufferError):
+                    buffer = None
+                if buffer is not None:
+                    try:
+                        start = source.tell()
+                        available = max(len(buffer) - start, 0)
+                        take = available if bytes_wanted is None else min(bytes_wanted, available)
+                        view = memoryview(buffer)[start:start + take]
+                        try:
+                            store = store_from_view(view, take * 8)
+                        finally:
+                            view.release()
+                        source.seek(start + take)
+                    finally:
+                        buffer.release()
+                else:
+                    store = store_from_stream(source)
+            elif type(source) in (io.BufferedReader, io.BufferedRandom, io.FileIO):
+                m = None
+                pos = None
+                try:
+                    pos = source.tell()
+                    m = mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ)
+                except (AttributeError, OSError, ValueError, TypeError):
+                    m = None
+                if m is None:
+                    store = store_from_stream(source)
+                else:
+                    try:
+                        available = max(len(m) - pos, 0)
+                        take = available if bytes_wanted is None else min(bytes_wanted, available)
+                        view = memoryview(m)[pos:pos + take]
+                        try:
+                            store = store_from_view(view, take * 8)
+                        finally:
+                            view.release()
+                        source.seek(pos + take)
+                    finally:
+                        m.close()
+            else:
+                store = store_from_stream(source)
+        if store is not None:
+            # Assigned rather than appended to an empty BitArray: appending would copy
+            # the whole buffer a second time, which for a large read is both a needless
+            # allocation and most of the read's cost.
+            x._data._bitstore = store
         return x
 
     def reverse(self) -> None:

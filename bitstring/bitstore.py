@@ -496,6 +496,13 @@ class MutableBitStore(_BitStoreBase):
     def clear(self) -> None:
         self.tibs.clear()
 
+    def extend_bytes(self, data: bytes | bytearray | memoryview, /, length: int | None = None) -> None:
+        """Append a bytes-like object, or the first length bits of it, to the end."""
+        if length is None:
+            self.tibs.extend(data)
+        else:
+            self.tibs.extend(Mutibs.from_bytes(data, bit_length=length))
+
     def reverse(self) -> None:
         self.tibs.reverse()
 
