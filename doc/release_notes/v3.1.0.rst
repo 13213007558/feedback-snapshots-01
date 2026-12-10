@@ -87,6 +87,21 @@ Fixes
   (:issue:`2427`).
 * Fixed :attr:`~pydicom.dataset.Dataset.pixel_array` raising a bare ``StopIteration`` when
   encapsulated *Pixel Data* contains fewer frames than *Number of Frames* (:issue:`2371`).
+* Fixed :func:`~pydicom.encaps.generate_frames` and
+  :func:`~pydicom.encaps.generate_fragmented_frames` not using the Basic Offset
+  Table offsets directly when iterating, which could shift frame boundaries and
+  disagree with :func:`~pydicom.encaps.get_frame` when a fragment hadn't been
+  fully written. Frames are now parsed within their Basic Offset Table byte
+  range in both sequential and random access, so a truncated fragment keeps the
+  missing data with its own frame and frames missing from the data are returned
+  empty by both.
+* Fixed :func:`~pydicom.encaps.generate_frames` and
+  :func:`~pydicom.encaps.generate_fragmented_frames` raising ``ValueError``
+  instead of yielding the available frames when encapsulated *Pixel Data*
+  without offset tables contains fewer fragments than *Number of Frames*,
+  matching the behavior of :func:`~pydicom.encaps.get_frame`.
+* Fixed :func:`~pydicom.encaps.get_frame` not restoring the original buffer
+  position when an exception occurred.
 * Fixed :func:`~pydicom.filereader.read_sequence_item` converting ``KeyboardInterrupt``
   and ``SystemExit`` to ``OSError`` (:pr:`2333`).
 * Fixed codify generating invalid Python for standard data elements without keywords.

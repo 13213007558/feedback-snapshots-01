@@ -196,6 +196,85 @@ def generate_fragments(
             )
 
 
+def _generate_frame_fragments(
+    buffer: ReadableBuffer, stop: int | None, *, endianness: str = "<"
+) -> Iterator[bytes]:
+    """Yield the fragments of a single frame from `buffer`.
+
+    .. versionadded:: 3.1
+
+    Parameters
+    ----------
+    buffer : readable buffer
+        A buffer containing the encapsulated frame data, positioned at the
+        first byte of the item tag of the frame's first fragment.
+    stop : int | None
+        The absolute offset position in `buffer` of the first byte of the next
+        frame's first fragment item tag, or ``None`` if the frame's fragments
+        should be read until the sequence delimiter item or the end of the
+        data. A fragment whose item value has been truncated (such as when the
+        fragment hasn't been fully written) yields only its available data -
+        the missing bytes are kept with the frame they belong to and don't
+        affect the parsing of any following frames.
+    endianness : str, optional
+        If ``"<"`` (default) then the encapsulated data uses little endian
+        encoding, otherwise if ``">"`` it uses big endian encoding.
+
+    Yields
+    ------
+    bytes
+        A pixel data fragment belonging to the frame.
+    """
+    while True:
+        if stop is not None and buffer.tell() >= stop:
+            return
+
+        tag_bytes = buffer.read(4)
+        if len(tag_bytes) < 4:
+            # End of the data, possibly part-way through an item tag
+            return
+
+        group, elem = unpack(f"{endianness}HH", tag_bytes)
+        tag = group << 16 | elem
+        if tag == 0xFFFEE0DD:
+            # Sequence delimiter item
+            return
+
+        if tag != 0xFFFEE000:
+            raise ValueError(
+                f"Unexpected tag '{Tag(tag)}' at offset {buffer.tell() - 4} "
+                "when parsing the encapsulated pixel data fragment items"
+            )
+
+        raw_length = buffer.read(4)
+        if len(raw_length) < 4:
+            # End of the data part-way through the item length, the fragment
+            #   hasn't been fully written
+            return
+
+        length = unpack(f"{endianness}L", raw_length)[0]
+        if length == 0xFFFFFFFF:
+            raise ValueError(
+                f"Undefined item length at offset {buffer.tell() - 4} when "
+                "parsing the encapsulated pixel data fragments"
+            )
+
+        if stop is not None:
+            # Don't read past the end of the frame, a fragment that hasn't
+            #   been fully written keeps the missing data with its own frame
+            length = min(length, max(stop - buffer.tell(), 0))
+
+        fragment = buffer.read(length)
+        yield fragment
+
+        if stop is not None and buffer.tell() >= stop:
+            return
+
+        if len(fragment) < length:
+            # End of the data part-way through the fragment's value
+            return
+
+
 def generate_fragmented_frames(
     buffer: bytes | bytearray | ReadableBuffer,
     *,
@@ -212,7 +291,8 @@ def generate_fragmented_frames(
         When the Basic Offset Table is empty and the Extended Offset Table
         isn't supplied then more fragmented frames may be yielded than given
         by `number_of_frames` provided there are sufficient excess fragments
-        available.
+        available. If there are fewer fragments than expected for
+        `number_of_frames` then only the available frames will be yielded.
 
     Parameters
     ----------
@@ -276,31 +356,22 @@ def generate_fragmented_frames(
 
     # Fall back to the basic offset table (if available)
     if basic_offsets:
-        frame = []
-        current_index = 0
-        current_offset = 0
+        # `buffer` is positioned at the end of the basic offset table, which
+        #   is the start of the item tag for the first fragment
+        fragments_start = buffer.tell()
         final_index = len(basic_offsets) - 1
-        for fragment in generate_fragments(buffer, endianness=endianness):
-            if current_index == final_index:
-                # Nth frame, keep adding fragments until we have no more
-                frame.append(fragment)
-                continue
+        for index, offset in enumerate(basic_offsets):
+            # A frame's fragments end where the next frame's fragments start,
+            #   so a fragment that hasn't been fully written keeps the missing
+            #   data with its own frame instead of shifting the boundaries of
+            #   any following frames
+            stop = None
+            if index < final_index:
+                stop = fragments_start + basic_offsets[index + 1]
 
-            if current_offset < basic_offsets[current_index + 1]:
-                # N - 1th frame, keep adding fragments until the we go
-                #   past the next frame offset
-                frame.append(fragment)
-            else:
-                # Gone past the next offset, yield and restart
-                yield tuple(frame)
-                current_index += 1
-                frame = [fragment]
+            buffer.seek(fragments_start + offset)
+            yield tuple(_generate_frame_fragments(buffer, stop, endianness=endianness))
 
-            # + 8 bytes for item tag and item length
-            current_offset += len(fragment) + 8
-
-        # Yield the Nth frame
-        yield tuple(frame)
         return
 
     # No basic or extended offset table
@@ -334,57 +405,49 @@ def generate_fragmented_frames(
         yield tuple(fragment for fragment in fragments)
         return
 
-    # More fragments then frames
-    if nr_fragments > number_of_frames:
-        # Search for JPEG/JPEG-LS/JPEG2K EOI/EOC marker which should be the
-        #   last two bytes of a frame
-        # It's possible to yield more frames than `number_of_frames` as
-        #   long as there are excess fragments with JPEG EOI/EOC markers
-        # It's also possible that we yielded too early because the marker bytes
-        #   were actually part of the compressed JPEG codestream
-        eoi_marker = b"\xff\xd9"
-        frame = []
-        frame_nr = 0
-        for fragment in fragments:
-            frame.append(fragment)
-            if eoi_marker in fragment[-10:]:
-                yield tuple(frame)
-                frame_nr += 1
-                frame = []
-
-        # There was a final set of fragments with no EOI/EOC marker, data is
-        #   probably corrupted, but yield it and warn/log anyway
-        if frame:
-            if frame_nr >= number_of_frames:
-                msg = (
-                    "The end of the encapsulated pixel data has been reached but "
-                    "no JPEG EOI/EOC marker was found, the final frame may be "
-                    "be invalid"
-                )
-            else:
-                msg = (
-                    "The end of the encapsulated pixel data has been reached but "
-                    "fewer frames than expected have been found. Please confirm "
-                    "that the generated frame data is correct"
-                )
-
-            warn_and_log(msg)
+    # The number of fragments doesn't match the number of frames one-to-one,
+    #   search for the JPEG/JPEG-LS/JPEG2K EOI/EOC marker which should be the
+    #   last two bytes of a frame
+    # It's possible to yield more frames than `number_of_frames` as
+    #   long as there are excess fragments with JPEG EOI/EOC markers
+    # It's also possible that we yielded too early because the marker bytes
+    #   were actually part of the compressed JPEG codestream
+    # If there are fewer fragments than frames (such as when a fragment
+    #   hasn't been fully written) then only the available frames are yielded
+    eoi_marker = b"\xff\xd9"
+    frame = []
+    frame_nr = 0
+    for fragment in fragments:
+        frame.append(fragment)
+        if eoi_marker in fragment[-10:]:
             yield tuple(frame)
+            frame_nr += 1
+            frame = []
 
-        elif frame_nr < number_of_frames:
-            warn_and_log(
+    # There was a final set of fragments with no EOI/EOC marker, data is
+    #   probably corrupted, but yield it and warn/log anyway
+    if frame:
+        if frame_nr >= number_of_frames:
+            msg = (
                 "The end of the encapsulated pixel data has been reached but "
-                "fewer frames than expected have been found"
+                "no JPEG EOI/EOC marker was found, the final frame may be "
+                "be invalid"
+            )
+        else:
+            msg = (
+                "The end of the encapsulated pixel data has been reached but "
+                "fewer frames than expected have been found. Please confirm "
+                "that the generated frame data is correct"
             )
 
-        return
+        warn_and_log(msg)
+        yield tuple(frame)
 
-    # nr_fragments < number_of_frames
-    raise ValueError(
-        "Unable to generate frames from the encapsulated pixel data as there "
-        "are fewer fragments than frames; the dataset may be corrupt or the "
-        "number of frames may be incorrect"
-    )
+    elif frame_nr < number_of_frames:
+        warn_and_log(
+            "The end of the encapsulated pixel data has been reached but "
+            "fewer frames than expected have been found"
+        )
 
 
 def generate_frames(
@@ -403,7 +466,8 @@ def generate_frames(
         When the Basic Offset Table is empty and the Extended Offset Table
         isn't supplied then more frames may be yielded than given by
         `number_of_frames` provided there are sufficient excess fragments
-        available.
+        available. If there are fewer fragments than expected for
+        `number_of_frames` then only the available frames will be yielded.
 
     Parameters
     ----------
@@ -471,8 +535,7 @@ def get_frame(
         byte of the basic offset table. May be :class:`bytes`,
         :class:`bytearray` or an object with ``read()``, ``tell()`` and
         ``seek()`` methods. If the latter then the buffer will be reset to the
-        starting position if the frame was
-        returned successfully.
+        starting position afterwards, including when an exception occurs.
     index : int
         The index of the frame to be returned, starting at ``0`` for the first
         frame.
@@ -506,6 +569,57 @@ def get_frame(
     # `buffer` is positioned at the start of the basic offsets table
     starting_position = buffer.tell()
 
+    try:
+        return _get_frame(
+            buffer,
+            index,
+            extended_offsets=extended_offsets,
+            number_of_frames=number_of_frames,
+            endianness=endianness,
+        )
+    finally:
+        # Reset the buffer to its original position, including when an
+        #   exception occurs, so a failed read doesn't affect any further
+        #   use of the buffer
+        buffer.seek(starting_position)
+
+
+def _get_frame(
+    buffer: ReadableBuffer | BinaryIO,
+    index: int,
+    *,
+    extended_offsets: tuple[list[int], list[int]] | tuple[bytes, bytes] | None = None,
+    number_of_frames: int | None = None,
+    endianness: str = "<",
+) -> bytes:
+    """Return the specified frame at `index` from `buffer`.
+
+    Parameters
+    ----------
+    buffer : readable buffer
+        A buffer containing the encapsulated frame data, positioned at the
+        first byte of the basic offset table.
+    index : int
+        The index of the frame to be returned, starting at ``0`` for the first
+        frame.
+    number_of_frames : int, optional
+        Required for multi-frame data when the Basic Offset Table is empty,
+        the Extended Offset Table has not been supplied and there are
+        multiple frames.
+    extended_offsets : tuple[list[int], list[int]] or tuple[bytes, bytes], optional
+        The (offsets, lengths) of the Extended Offset Table as taken from
+        (7FE0,0001) *Extended Offset Table* and (7FE0,0002) *Extended Offset
+        Table Lengths* as either the raw encoded values or a list of their
+        decoded equivalents.
+    endianness : str, optional
+        If ``"<"`` (default) then the encapsulated data uses little endian
+        encoding, otherwise if ``">"`` it uses big endian encoding.
+
+    Returns
+    -------
+    bytes
+        A single frame of encoded pixel data.
+    """
     basic_offsets = parse_basic_offsets(buffer, endianness=endianness)
     # `buffer` is positioned at the end of the basic offsets table
 
@@ -531,9 +645,7 @@ def get_frame(
 
         # We have the length so skip past the item tag and item length
         buffer.seek(offsets[index] + 8, 1)
-        frame = buffer.read(lengths[index])
-        buffer.seek(starting_position)
-        return frame
+        return buffer.read(lengths[index])
 
     # Fall back to the basic offset table (if available)
     if basic_offsets:
@@ -543,20 +655,18 @@ def get_frame(
                 f"{index + 1} frames"
             )
 
-        # There may be multiple fragments per frame
+        # `buffer` is positioned at the end of the basic offset table, which
+        #   is the start of the item tag for the first fragment
+        fragments_start = buffer.tell()
+        # A frame's fragments end where the next frame's fragments start, so
+        #   a fragment that hasn't been fully written keeps the missing data
+        #   with its own frame
+        stop = None
         if index < len(basic_offsets) - 1:
-            # N - 1th frames
-            length = basic_offsets[index + 1] - basic_offsets[index]
-            buffer.seek(basic_offsets[index], 1)
-            fragments = generate_fragments(buffer.read(length), endianness=endianness)
-        else:
-            # Final frame
-            buffer.seek(basic_offsets[-1], 1)
-            fragments = generate_fragments(buffer, endianness=endianness)
+            stop = fragments_start + basic_offsets[index + 1]
 
-        frame = b"".join(fragment for fragment in fragments)
-        buffer.seek(starting_position)
-        return frame
+        buffer.seek(fragments_start + basic_offsets[index])
+        return b"".join(_generate_frame_fragments(buffer, stop, endianness=endianness))
 
     # No basic or extended offset table
     # Determine the number of fragments in `buffer` an their offsets
@@ -566,9 +676,7 @@ def get_frame(
     # Single fragment must be 1 frame
     if nr_fragments == 1:
         if index == 0:
-            frame = next(generate_fragments(buffer, endianness=endianness))
-            buffer.seek(starting_position, 0)
-            return frame
+            return next(generate_fragments(buffer, endianness=endianness))
 
         raise ValueError(
             "Found 1 frame fragment in the encapsulated pixel data, 'index' must be 0"
@@ -594,18 +702,14 @@ def get_frame(
         # Covers RLE and others if 1:1 ratio
         # `fragment_offsets` is the absolute positions of each item tag
         buffer.seek(fragment_offsets[index], 0)
-        frame = next(generate_fragments(buffer, endianness=endianness))
-        buffer.seek(starting_position, 0)
-        return frame
+        return next(generate_fragments(buffer, endianness=endianness))
 
     fragments = generate_fragments(buffer, endianness=endianness)
 
     # Multiple fragments for 1 frame
     if number_of_frames == 1:
         if index == 0:
-            frame = b"".join(fragment for fragment in fragments)
-            buffer.seek(starting_position, 0)
-            return frame
+            return b"".join(fragment for fragment in fragments)
 
         raise ValueError("The 'index' must be 0 if the number of frames is 1")
 
@@ -618,9 +722,7 @@ def get_frame(
         frame_fragments.append(fragment)
         if eoi_marker in fragment[-10:]:
             if frame_nr == index:
-                frame = b"".join(frame_fragments)
-                buffer.seek(starting_position, 0)
-                return frame
+                return b"".join(frame_fragments)
 
             frame_nr += 1
             frame_fragments = []
@@ -631,9 +733,7 @@ def get_frame(
             "JPEG EOI/EOC marker was found, the returned frame data may be "
             "invalid"
         )
-        frame = b"".join(frame_fragments)
-        buffer.seek(starting_position, 0)
-        return frame
+        return b"".join(frame_fragments)
 
     raise ValueError(f"There is insufficient pixel data to contain {index + 1} frames")
 

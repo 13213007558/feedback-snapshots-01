@@ -586,17 +586,26 @@ class TestGeneratePixelData:
             next(self.func(bytestream))
 
     def test_empty_bot_too_few_fragments(self):
-        """Test parsing with too few fragments."""
-        ds = dcmread(JP2K_10FRAME_NOBOT)
-        assert 10 == ds.NumberOfFrames
-
-        msg = (
-            "Unable to generate frames from the encapsulated pixel data as "
-            "there are fewer fragments than frames; the dataset may be corrupt "
-            "or the number of frames may be incorrect"
+        """Test parsing with fewer fragments than frames."""
+        # 5 frames expected but only 3 fragments available
+        bytestream = (
+            b"\xfe\xff\x00\xe0\x00\x00\x00\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x01\xff\xd9\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x02\xff\xd9\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x03\xff\xd9\x00"
         )
-        with pytest.raises(ValueError, match=msg):
-            next(self.func(ds.PixelData, 20))
+        msg = (
+            "The end of the encapsulated pixel data has been reached but "
+            "fewer frames than expected have been found"
+        )
+        with pytest.warns(UserWarning, match=msg):
+            frames = list(self.func(bytestream, 5))
+
+        assert frames == [
+            (b"\x01\xff\xd9\x00",),
+            (b"\x02\xff\xd9\x00",),
+            (b"\x03\xff\xd9\x00",),
+        ]
 
     def test_empty_bot_multi_fragments_per_frame(self):
         """Test parsing with multiple fragments per frame."""
@@ -2062,19 +2071,28 @@ class TestGenerateFragmentedFrames:
                 next(generate_fragmented_frames(src))
 
     def test_empty_bot_too_few_fragments(self):
-        """Test parsing with too few fragments."""
-        ds = dcmread(JP2K_10FRAME_NOBOT)
-        assert 10 == ds.NumberOfFrames
-
+        """Test parsing with fewer fragments than frames."""
+        # 5 frames expected but only 3 fragments available
+        buffer = (
+            b"\xfe\xff\x00\xe0\x00\x00\x00\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x01\xff\xd9\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x02\xff\xd9\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x03\xff\xd9\x00"
+        )
         msg = (
-            "Unable to generate frames from the encapsulated pixel data as "
-            "there are fewer fragments than frames; the dataset may be corrupt "
-            "or the number of frames may be incorrect"
+            "The end of the encapsulated pixel data has been reached but "
+            "fewer frames than expected have been found"
         )
         for func in (bytes, as_bytesio):
-            src = func(ds.PixelData)
-            with pytest.raises(ValueError, match=msg):
-                next(generate_fragmented_frames(src, number_of_frames=20))
+            src = func(buffer)
+            with pytest.warns(UserWarning, match=msg):
+                frames = list(generate_fragmented_frames(src, number_of_frames=5))
+
+            assert frames == [
+                (b"\x01\xff\xd9\x00",),
+                (b"\x02\xff\xd9\x00",),
+                (b"\x03\xff\xd9\x00",),
+            ]
 
     def test_empty_bot_multi_fragments_per_frame(self):
         """Test parsing with multiple fragments per frame."""
@@ -2293,6 +2311,49 @@ class TestGenerateFragmentedFrames:
                 b"\x03\x00\x00\x00\x00\x02",
             )
             assert next(frames) == (b"\x03\x00\x00\x00", b"\x02\x04")
+            pytest.raises(StopIteration, next, frames)
+
+    def test_bot_truncated_fragment(self):
+        """Test parsing when a fragment hasn't been fully written."""
+        # 3 frames, the 2nd frame's fragment declares 6 bytes but only 2 were
+        #   written, the basic offset table uses the actual item positions
+        buffer = (
+            b"\xfe\xff\x00\xe0"
+            b"\x0c\x00\x00\x00"
+            b"\x00\x00\x00\x00"
+            b"\x0c\x00\x00\x00"
+            b"\x16\x00\x00\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x01\x00\x00\x00"
+            b"\xfe\xff\x00\xe0\x06\x00\x00\x00\x02\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x03\x00\x00\x00"
+        )
+        for func in (bytes, as_bytesio):
+            src = func(buffer)
+            frames = generate_fragmented_frames(src)
+            assert next(frames) == (b"\x01\x00\x00\x00",)
+            # The missing data stays with the truncated fragment's own frame
+            assert next(frames) == (b"\x02\x00",)
+            assert next(frames) == (b"\x03\x00\x00\x00",)
+            pytest.raises(StopIteration, next, frames)
+
+    def test_bot_missing_frames(self):
+        """Test parsing when the data ends before all offset table frames."""
+        # 3 frames in the basic offset table but only 2 frames of fragments
+        buffer = (
+            b"\xfe\xff\x00\xe0"
+            b"\x0c\x00\x00\x00"
+            b"\x00\x00\x00\x00"
+            b"\x0c\x00\x00\x00"
+            b"\x18\x00\x00\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x01\x00\x00\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x02\x00\x00\x00"
+        )
+        for func in (bytes, as_bytesio):
+            src = func(buffer)
+            frames = generate_fragmented_frames(src)
+            assert next(frames) == (b"\x01\x00\x00\x00",)
+            assert next(frames) == (b"\x02\x00\x00\x00",)
+            assert next(frames) == ()
             pytest.raises(StopIteration, next, frames)
 
     def test_eot_single_fragment(self):
@@ -2926,6 +2987,62 @@ class TestGetFrame:
             assert get_frame(src, 2) == b"\x03\x00\x00\x00\x02\x04"
             with pytest.raises(ValueError, match=msg):
                 get_frame(src, 3)
+
+    def test_bot_truncated_fragment(self):
+        """Test parsing when a fragment hasn't been fully written."""
+        # 3 frames, the 2nd frame's fragment declares 6 bytes but only 2 were
+        #   written, the basic offset table uses the actual item positions
+        buffer = (
+            b"\xfe\xff\x00\xe0"
+            b"\x0c\x00\x00\x00"
+            b"\x00\x00\x00\x00"
+            b"\x0c\x00\x00\x00"
+            b"\x16\x00\x00\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x01\x00\x00\x00"
+            b"\xfe\xff\x00\xe0\x06\x00\x00\x00\x02\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x03\x00\x00\x00"
+        )
+        for func in (bytes, as_bytesio):
+            src = func(buffer)
+            assert get_frame(src, 0) == b"\x01\x00\x00\x00"
+            # The missing data stays with the truncated fragment's own frame
+            assert get_frame(src, 1) == b"\x02\x00"
+            assert get_frame(src, 2) == b"\x03\x00\x00\x00"
+
+    def test_bot_missing_frames(self):
+        """Test parsing when the data ends before all offset table frames."""
+        # 3 frames in the basic offset table but only 2 frames of fragments
+        buffer = (
+            b"\xfe\xff\x00\xe0"
+            b"\x0c\x00\x00\x00"
+            b"\x00\x00\x00\x00"
+            b"\x0c\x00\x00\x00"
+            b"\x18\x00\x00\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x01\x00\x00\x00"
+            b"\xfe\xff\x00\xe0\x04\x00\x00\x00\x02\x00\x00\x00"
+        )
+        for func in (bytes, as_bytesio):
+            src = func(buffer)
+            assert get_frame(src, 0) == b"\x01\x00\x00\x00"
+            assert get_frame(src, 1) == b"\x02\x00\x00\x00"
+            assert get_frame(src, 2) == b""
+
+    def test_buffer_position_restored_on_error(self):
+        """Test the buffer position is restored when an exception occurs."""
+        buffer = (
+            b"\xfe\xff\x00\xe0"
+            b"\x04\x00\x00\x00"
+            b"\x00\x00\x00\x00"
+            b"\xfe\xff\x00\xe0"
+            b"\x04\x00\x00\x00"
+            b"\x01\x00\x00\x00"
+        )
+        src = as_bytesio(buffer)
+        msg = "There aren't enough offsets in the Basic Offset Table for 2 frames"
+        with pytest.raises(ValueError, match=msg):
+            get_frame(src, 1)
+
+        assert src.tell() == 0
 
     def test_eot_single_fragment(self):
         """Test a single-frame image where the frame is one fragment"""
