@@ -5,6 +5,13 @@ module Zip
   # you don't need to know what sort of error has been raised.
   class Error < StandardError; end
 
+  # Error raised when an extra field block in a local header or central
+  # directory cannot be walked as a sequence of complete records. A record
+  # whose 4-byte header is cut short, or whose declared data length runs
+  # past the end of the block, is a truncated/corrupt entry rather than an
+  # unknown extension that can be preserved verbatim.
+  class ExtraFieldError < Error; end
+
   # Error raised if an unsupported compression method is used.
   class CompressionMethodError < Error
     # The compression method that has caused this error.

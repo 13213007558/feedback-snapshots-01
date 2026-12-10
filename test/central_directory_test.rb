@@ -203,7 +203,7 @@ class ZipCentralDirectoryTest < Minitest::Test
     entries = [
       ::Zip::Entry.new(
         'file.zip', 'flimse',
-        comment: 'myComment', extra: 'somethingExtra'
+        comment: 'myComment', extra: unknown_extra_field(14)
       ),
       ::Zip::Entry.new('file.zip', 'secondEntryName'),
       ::Zip::Entry.new('file.zip', 'lastEntry.txt', comment: 'Has a comment')

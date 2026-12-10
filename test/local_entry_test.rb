@@ -6,6 +6,11 @@ class ZipLocalEntryTest < Minitest::Test
   CEH_FILE = 'test/data/generated/centralEntryHeader.bin'
   LEH_FILE = 'test/data/generated/localEntryHeader.bin'
 
+  # A complete, self-framing unknown extra field used where the header
+  # round-trip tests need opaque extra bytes. Raw unframed strings are no
+  # longer accepted as extra-field blocks when a header is read back.
+  UNKNOWN_EXTRA_FIELD = ("ZZ" + [13].pack('v') + 'this-is-extra').b.freeze
+
   def teardown
     ::Zip.reset!
   end
@@ -66,7 +71,7 @@ class ZipLocalEntryTest < Minitest::Test
 
     entry = ::Zip::Entry.new(
       'file.zip', 'entry_name', comment: 'my little comment', size: 400,
-      extra: 'thisIsSomeExtraInformation', compressed_size: 100, crc: 987_654
+      extra: UNKNOWN_EXTRA_FIELD, compressed_size: 100, crc: 987_654
     )
 
     write_to_file(LEH_FILE, CEH_FILE, entry)
@@ -82,9 +87,9 @@ class ZipLocalEntryTest < Minitest::Test
   def test_write_entry_with_zip64
     entry = ::Zip::Entry.new(
       'file.zip', 'entry_name', comment: 'my little comment', size: 400,
-      extra: 'thisIsSomeExtraInformation', compressed_size: 100, crc: 987_654
+      extra: UNKNOWN_EXTRA_FIELD, compressed_size: 100, crc: 987_654
     )
-    entry.extra.merge('thisIsSomeExtraInformation', local: true)
+    entry.extra.merge(UNKNOWN_EXTRA_FIELD, local: true)
 
     write_to_file(LEH_FILE, CEH_FILE, entry)
     local_entry, central_entry = read_from_file(LEH_FILE, CEH_FILE)
@@ -105,7 +110,7 @@ class ZipLocalEntryTest < Minitest::Test
   def test_write_64entry
     entry = ::Zip::Entry.new(
       'bigfile.zip', 'entry_name', comment: 'my little equine',
-      extra: 'malformed extra field because why not', size: 0x9988776655443322,
+      extra: UNKNOWN_EXTRA_FIELD, size: 0x9988776655443322,
       compressed_size: 0x7766554433221100, crc: 0xDEADBEEF
     )
 

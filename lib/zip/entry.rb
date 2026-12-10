@@ -33,6 +33,12 @@ module Zip
 
     attr_reader :extra, :compression_level, :filepath # :nodoc:
 
+    # The exact extra-field block bytes read from this entry's local header
+    # and central directory. They keep the two sources apart so a re-save can
+    # put each location's complete records back verbatim. nil for entries
+    # created in memory.
+    attr_reader :local_extra_raw, :cdir_extra_raw # :nodoc:
+
     attr_writer :size # :nodoc:
 
     mark_dirty :comment=, :compressed_size=, :external_file_attributes=,
@@ -264,11 +270,44 @@ module Zip
     end
 
     def extra_size # :nodoc:
-      @extra ? @extra.local_size : 0
+      local_extra_bin.bytesize
+    end
+
+    def cdir_extra_size # :nodoc:
+      cdir_extra_bin.bytesize
     end
 
     def comment_size # :nodoc:
       @comment ? @comment.bytesize : 0
+    end
+
+    # Bytes to write into the local header's extra field. An entry read from
+    # an archive whose extra fields have not been changed is copied through
+    # from the exact local-header block, so records (including unknown ones
+    # and location-specific known fields) keep their source bytes and order.
+    # New or edited entries serialise the parsed ExtraField model instead.
+    def local_extra_bin # :nodoc:
+      if preserve_read_extra?(@local_extra_raw)
+        @local_extra_raw
+      else
+        @extra ? @extra.to_local_bin : ''.b
+      end
+    end
+
+    # Central-directory counterpart of #local_extra_bin.
+    def cdir_extra_bin # :nodoc:
+      if preserve_read_extra?(@cdir_extra_raw)
+        @cdir_extra_raw
+      else
+        @extra ? @extra.to_c_dir_bin : ''.b
+      end
+    end
+
+    def preserve_read_extra?(raw) # :nodoc:
+      return false if raw.nil? || @dirty
+      return false if @extra.respond_to?(:modified?) && @extra.modified?
+
+      true
     end
 
     def calculate_local_header_size # :nodoc:
@@ -289,7 +328,7 @@ module Zip
 
     def cdir_header_size # :nodoc:
       CDIR_ENTRY_STATIC_HEADER_LENGTH + name_size +
-        (@extra ? @extra.c_dir_size : 0) + comment_size
+        cdir_extra_size + comment_size
     end
 
     def next_header_offset # :nodoc:
@@ -353,6 +392,10 @@ module Zip
         entry = new(path)
         entry.read_c_dir_entry(io)
         entry
+      rescue ExtraFieldError
+        # A truncated extra-field record is corruption that must fail the
+        # open/re-save rather than silently dropping this and later entries.
+        raise
       rescue Error
         nil
       end
@@ -362,6 +405,8 @@ module Zip
         entry.read_local_entry(io)
         entry
       rescue SplitArchiveError
+        raise
+      rescue ExtraFieldError
         raise
       rescue Error
         nil
@@ -427,7 +472,7 @@ module Zip
       @local_header_size = calculate_local_header_size
     end
 
-    def pack_local_entry # :nodoc:
+    def pack_local_entry(extra_length = extra_size) # :nodoc:
       zip64 = @extra[:zip64]
       [::Zip::LOCAL_ENTRY_SIGNATURE,
        @version_needed_to_extract, # version needed to extract
@@ -439,7 +484,7 @@ module Zip
        zip64 && zip64.compressed_size ? 0xFFFFFFFF : @compressed_size,
        zip64 && zip64.original_size ? 0xFFFFFFFF : (@size || 0),
        name_size,
-       @extra ? @extra.local_size : 0].pack('VvvvvvVVVvv')
+       extra_length].pack('VvvvvvVVVvv')
     end
 
     def write_local_entry(io, suppress_extra_fields: false, rewrite: false) # :nodoc:
@@ -453,12 +498,14 @@ module Zip
         @extra.suppress_fields!(suppress_extra_fields)
       end
 
+      extra_bin = local_extra_bin
+
       @local_header_offset = io.tell
 
-      io << pack_local_entry
+      io << pack_local_entry(extra_bin.bytesize)
 
       io << @name
-      io << @extra.to_local_bin if @extra
+      io << extra_bin
       @local_header_size = io.tell - @local_header_offset
     end
 
@@ -532,10 +579,21 @@ module Zip
     end
 
     def read_extra_field(buf, local: false) # :nodoc:
-      if @extra.kind_of?(::Zip::ExtraField)
-        @extra.merge(buf, local: local) if buf
+      buf = buf.b if buf
+
+      # Keep the two header sources separate. The captured block is the
+      # authoritative bytes for a verbatim re-save; the parsed @extra model
+      # backs the high-level field accessors.
+      if local
+        @local_extra_raw = buf&.dup
       else
-        @extra = ::Zip::ExtraField.new(buf, local: local)
+        @cdir_extra_raw = buf&.dup
+      end
+
+      if @extra.kind_of?(::Zip::ExtraField)
+        @extra.merge(buf, local: local, strict: true) if buf
+      else
+        @extra = ::Zip::ExtraField.new(buf, local: local, strict: true)
       end
     end
 
@@ -606,7 +664,7 @@ module Zip
       ::FileUtils.touch(dest_path, mtime: time) if @restore_times
     end
 
-    def pack_c_dir_entry # :nodoc:
+    def pack_c_dir_entry(extra_length = cdir_extra_size) # :nodoc:
       zip64 = @extra[:zip64]
       [
         @header_signature,
@@ -621,7 +679,7 @@ module Zip
         zip64 && zip64.compressed_size ? 0xFFFFFFFF : @compressed_size,
         zip64 && zip64.original_size ? 0xFFFFFFFF : (@size || 0),
         name_size,
-        @extra ? @extra.c_dir_size : 0,
+        extra_length,
         comment_size,
         zip64 && zip64.disk_start_number ? 0xFFFF : 0, # disk number start
         @internal_file_attributes, # file type (binary=0, text=1)
@@ -653,10 +711,12 @@ module Zip
       end
 
       @extra.suppress_fields!(suppress_extra_fields) if suppress_extra_fields
-      io << pack_c_dir_entry
+
+      extra_bin = cdir_extra_bin
+      io << pack_c_dir_entry(extra_bin.bytesize)
 
       io << @name
-      io << (@extra ? @extra.to_c_dir_bin : '')
+      io << extra_bin
       io << @comment
     end
 
