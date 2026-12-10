@@ -51,8 +51,13 @@ __all__ = [
     "Pack",
     "PackChunkGenerator",
     "PackData",
+    "PackDeltaChainError",
+    "PackDeltaChainReport",
+    "PackDeltaEntryReport",
+    "PackDeltaStatus",
     "PackFileDisappeared",
     "PackHint",
+    "PackHashMismatch",
     "PackIndex",
     "PackIndex1",
     "PackIndex2",
@@ -72,6 +77,7 @@ __all__ = [
     "UnpackedObjectStream",
     "UnresolvedDeltas",
     "apply_delta",
+    "audit_delta_chains",
     "bisect_find_sha",
     "chunks_length",
     "compute_buffer_sha",
@@ -117,6 +123,8 @@ __all__ = [
 import binascii
 from collections import defaultdict, deque
 from contextlib import suppress
+from dataclasses import dataclass, field
+from enum import Enum
 from io import BytesIO, UnsupportedOperation
 
 try:
@@ -131,7 +139,7 @@ import sys
 import threading
 import warnings
 import zlib
-from collections.abc import Callable, Iterable, Iterator, Sequence, Set
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence, Set
 from hashlib import sha256
 from itertools import chain
 from os import SEEK_END
@@ -292,6 +300,240 @@ class UnresolvedDeltas(Exception):
 
 class DeltaCycle(UnresolvedDeltas):
     """A pack's delta chain references itself and cannot be resolved."""
+
+
+class PackDeltaStatus(str, Enum):
+    """Explicit outcome for one pack entry during delta-chain verification.
+
+    A pack index lists object ids independently of the (possibly damaged)
+    delta bytes, so a structurally well-formed reconstruction can still hash
+    to a different member. These statuses let callers distinguish a genuinely
+    incomplete base from a malformed delta, an id mismatch and the entries
+    that merely depend on a failed ancestor.
+    """
+
+    OK = "ok"
+    #: The stored base/member is truncated or its decompressed payload is short.
+    INCOMPLETE_BASE = "incomplete_base"
+    #: The OFS/REF base does not resolve to any entry in this pack/index.
+    MISSING_BASE = "missing_base"
+    #: The delta instructions are truncated or violate the delta format.
+    DELTA_INVALID = "delta_invalid"
+    #: Reconstructed content hashes to an id different from the index id.
+    HASH_MISMATCH = "hash_mismatch"
+    #: An external REF_DELTA base could not be supplied by the resolver.
+    UNRESOLVED_BASE = "unresolved_base"
+    #: The delta graph contains a cycle.
+    CYCLE = "cycle"
+    #: The entry itself was not re-checked because an ancestor chain failed.
+    AFFECTED = "affected"
+
+    @property
+    def healthy(self) -> bool:
+        """Whether the entry was reconstructed and proved against its id."""
+        return self is PackDeltaStatus.OK
+
+    @property
+    def failed(self) -> bool:
+        """Whether the entry cannot be delivered as the indexed object."""
+        return (
+            self is not PackDeltaStatus.OK
+            and self is not PackDeltaStatus.AFFECTED
+        )
+
+
+class PackDeltaChainError(Exception):
+    """A delta chain could not be reconstructed into the indexed object.
+
+    Raised by strict pack reads when a chain is incomplete, malformed or
+    resolves to content whose object id does not match the requested one.
+    Use :class:`PackDeltaChainReport` for a non-fatal scan that classifies
+    every entry, including the dependents of a failed base.
+    """
+
+    def __init__(
+        self,
+        status: "PackDeltaStatus | str",
+        message: str | None = None,
+        *,
+        offset: int | None = None,
+        expected_sha: bytes | None = None,
+        actual_sha: bytes | None = None,
+        base_offset: int | None = None,
+        base_sha: bytes | None = None,
+    ) -> None:
+        """Initialize a delta-chain error.
+
+        Args:
+            status: Structured :class:`PackDeltaStatus` (or its value).
+            message: Optional human-readable message.
+            offset: Pack offset of the entry that failed.
+            expected_sha: Object id claimed by the index.
+            actual_sha: Object id computed from the reconstructed content.
+            base_offset: Pack offset of the referenced base, for OFS deltas.
+            base_sha: Base object id, for REF deltas.
+        """
+        self.status = (
+            status
+            if isinstance(status, PackDeltaStatus)
+            else PackDeltaStatus(status)
+        )
+        self.offset = offset
+        self.expected_sha = expected_sha
+        self.actual_sha = actual_sha
+        self.base_offset = base_offset
+        self.base_sha = base_sha
+        if message is None:
+            location = f" at pack offset {offset}" if offset is not None else ""
+            message = f"pack delta chain {self.status.value}{location}"
+        super().__init__(message)
+
+
+class PackHashMismatch(ChecksumMismatch):
+    """Reconstructed pack object does not hash to its indexed object id."""
+
+    def __init__(
+        self,
+        expected: bytes | str,
+        got: bytes | str,
+        *,
+        offset: int | None = None,
+    ) -> None:
+        """Initialize a pack hash mismatch.
+
+        Args:
+            expected: The object id recorded by the pack index.
+            got: The id computed from the reconstructed object content.
+            offset: Pack offset of the mismatching entry.
+        """
+        extra = f"pack offset {offset}" if offset is not None else None
+        super().__init__(expected, got, extra=extra)
+        self.offset = offset
+
+
+@dataclass(frozen=True)
+class PackDeltaEntryReport:
+    """Verification result for a single pack entry."""
+
+    #: Offset of the entry header in the pack file.
+    offset: int
+    #: Object id recorded by the index (raw digest), if an index was supplied.
+    sha: bytes | None
+    #: Pack type number as encoded in the entry header (may be a delta type).
+    pack_type_num: int
+    status: PackDeltaStatus
+    #: Id computed from the reconstructed content, when resolution succeeded.
+    actual_sha: bytes | None = None
+    #: Base offset for an OFS_DELTA entry (the decoded backward distance is
+    #: resolved to the absolute base offset during auditing).
+    base_offset: int | None = None
+    #: Base id for a REF_DELTA entry.
+    base_sha: bytes | None = None
+    #: Human-readable diagnostic, e.g. the underlying decode error.
+    reason: str | None = None
+    #: Offsets of entries that delta-reference this entry.
+    dependents: tuple[int, ...] = field(default_factory=tuple)
+
+    @property
+    def healthy(self) -> bool:
+        """Whether the entry is verified and deliverable."""
+        return self.status.healthy
+
+
+class PackDeltaChainReport:
+    """Per-entry status of every delta chain in a pack.
+
+    The audit is streaming: resolved payloads are released as each chain is
+    walked, so additional memory is dominated by the per-entry metadata.
+    Reports are deterministic and independent of the order in which entries
+    are queried.
+    """
+
+    def __init__(self, object_format: "ObjectFormat | None" = None) -> None:
+        """Initialize an empty report.
+
+        Args:
+            object_format: Hash format used for object ids in this pack.
+        """
+        self.object_format = object_format
+        self._entries: dict[int, PackDeltaEntryReport] = {}
+
+    def add(self, entry: PackDeltaEntryReport) -> None:
+        """Add or replace the report for one offset."""
+        self._entries[entry.offset] = entry
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def __iter__(self) -> Iterator[PackDeltaEntryReport]:
+        return iter(self.entries)
+
+    @property
+    def entries(self) -> list[PackDeltaEntryReport]:
+        """All entry reports ordered by pack offset."""
+        return [self._entries[offset] for offset in sorted(self._entries)]
+
+    def at_offset(self, offset: int) -> PackDeltaEntryReport | None:
+        """Return the report for a pack offset, or None."""
+        return self._entries.get(offset)
+
+    def for_sha(
+        self, sha: "ObjectID | RawObjectID | bytes | None"
+    ) -> PackDeltaEntryReport | None:
+        """Return the report for an object id (hex or raw digest)."""
+        if sha is None:
+            return None
+        oid_length = (
+            self.object_format.oid_length
+            if self.object_format is not None
+            else 20
+        )
+        if len(sha) == oid_length * 2:
+            raw = hex_to_sha(ObjectID(sha))  # type: ignore[arg-type]
+        else:
+            raw = bytes(sha)
+        for entry in self._entries.values():
+            if entry.sha == raw or entry.actual_sha == raw:
+                return entry
+        return None
+
+    @property
+    def healthy(self) -> list[PackDeltaEntryReport]:
+        """Reports for entries that verified against their index id."""
+        return [e for e in self.entries if e.healthy]
+
+    @property
+    def failed(self) -> list[PackDeltaEntryReport]:
+        """Reports for entries with a concrete failure status."""
+        return [e for e in self.entries if e.status.failed]
+
+    @property
+    def affected(self) -> list[PackDeltaEntryReport]:
+        """Reports for entries blocked by a failed ancestor chain."""
+        return [
+            e for e in self.entries if e.status is PackDeltaStatus.AFFECTED
+        ]
+
+    def counts(self) -> dict[str, int]:
+        """Return the number of entries in each status."""
+        result: dict[str, int] = {status.value: 0 for status in PackDeltaStatus}
+        for entry in self._entries.values():
+            result[entry.status.value] += 1
+        return result
+
+    def raise_if_corrupt(self) -> None:
+        """Raise :class:`PackDeltaChainError` for the first failed entry."""
+        for entry in self.entries:
+            if entry.status.failed:
+                raise PackDeltaChainError(
+                    entry.status,
+                    entry.reason,
+                    offset=entry.offset,
+                    expected_sha=entry.sha,
+                    actual_sha=entry.actual_sha,
+                    base_offset=entry.base_offset,
+                    base_sha=entry.base_sha,
+                )
 
 
 class ObjectContainer(Protocol):
@@ -2631,6 +2873,23 @@ class PackData:
         with self._offset_cache_lock:
             self._offset_cache[offset] = (type_num, chunks)
 
+    def _invalidate_offset_cache(self, offset: int) -> None:
+        """Drop resolved entries after a digest mismatch.
+
+        A mismatch means a reconstruction fed by a damaged chain is not
+        trustworthy; the offset cache is only a performance optimisation, so
+        clear it wholesale rather than removing a single LRU node (arbitrary
+        removal of the MRU head would leave the cache's linked-list pointers
+        inconsistent). The *offset* argument is accepted for call-site clarity.
+        """
+        with self._offset_cache_lock:
+            self._offset_cache.clear()
+
+    def clear_object_cache(self) -> None:
+        """Drop all resolved-object cache entries."""
+        with self._offset_cache_lock:
+            self._offset_cache.clear()
+
     def get_object_at(self, offset: int) -> tuple[int, OldUnpackedObject]:
         """Given an offset in to the packfile return the object that is there.
 
@@ -2644,6 +2903,417 @@ class PackData:
             pass
         unpacked = self.get_unpacked_object_at(offset, include_comp=False)
         return (unpacked.pack_type_num, unpacked._obj())
+
+
+def read_pack_entry_descriptor_at(
+    contents: "bytes | mmap.mmap", offset: int, hash_size: int
+) -> tuple[int, int, int | bytes | None, int]:
+    """Parse only the header of a pack entry at *offset*.
+
+    Unlike :func:`unpack_object_at` this does not inflate the zlib payload,
+    which lets a chain audit walk the whole graph with bounded memory.
+
+    Args:
+      contents: Buffer holding the pack.
+      offset: Offset of the entry header.
+      hash_size: Digest length of the active object format (20 or 32).
+
+    Returns:
+      Tuple of ``(type_num, declared_uncompressed_size, delta_base,
+      header_end)`` where ``delta_base`` is the decoded OFS distance (an
+      int), the REF base digest (bytes), or None for a full object.
+    """
+    raw, pos, _crc = take_msb_bytes_at(contents, offset)
+    type_num, size = _decode_object_header(raw)
+    delta_base: int | bytes | None
+    if type_num == OFS_DELTA:
+        base_raw, pos, _crc = take_msb_bytes_at(contents, pos)
+        delta_base = _decode_delta_base_offset(base_raw)
+    elif type_num == REF_DELTA:
+        delta_base = bytes(contents[pos : pos + hash_size])
+        if len(delta_base) != hash_size:
+            raise AssertionError(f"unexpected end of pack data at {pos}")
+        pos += hash_size
+    else:
+        delta_base = None
+    return type_num, size, delta_base, pos
+
+
+def audit_delta_chains(
+    pack_data: PackData,
+    entries: Iterable[PackIndexEntry],
+    *,
+    resolve_ext_ref: ResolveExtRefFn | None = None,
+) -> PackDeltaChainReport:
+    """Audit every delta chain in a pack against its index object ids.
+
+    The scan is fault-isolated: a truncated base, a malformed delta or a
+    digest mismatch is recorded as an explicit :class:`PackDeltaStatus` for
+    the offending entry, while entries that depend on a failed ancestor are
+    marked :attr:`PackDeltaStatus.AFFECTED`. Independent healthy objects are
+    verified and reported as ``ok`` regardless of traversal or query order.
+
+    Resolved payloads are not retained globally, so extra memory is bounded by
+    the longest chain plus one metadata record per index entry.
+
+    Args:
+      pack_data: Pack data to audit.
+      entries: Index entries as ``(raw_sha, offset, crc32)`` tuples.
+      resolve_ext_ref: Optional resolver for thin-pack REF_DELTA bases that
+        are not present in this pack.
+
+    Returns:
+      A :class:`PackDeltaChainReport` with one record per index entry.
+    """
+    object_format = pack_data.object_format
+    hash_func = object_format.hash_func
+    hash_size = object_format.oid_length
+    contents = pack_data._buffer()
+
+    index_entries = list(entries)
+    sha_by_offset: dict[int, RawObjectID] = {}
+    offset_by_sha: dict[bytes, int] = {}
+    for sha, offset, _crc in index_entries:
+        raw_sha = RawObjectID(bytes(sha))
+        sha_by_offset[offset] = raw_sha
+        offset_by_sha[bytes(raw_sha)] = offset
+
+    report = PackDeltaChainReport(object_format=object_format)
+
+    # Graph edges, derived purely from the encoded headers. OFS edges are
+    # keyed by the absolute base offset the encoded distance reconstructs to.
+    ofs_children: dict[int, list[int]] = defaultdict(list)
+    ref_children: dict[bytes, list[int]] = defaultdict(list)
+    parent_of: dict[int, tuple[str, int | bytes]] = {}
+    descriptors: dict[int, tuple[int, int, int | bytes | None]] = {}
+    header_errors: dict[int, BaseException] = {}
+
+    for offset in sha_by_offset:
+        try:
+            type_num, size, base, _header_end = read_pack_entry_descriptor_at(
+                contents, offset, hash_size
+            )
+        except Exception as exc:  # truncated header / bad varint
+            header_errors[offset] = exc
+            continue
+        descriptors[offset] = (type_num, size, base)
+        if type_num == OFS_DELTA:
+            assert isinstance(base, int)
+            base_offset = offset - base
+            parent_of[offset] = ("ofs", base_offset)
+            ofs_children[base_offset].append(offset)
+        elif type_num == REF_DELTA:
+            assert isinstance(base, bytes)
+            parent_of[offset] = ("ref", base)
+            ref_children[base].append(offset)
+
+    status_by_offset: dict[int, PackDeltaStatus] = {}
+    reason_by_offset: dict[int, str] = {}
+    actual_by_offset: dict[int, bytes] = {}
+
+    def record(
+        offset: int,
+        status: PackDeltaStatus,
+        *,
+        actual_sha: bytes | None = None,
+        reason: str | None = None,
+    ) -> None:
+        status_by_offset[offset] = status
+        if reason is not None:
+            reason_by_offset[offset] = reason
+        if actual_sha is not None:
+            actual_by_offset[offset] = actual_sha
+
+    def resolve_node(
+        offset: int,
+        obj_type_num: int,
+        base_chunks: bytes | list[bytes] | None,
+    ) -> UnpackedObject:
+        unpacked, _end = unpack_object_at(
+            contents, offset, hash_func, compute_crc32=False
+        )
+        if base_chunks is not None:
+            assert unpacked.pack_type_num in DELTA_TYPES
+            unpacked.obj_type_num = obj_type_num
+            unpacked.obj_chunks = apply_delta(
+                base_chunks, unpacked.decomp_chunks
+            )
+        return unpacked
+
+    # Seed the walk with every complete object and with external REF bases.
+    todo: list[tuple[int, int, bytes | list[bytes] | None]] = []
+    for offset, descriptor in descriptors.items():
+        type_num, _size, _base = descriptor
+        if type_num not in DELTA_TYPES:
+            todo.append((offset, type_num, None))
+
+    for offset, descriptor in descriptors.items():
+        type_num, _size, base = descriptor
+        if type_num != REF_DELTA or not isinstance(base, bytes):
+            continue
+        if base in offset_by_sha:
+            continue
+        if resolve_ext_ref is None:
+            record(
+                offset,
+                PackDeltaStatus.UNRESOLVED_BASE,
+                reason="REF_DELTA base is external and no resolver was supplied",
+            )
+            continue
+        try:
+            base_type, base_obj = resolve_ext_ref(RawObjectID(base))
+        except KeyError:
+            record(
+                offset,
+                PackDeltaStatus.UNRESOLVED_BASE,
+                reason=f"external REF_DELTA base {base.hex()} could not be resolved",
+            )
+            continue
+        except Exception as exc:  # resolver failure
+            record(
+                offset,
+                PackDeltaStatus.UNRESOLVED_BASE,
+                reason=f"external base resolver failed: {type(exc).__name__}: {exc}",
+            )
+            continue
+        if isinstance(base_obj, bytes):
+            base_chunks: bytes | list[bytes] = base_obj
+        else:
+            base_chunks = list(base_obj)
+        todo.append((offset, base_type, base_chunks))
+
+    visited: set[int] = set()
+    while todo:
+        offset, obj_type_num, base_chunks = todo.pop()
+        if offset in visited:
+            continue
+        visited.add(offset)
+
+        if offset in header_errors:
+            exc = header_errors[offset]
+            record(
+                offset,
+                PackDeltaStatus.INCOMPLETE_BASE,
+                reason=f"entry header unreadable: {type(exc).__name__}: {exc}",
+            )
+            continue
+
+        descriptor = descriptors.get(offset)
+        expected_sha = sha_by_offset.get(offset)
+        base_offset: int | None = None
+        base_sha: bytes | None = None
+        if descriptor is not None:
+            _type, _size, base = descriptor
+            if _type == OFS_DELTA and isinstance(base, int):
+                base_offset = offset - base
+            elif _type == REF_DELTA and isinstance(base, bytes):
+                base_sha = base
+
+        try:
+            unpacked = resolve_node(offset, obj_type_num, base_chunks)
+            assert unpacked.obj_type_num is not None
+            assert unpacked.obj_chunks is not None
+            actual_sha = obj_sha(
+                unpacked.obj_type_num, unpacked.obj_chunks, hash_func
+            )
+        except Exception as exc:
+            status, reason = classify_delta_failure(exc, base_offset, base_sha)
+            record(offset, status, reason=reason)
+            continue
+
+        if expected_sha is not None and actual_sha != expected_sha:
+            record(
+                offset,
+                PackDeltaStatus.HASH_MISMATCH,
+                actual_sha=actual_sha,
+                reason=(
+                    f"reconstructed {actual_sha.hex()} does not match index "
+                    f"id {bytes(expected_sha).hex()}"
+                ),
+            )
+            continue
+
+        record(offset, PackDeltaStatus.OK, actual_sha=actual_sha)
+
+        for child_offset in ofs_children.get(offset, ()):  # type: ignore[arg-type]
+            if child_offset not in visited:
+                todo.append(
+                    (child_offset, unpacked.obj_type_num, unpacked.obj_chunks)
+                )
+        ref_keys: list[bytes] = []
+        if expected_sha is not None:
+            ref_keys.append(bytes(expected_sha))
+        ref_keys.append(actual_sha)
+        for ref_key in dict.fromkeys(ref_keys):
+            for child_offset in ref_children.get(ref_key, ()):
+                if child_offset not in visited:
+                    todo.append(
+                        (child_offset, unpacked.obj_type_num, unpacked.obj_chunks)
+                    )
+
+    # Propagate failure status to every descendant that was never walked.
+    def parent_offset(offset: int) -> int | None:
+        """Resolve the absolute offset of the entry's declared base."""
+        parent = parent_of.get(offset)
+        if parent is None:
+            return None
+        kind, ref = parent
+        if kind == "ofs":
+            return ref if isinstance(ref, int) else None
+        if isinstance(ref, bytes):
+            return offset_by_sha.get(ref)
+        return None
+
+    def root_cause(offset: int) -> tuple[int, PackDeltaStatus, str] | None:
+        seen: set[int] = set()
+        current: int | None = offset
+        while current is not None and current in parent_of and current not in seen:
+            seen.add(current)
+            if (
+                current in status_by_offset
+                and status_by_offset[current].failed
+            ):
+                return (
+                    current,
+                    status_by_offset[current],
+                    reason_by_offset.get(current, ""),
+                )
+            current = parent_offset(current)
+        return None
+
+    def in_cycle(offset: int) -> bool:
+        seen: set[int] = set()
+        current: int | None = offset
+        while current is not None and current in parent_of:
+            if current in seen:
+                return True
+            seen.add(current)
+            current = parent_offset(current)
+        return False
+
+    for offset in sha_by_offset:
+        if offset in status_by_offset:
+            continue
+        cause = root_cause(offset)
+        if cause is not None:
+            cause_offset, cause_status, cause_reason = cause
+            record(
+                offset,
+                PackDeltaStatus.AFFECTED,
+                reason=(
+                    f"depends on failed chain entry at offset {cause_offset} "
+                    f"({cause_status.value}): {cause_reason}"
+                ),
+            )
+            continue
+        if in_cycle(offset):
+            record(
+                offset,
+                PackDeltaStatus.CYCLE,
+                reason="delta chain references itself",
+            )
+            continue
+        descriptor = descriptors.get(offset)
+        if descriptor is None:
+            record(
+                offset,
+                PackDeltaStatus.INCOMPLETE_BASE,
+                reason="entry header could not be parsed",
+            )
+            continue
+        type_num, _size, base = descriptor
+        if type_num == OFS_DELTA:
+            assert isinstance(base, int)
+            base_offset = offset - base
+            record(
+                offset,
+                PackDeltaStatus.MISSING_BASE,
+                reason=(
+                    f"OFS_DELTA base offset {base_offset} is not an indexed "
+                    "pack entry"
+                ),
+            )
+        elif type_num == REF_DELTA:
+            assert isinstance(base, bytes)
+            record(
+                offset,
+                PackDeltaStatus.MISSING_BASE,
+                reason=f"REF_DELTA base {base.hex()} is not present",
+            )
+        else:
+            record(
+                offset,
+                PackDeltaStatus.INCOMPLETE_BASE,
+                reason="entry was not resolved during the chain walk",
+            )
+
+    # Assemble immutable per-entry reports, including the dependent offsets.
+    children_by_offset: dict[int, list[int]] = defaultdict(list)
+    for base_off, children in ofs_children.items():
+        children_by_offset[base_off].extend(children)
+    for base_sha, children in ref_children.items():
+        for offset in sha_by_offset:
+            if sha_by_offset[offset] == RawObjectID(base_sha):
+                children_by_offset[offset].extend(children)
+                break
+
+    for offset in sorted(sha_by_offset):
+        descriptor = descriptors.get(offset)
+        pack_type = descriptor[0] if descriptor is not None else -1
+        status = status_by_offset.get(offset, PackDeltaStatus.AFFECTED)
+        base_offset: int | None = None
+        base_sha: bytes | None = None
+        if descriptor is not None:
+            _type, _size, base = descriptor
+            if _type == OFS_DELTA and isinstance(base, int):
+                base_offset = offset - base
+            elif _type == REF_DELTA and isinstance(base, bytes):
+                base_sha = base
+        report.add(
+            PackDeltaEntryReport(
+                offset=offset,
+                sha=bytes(sha_by_offset[offset]),
+                pack_type_num=pack_type,
+                status=status,
+                actual_sha=actual_by_offset.get(offset),
+                base_offset=base_offset,
+                base_sha=base_sha,
+                reason=reason_by_offset.get(offset),
+                dependents=tuple(sorted(children_by_offset.get(offset, ()))),
+            )
+        )
+    return report
+
+
+def classify_delta_failure(
+    exc: BaseException,
+    base_offset: int | None,
+    base_sha: bytes | None,
+) -> tuple[PackDeltaStatus, str]:
+    """Map a resolution exception to an explicit chain status."""
+    detail = f"{type(exc).__name__}: {exc}"
+    if isinstance(exc, zlib.error):
+        return (
+            PackDeltaStatus.INCOMPLETE_BASE,
+            f"compressed member is truncated or incomplete: {detail}",
+        )
+    if isinstance(exc, ApplyDeltaError):
+        if "Unexpected source buffer size" in str(exc):
+            target = (
+                f"offset {base_offset}"
+                if base_offset is not None
+                else f"sha {base_sha.hex() if base_sha else '?'}"
+            )
+            return (
+                PackDeltaStatus.INCOMPLETE_BASE,
+                f"delta source buffer at {target} is not the expected base: {detail}",
+            )
+        return PackDeltaStatus.DELTA_INVALID, f"invalid delta instructions: {detail}"
+    if isinstance(exc, (KeyError, IndexError)):
+        return PackDeltaStatus.MISSING_BASE, f"delta base could not be located: {detail}"
+    if isinstance(exc, AssertionError):
+        return PackDeltaStatus.INCOMPLETE_BASE, f"pack entry is truncated: {detail}"
+    return PackDeltaStatus.DELTA_INVALID, detail
 
 
 T = TypeVar("T")
@@ -2680,6 +3350,7 @@ class DeltaChainIterator(Generic[T]):
         *,
         resolve_ext_ref: ResolveExtRefFn | None = None,
         object_format: "ObjectFormat | None" = None,
+        expected_shas: Mapping[int, RawObjectID] | None = None,
     ) -> None:
         """Initialize DeltaChainIterator.
 
@@ -2690,12 +3361,17 @@ class DeltaChainIterator(Generic[T]):
             object_format: Optional object format. Required by subclasses
                 that materialise objects (e.g. PackInflater) when iterating
                 packs in a non-default hash algorithm such as SHA-256.
+            expected_shas: Optional mapping of pack offset to the object id
+                recorded by the index. When provided, every resolved entry
+                is proved against its id and a :class:`PackHashMismatch` is
+                raised if a wrong base produced content with another digest.
         """
         self._file = file_obj
         self._contents: bytes | mmap.mmap | None = None
         self.hash_func = hash_func
         self._object_format = object_format
         self._resolve_ext_ref = resolve_ext_ref
+        self._expected_shas = expected_shas
         self._pending_ofs: dict[int, list[int]] = defaultdict(list)
         self._pending_ref: dict[bytes, list[int]] = defaultdict(list)
         self._full_ofs: list[tuple[int, int]] = []
@@ -2703,13 +3379,19 @@ class DeltaChainIterator(Generic[T]):
 
     @classmethod
     def for_pack_data(
-        cls, pack_data: PackData, resolve_ext_ref: ResolveExtRefFn | None = None
+        cls,
+        pack_data: PackData,
+        resolve_ext_ref: ResolveExtRefFn | None = None,
+        *,
+        expected_shas: Mapping[int, RawObjectID] | None = None,
     ) -> "DeltaChainIterator[T]":
         """Create a DeltaChainIterator from pack data.
 
         Args:
           pack_data: PackData object to iterate
           resolve_ext_ref: Optional function to resolve external refs
+          expected_shas: Optional offset-to-id map from the pack index;
+              enables per-entry digest verification
 
         Returns:
           DeltaChainIterator instance
@@ -2719,6 +3401,7 @@ class DeltaChainIterator(Generic[T]):
             pack_data.object_format.hash_func,
             resolve_ext_ref=resolve_ext_ref,
             object_format=pack_data.object_format,
+            expected_shas=expected_shas,
         )
         walker.set_pack_data(pack_data)
         for unpacked in pack_data.iter_unpacked(include_comp=False):
@@ -2733,6 +3416,7 @@ class DeltaChainIterator(Generic[T]):
         *,
         allow_missing: bool = False,
         resolve_ext_ref: ResolveExtRefFn | None = None,
+        expected_shas: Mapping[int, RawObjectID] | None = None,
     ) -> "DeltaChainIterator[T]":
         """Create a DeltaChainIterator for a subset of objects.
 
@@ -2741,15 +3425,22 @@ class DeltaChainIterator(Generic[T]):
           shas: Iterable of object SHAs to include
           allow_missing: If True, skip missing objects
           resolve_ext_ref: Optional function to resolve external refs
+          expected_shas: Optional offset-to-id map from the pack index;
+              defaults to the whole pack index when not supplied
 
         Returns:
           DeltaChainIterator instance
         """
+        if expected_shas is None:
+            expected_shas = {
+                offset: sha for sha, offset, _crc in pack.index.iterentries()
+            }
         walker = cls(
             None,
             pack.object_format.hash_func,
             resolve_ext_ref=resolve_ext_ref,
             object_format=pack.object_format,
+            expected_shas=expected_shas,
         )
         walker.set_pack_data(pack.data)
         todo = set()
@@ -2894,6 +3585,17 @@ class DeltaChainIterator(Generic[T]):
                 raise ApplyDeltaError(
                     f"delta resolved to empty payload for type {obj_type_num}"
                 )
+        if self._expected_shas is not None and unpacked.offset is not None:
+            expected_sha = self._expected_shas.get(unpacked.offset)
+            if expected_sha is not None:
+                # Close the loop with the index id: a wrong base selected by
+                # a damaged offset pointer can still produce well-formed delta
+                # output whose digest belongs to a different pack member.
+                actual_sha = unpacked.sha()
+                if actual_sha != expected_sha:
+                    raise PackHashMismatch(
+                        expected_sha, actual_sha, offset=unpacked.offset
+                    )
         return unpacked
 
     def _follow_chain(
@@ -4861,21 +5563,74 @@ class Pack:
             return False
 
     def get_raw(self, sha1: RawObjectID | ObjectID) -> tuple[int, bytes]:
-        """Get raw object data by SHA1."""
+        """Get raw object data by SHA1.
+
+        The reconstructed content is proved against the requested object id.
+        A delta chain that resolves against an incomplete or wrong base can
+        still produce well-formed output, so a digest mismatch raises
+        :class:`PackHashMismatch` instead of returning another member's
+        content.
+        """
         offset = self.index.object_offset(sha1)
         obj_type, obj = self.data.get_object_at(offset)
         type_num, chunks = self.resolve_object(offset, obj_type, obj)
-        return type_num, b"".join(chunks)  # type: ignore[arg-type]
+        if isinstance(chunks, bytes):
+            raw = chunks
+        else:
+            raw = b"".join(chunks)  # type: ignore[arg-type]
+        if len(sha1) == self.object_format.hex_length:
+            expected_sha = hex_to_sha(ObjectID(sha1))
+        else:
+            expected_sha = RawObjectID(sha1)
+        actual_sha = obj_sha(type_num, [raw], self.object_format.hash_func)
+        if actual_sha != expected_sha:
+            # Drop any resolved intermediate cached for this offset so a
+            # damaged reconstruction cannot be served from the cache later.
+            self.data._invalidate_offset_cache(offset)
+            raise PackHashMismatch(expected_sha, actual_sha, offset=offset)
+        return type_num, raw
 
     def __getitem__(self, sha1: "ObjectID | RawObjectID") -> ShaFile:
         """Retrieve the specified SHA1."""
         type, uncomp = self.get_raw(sha1)
+        # get_raw has already proved the reconstructed content hashes to
+        # sha1; the trusted id is cached on the returned object.
         return ShaFile.from_raw_string(type, uncomp, sha=sha1)
 
     def iterobjects(self) -> Iterator[ShaFile]:
-        """Iterate over the objects in this pack."""
+        """Iterate over the objects in this pack.
+
+        Each resolved object is checked against the id recorded in the pack
+        index; a damaged delta chain raises the underlying decode error or
+        :class:`PackHashMismatch` rather than yielding content whose digest
+        belongs to another member. Use :meth:`verify_delta_chains` for a
+        fault-isolated report that still classifies every entry.
+        """
+        expected_shas = {
+            offset: sha for sha, offset, _crc in self.index.iterentries()
+        }
         return iter(
-            PackInflater.for_pack_data(self.data, resolve_ext_ref=self.resolve_ext_ref)
+            PackInflater.for_pack_data(
+                self.data,
+                resolve_ext_ref=self.resolve_ext_ref,
+                expected_shas=expected_shas,
+            )
+        )
+
+    def verify_delta_chains(self) -> PackDeltaChainReport:
+        """Audit every delta chain against the index and return statuses.
+
+        Returns a :class:`PackDeltaChainReport` with an explicit status for
+        each entry (``ok``, ``incomplete_base``, ``missing_base``,
+        ``delta_invalid``, ``hash_mismatch``, ``unresolved_base``,
+        ``cycle`` or ``affected``). The scan is order-independent and
+        streams resolved payloads, keeping extra memory proportional to the
+        longest chain plus per-entry metadata.
+        """
+        return audit_delta_chains(
+            self.data,
+            self.index.iterentries(),
+            resolve_ext_ref=self.resolve_ext_ref,
         )
 
     def iterobjects_subset(

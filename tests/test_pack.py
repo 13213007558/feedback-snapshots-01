@@ -48,7 +48,9 @@ from dulwich.pack import (
     MemoryPackIndex,
     Pack,
     PackData,
+    PackDeltaStatus,
     PackFileDisappeared,
+    PackHashMismatch,
     PackIndex3,
     PackStreamReader,
     UnpackedObject,
@@ -58,10 +60,12 @@ from dulwich.pack import (
     _delta_encode_size,
     _encode_copy_operation,
     apply_delta,
+    audit_delta_chains,
     compute_file_sha,
     create_delta,
     deltify_pack_objects,
     load_pack_index,
+    pack_object_header,
     read_zlib_chunks,
     unpack_object,
     unpack_object_at,
@@ -1253,6 +1257,236 @@ class ResolveObjectDeltaCycleTests(TestCase):
         pack = Pack.from_objects(data, index)
         self.addCleanup(pack.close)
         self.assertRaises(DeltaCycle, pack.get_raw, sha_a)
+
+
+class CorruptDeltaChainTests(PackTests):
+    """Damaged delta sources must not be delivered under another object id.
+
+    These cover the "offset reconstruction reads a non-owned delta" failure:
+    a corrupted OFS base pointer can make apply_delta produce well-shaped
+    content whose digest matches a different pack member, and the failure must
+    be reported explicitly while independent healthy objects stay correct
+    regardless of access order.
+    """
+
+    def _ofs_field_span(self, raw: bytearray, offset: int) -> tuple[bytes, int, int]:
+        """Return (encoded OFS distance bytes, field start, field end)."""
+        pos = offset
+        while True:
+            byte = raw[pos]
+            pos += 1
+            if not byte & 0x80:
+                break
+        field_start = pos
+        field: list[int] = []
+        while True:
+            byte = raw[pos]
+            pos += 1
+            field.append(byte)
+            if not byte & 0x80:
+                break
+        return bytes(field), field_start, pos
+
+    def _corrupt_pointer_to_decoy(
+        self, raw: bytearray, entries: list[tuple[object, ...]]
+    ) -> None:
+        """Rewrite the D delta's OFS distance so its base is the decoy."""
+        d_offset = entries[2][0]  # type: ignore[index]
+        decoy_offset = entries[0][0]  # type: ignore[index]
+        old_field, field_start, field_end = self._ofs_field_span(raw, d_offset)  # type: ignore[arg-type]
+        target_distance = d_offset - decoy_offset  # type: ignore[operator]
+        encoded = bytes(
+            pack_object_header(
+                OFS_DELTA,
+                target_distance,
+                len(entries[2][2]),  # type: ignore[index, arg-type]
+                DEFAULT_OBJECT_FORMAT,
+            )
+        )
+        pos = 0
+        while encoded[pos] & 0x80:
+            pos += 1
+        new_field = encoded[pos + 1 :]
+        self.assertEqual(len(new_field), len(old_field))
+        raw[field_start:field_end] = new_field
+
+    def _build_wrong_base_pack(
+        self,
+    ) -> tuple[Pack, list[tuple[object, ...]], dict[bytes, bytes], str]:
+        decoy = b"A" * 4096
+        real_base = b"B" * 4096
+        delta_target = b"B" * 4090 + b"C" * 6
+        chain_target = delta_target[:4090] + b"D" * 6
+        healthy = b"H" * 8192
+        healthy_delta = b"H" * 8186 + b"X" * 6
+        other = b"K" * 2048
+        specs: list[tuple[int, object]] = [
+            (Blob.type_num, decoy),
+            (Blob.type_num, real_base),
+            (OFS_DELTA, (1, delta_target)),
+            (OFS_DELTA, (2, chain_target)),
+            (Blob.type_num, healthy),
+            (OFS_DELTA, (4, healthy_delta)),
+            (Blob.type_num, other),
+        ]
+        # Build once to obtain offsets, then mutate the pack bytes and rewrite
+        # the index against the mutated pack layout (offsets are unchanged).
+        buf = BytesIO()
+        entries = build_pack(buf, specs)  # type: ignore[arg-type]
+        raw = bytearray(buf.getvalue())
+        self._corrupt_pointer_to_decoy(raw, entries)
+        path = os.path.join(self.tempdir, "wrong-base")
+        with open(path + ".pack", "wb") as f:
+            f.write(bytes(raw))
+        index_entries = sorted(
+            ((entry[3], entry[0], entry[4]) for entry in entries),
+            key=lambda item: item[0],
+        )
+        with open(path + ".idx", "wb") as f:
+            write_pack_index_v2(f, index_entries, buf.getvalue()[-20:])
+        data_by_sha = {
+            entries[0][3]: decoy,  # type: ignore[index]
+            entries[1][3]: real_base,  # type: ignore[index]
+            entries[2][3]: delta_target,  # type: ignore[index]
+            entries[3][3]: chain_target,  # type: ignore[index]
+            entries[4][3]: healthy,  # type: ignore[index]
+            entries[5][3]: healthy_delta,  # type: ignore[index]
+            entries[6][3]: other,  # type: ignore[index]
+        }
+        pack = Pack(path, object_format=DEFAULT_OBJECT_FORMAT)
+        self.addCleanup(pack.close)
+        return pack, entries, data_by_sha, path
+
+    def test_healthy_objects_match_in_every_order(self) -> None:
+        pack, entries, data_by_sha, _path = self._build_wrong_base_pack()
+        healthy_indices = [0, 1, 4, 5, 6]
+        orders = [
+            healthy_indices,
+            list(reversed(healthy_indices)),
+            [5, 0, 6, 1, 4],
+        ]
+        for order in orders:
+            for index in order:
+                sha = entries[index][3]  # type: ignore[index]
+                obj = pack[sha.hex().encode("ascii")]
+                self.assertEqual(obj.as_raw_string(), data_by_sha[sha])
+                self.assertEqual(obj.sha().digest(), sha)
+
+        # A freshly opened pack yields the same digests for the same objects.
+        for index in healthy_indices:
+            sha = entries[index][3]  # type: ignore[index]
+            fresh = Pack(
+                os.path.join(self.tempdir, "wrong-base"),
+                object_format=DEFAULT_OBJECT_FORMAT,
+            )
+            self.addCleanup(fresh.close)
+            _type_num, raw = fresh.get_raw(sha)
+            self.assertEqual(raw, data_by_sha[sha])
+
+    def test_wrong_base_reads_raise_checksum_mismatch(self) -> None:
+        pack, entries, _data, _path = self._build_wrong_base_pack()
+        for index in (2, 3):
+            sha = entries[index][3]  # type: ignore[index]
+            with self.assertRaises(ChecksumMismatch) as cm:
+                pack[sha.hex().encode("ascii")]
+            self.assertIsInstance(cm.exception, PackHashMismatch)
+            # Repeated reads keep failing instead of returning cached garbage.
+            with self.assertRaises(ChecksumMismatch):
+                pack.get_raw(sha)
+
+    def test_verify_delta_chains_classifies_entries(self) -> None:
+        pack, entries, _data, _path = self._build_wrong_base_pack()
+        report = pack.verify_delta_chains()
+        self.assertEqual(len(report), len(entries))
+
+        bad_d = entries[2][3]  # type: ignore[index]
+        bad_d2 = entries[3][3]  # type: ignore[index]
+        d_report = report.for_sha(bad_d)
+        d2_report = report.for_sha(bad_d2)
+        self.assertIsNotNone(d_report)
+        self.assertIsNotNone(d2_report)
+        self.assertIs(d_report.status, PackDeltaStatus.HASH_MISMATCH)
+        self.assertIs(d2_report.status, PackDeltaStatus.AFFECTED)
+        self.assertIn(entries[3][0], d_report.dependents)  # type: ignore[index]
+
+        for index in (0, 1, 4, 5, 6):
+            entry_report = report.at_offset(entries[index][0])  # type: ignore[index]
+            self.assertIsNotNone(entry_report)
+            self.assertIs(entry_report.status, PackDeltaStatus.OK)
+
+        # The report is deterministic across audits and reopened packs.
+        signature = lambda r: [  # noqa: E731
+            (e.offset, e.status.value, e.actual_sha) for e in r.entries
+        ]
+        self.assertEqual(signature(report), signature(pack.verify_delta_chains()))
+        reopened = Pack(
+            os.path.join(self.tempdir, "wrong-base"),
+            object_format=DEFAULT_OBJECT_FORMAT,
+        )
+        self.addCleanup(reopened.close)
+        self.assertEqual(
+            signature(report), signature(reopened.verify_delta_chains())
+        )
+        self.assertIsNotNone(report.for_sha(bad_d.hex().encode("ascii")))
+
+    def test_audit_function_matches_pack_report(self) -> None:
+        pack, _entries, _data, _path = self._build_wrong_base_pack()
+        direct = audit_delta_chains(pack.data, pack.index.iterentries())
+        via_pack = pack.verify_delta_chains()
+        self.assertEqual(
+            [(e.offset, e.status) for e in direct.entries],
+            [(e.offset, e.status) for e in via_pack.entries],
+        )
+
+    def test_truncated_base_marked_incomplete_with_healthy_neighbor(self) -> None:
+        healthy = b"HEALTHY-FIRST-" + b"h" * 4096
+        base = b"TRUNCATED-BASE-" + b"q" * 200_000
+        delta_target = b"delta payload " * 2000
+        other = b"AFTER-" + b"o" * 4096
+        specs: list[tuple[int, object]] = [
+            (Blob.type_num, healthy),
+            (Blob.type_num, base),
+            (OFS_DELTA, (1, delta_target)),
+            (Blob.type_num, other),
+        ]
+        buf = BytesIO()
+        entries = build_pack(buf, specs)  # type: ignore[arg-type]
+        full = buf.getvalue()
+        healthy_offset = entries[0][0]  # type: ignore[index]
+        base_offset = entries[1][0]  # type: ignore[index]
+        delta_offset = entries[2][0]  # type: ignore[index]
+        # Cut inside the base's compressed stream, after the healthy member.
+        cut = (base_offset + delta_offset) // 2
+        self.assertGreater(cut, healthy_offset)
+        path = os.path.join(self.tempdir, "truncated")
+        with open(path + ".pack", "wb") as f:
+            f.write(full[:cut])
+        index_entries = sorted(
+            ((entry[3], entry[0], entry[4]) for entry in entries),
+            key=lambda item: item[0],
+        )
+        with open(path + ".idx", "wb") as f:
+            write_pack_index_v2(f, index_entries, full[-20:])
+
+        index = load_pack_index(path + ".idx", DEFAULT_OBJECT_FORMAT)
+        self.addCleanup(index.close)
+        data = PackData(path + ".pack", object_format=DEFAULT_OBJECT_FORMAT)
+        self.addCleanup(data.close)
+        report = audit_delta_chains(data, index.iterentries())
+
+        healthy_report = report.at_offset(healthy_offset)
+        base_report = report.at_offset(base_offset)
+        self.assertIsNotNone(healthy_report)
+        self.assertIs(healthy_report.status, PackDeltaStatus.OK)
+        self.assertIsNotNone(base_report)
+        self.assertIn(
+            base_report.status,
+            (PackDeltaStatus.INCOMPLETE_BASE, PackDeltaStatus.MISSING_BASE),
+        )
+        statuses = report.counts()
+        self.assertGreaterEqual(
+            statuses["incomplete_base"] + statuses["affected"], 1
+        )
 
 
 class WritePackTests(TestCase):
