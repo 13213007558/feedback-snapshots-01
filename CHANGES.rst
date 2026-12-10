@@ -5,6 +5,27 @@
 6.4 (unreleased)
 ----------------
 
+- FileStorage: recover automatically when a pack died in the rename swap
+  window (``Data.fs`` missing or an empty placeholder while
+  ``Data.fs.old`` / ``Data.fs.pack`` survive).  Previously the live file
+  was recreated empty, which made a ``DemoStorage`` overlay silently
+  resolve every oid from its read-only base and lose committed
+  supplements.  The best complete image (the pre-pack ``.old`` log,
+  otherwise a valid ``.pack``) is promoted at open time; torn /
+  checkpoint tails are reported as unfinished writes and salvaged as
+  ``.trN`` files by the existing scan recovery.
+
+- Add ``ZODB.OverlayRecovery`` with ``open_recovery_view`` /
+  ``inspect_recovery``: a recovered ``DemoStorage`` view that keeps
+  base-inherited, confirmed-overlay and unfinished writes distinguishable
+  (``RecoveryView.classify`` / ``provenance`` / ``report``), resolves
+  references with the normal tid-bounded ``loadBefore`` layering, and
+  supports a non-destructive copy-based recovery that leaves the crashed
+  artifacts and the read-only base untouched.  Includes
+  ``ZODB.FileStorage.crashrecovery`` and
+  ``ZODB.tests.testOverlayRecovery`` with a 32 MiB / 2 s / 10 MiB RSS
+  acceptance benchmark (``ZODB.tests.overlay_recovery_bench``).
+
 
 6.3 (2026-04-14)
 ----------------

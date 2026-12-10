@@ -51,6 +51,7 @@ from ZODB.FileStorage.format import CorruptedError
 from ZODB.FileStorage.format import DataHeader
 from ZODB.FileStorage.format import FileStorageFormatter
 from ZODB.FileStorage.format import TxnHeader
+from ZODB.FileStorage.crashrecovery import recover_interrupted_pack
 from ZODB.FileStorage.fspack import FileStoragePacker
 from ZODB.fsIndex import fsIndex
 from ZODB.interfaces import IBlobStorageRestoreable
@@ -244,6 +245,24 @@ class FileStorage(
 
         if stop is None:
             stop = b'\377' * 8
+
+        # Recover from a pack that died in the rename swap window.  Without
+        # this, a missing live file would be recreated empty and an overlay
+        # (e.g. DemoStorage changes) would silently fall back to its base,
+        # hiding committed overrides.  This is a cheap no-op for healthy
+        # storages and never touches the data when no swap sidecars exist.
+        if not create:
+            try:
+                recovery = recover_interrupted_pack(file_name)
+            except Exception:
+                logger.exception(
+                    "Interrupted-pack recovery failed for %s; continuing "
+                    "with normal open", file_name)
+            else:
+                if recovery.get("action") == "promoted":
+                    logger.warning(
+                        "FileStorage %s recovered from interrupted pack "
+                        "using %s", file_name, recovery.get("chosen"))
 
         # Lock the database and set up the temp file.
         if not read_only:
