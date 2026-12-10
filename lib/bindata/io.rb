@@ -142,6 +142,9 @@ module BinData
         @rval   &= mask(@rnbits)
 
         val
+      rescue StandardError
+        reset_read_bits
+        raise
       end
 
       def accumulate_big_endian_bits
@@ -160,6 +163,9 @@ module BinData
         @rval   >>= nbits
 
         val
+      rescue StandardError
+        reset_read_bits
+        raise
       end
 
       def accumulate_little_endian_bits

@@ -149,7 +149,11 @@ module BinData
 
     # Reads data into this data object.
     def read(io, &block)
-      io = BinData::IO::Read.new(io) unless BinData::IO::Read === io
+      if BinData::IO::Read === io
+        io.reset_read_bits
+      else
+        io = BinData::IO::Read.new(io)
+      end
 
       start_read do
         clear
