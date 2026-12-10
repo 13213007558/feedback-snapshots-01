@@ -13,6 +13,13 @@ from ._doc_common import DocumentInformation
 from ._encryption import PasswordType
 from ._page import PageObject, Transformation
 from ._reader import PdfReader
+from ._revisions import (
+    IncompleteRevision,
+    ObjectStatus,
+    Revision,
+    RevisionReport,
+    SupersededObject,
+)
 from ._text_extraction import mult
 from ._version import __version__
 from ._writer import ObjectDeletionFlag, PdfWriter
@@ -35,13 +42,18 @@ __all__ = [
     "Configuration",
     "DocumentInformation",
     "ImageType",
+    "IncompleteRevision",
     "ObjectDeletionFlag",
+    "ObjectStatus",
     "PageObject",
     "PageRange",
     "PaperSize",
     "PasswordType",
     "PdfReader",
     "PdfWriter",
+    "Revision",
+    "RevisionReport",
+    "SupersededObject",
     "Transformation",
     "__version__",
     "_debug_versions",

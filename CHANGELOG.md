@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## Unreleased
+
+### New Features (ENH)
+- Add `PdfReader.revision_report()` and `PdfReader.get_object_in_revision()` to
+  account for complete incremental revisions, explicitly freed objects and an
+  interrupted trailing write.
+
+### Bugfixes (BUG)
+- Resolve explicitly freed objects to null instead of reading them from an older
+  revision, and keep free entries of cross-reference streams.
+- Keep the complementary semantics of traditional and stream cross-reference
+  sections in hybrid-reference files.
+
 ## Version 7.3.1, 2026-12-08
 
 ### Security (SEC)

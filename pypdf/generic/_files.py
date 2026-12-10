@@ -230,7 +230,13 @@ class EmbeddedFile:
         ef = cast(DictionaryObject, self.pdf_object[FileSpecificationDictionaryEntries.EF])
         for key in [FileSpecificationDictionaryEntries.UF, FileSpecificationDictionaryEntries.F]:
             if key in ef:
-                return cast(StreamObject, ef[key].get_object())
+                stream = ef[key].get_object()
+                if is_null_or_none(stream):
+                    raise PdfReadError(
+                        "Embedded file stream is missing or was deleted: "
+                        f"{self.pdf_object!r}"
+                    )
+                return cast(StreamObject, stream)
         raise PdfReadError(f"No /(U)F key found in file dictionary: {ef}")
 
     @property

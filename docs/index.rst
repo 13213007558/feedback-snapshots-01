@@ -22,6 +22,7 @@ You can contribute to `pypdf on GitHub <https://github.com/py-pdf/pypdf>`_.
 
    user/installation
    user/robustness
+   user/incremental-revisions
    user/security
    user/suppress-warnings
    user/metadata

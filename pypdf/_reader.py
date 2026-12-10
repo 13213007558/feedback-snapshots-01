@@ -27,10 +27,11 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
+import hashlib
 import os
 import re
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from io import BytesIO, UnsupportedOperation
 from operator import itemgetter
 from pathlib import Path
@@ -49,6 +50,12 @@ else:
 from ._configuration import apply_legacy_configuration, get_configuration
 from ._doc_common import PdfDocCommon, convert_to_int
 from ._encryption import Encryption, PasswordType
+from ._revisions import (
+    IncompleteRevision,
+    Revision,
+    RevisionReport,
+    SupersededObject,
+)
 from ._utils import (
     WHITESPACES_AS_BYTES,
     StrByteType,
@@ -91,6 +98,32 @@ from .xmp import XmpInformation
 
 if TYPE_CHECKING:
     from ._page import PageObject
+
+
+class _XrefSection:
+    """One cross-reference section read from the file.
+
+    The merge order follows the PDF specification: the section read first is
+    the newest one, and a definition from a newer section wins over the same
+    object number from an older section.  Cross-reference-table and
+    cross-reference-stream entries of one *revision* are merged together, so
+    a hybrid-reference file keeps the complementary semantics of both
+    representations instead of letting whichever is parsed second shadow the
+    other.
+    """
+
+    __slots__ = ("end_offset", "entries", "next_prev", "offset", "objstm", "trailer")
+
+    def __init__(self, offset: int) -> None:
+        self.offset = offset
+        # First byte after this revision's ``%%EOF``; None if it could not be
+        # located within the bounded scan.
+        self.end_offset: int | None = None
+        # (generation, object number) -> byte offset, or None for a free entry
+        self.entries: dict[tuple[int, int], int | None] = {}
+        self.objstm: dict[tuple[int, int], tuple[int, int]] = {}
+        self.trailer: dict[Any, Any] = {}
+        self.next_prev: int | None = None
 
 
 class PdfReader(PdfDocCommon):
@@ -162,8 +195,16 @@ class PdfReader(PdfDocCommon):
         self._validated_root: DictionaryObject | None = None
 
         # Map (idnum, generation) to object header byte offset; None until first recovery
-        self._object_recovery_cache: dict[tuple[int, int], int] | None = None
+        self._object_recovery_cache: dict[tuple[int, int], list[int]] | None = None
         self._object_stream_resolution_stack: list[int] = []
+
+        # Revision accounting, filled in by read().
+        self._revisions: list[Revision] = []
+        self._incomplete_revision: IncompleteRevision | None = None
+        self._revision_report: RevisionReport | None = None
+        self._final_eof_offset: int | None = None
+        self._tail_objects: set[int] = set()
+        self._freed_generations: dict[int, tuple[int, ...]] = {}
 
         self._initialize_stream(stream)
         self._known_objects: set[tuple[int, int]] = set()
@@ -614,6 +655,33 @@ class PdfReader(PdfDocCommon):
         )
         if key in self.resolved_objects:
             return retval
+        if self._incomplete_revision is not None and (
+            indirect_reference.idnum in self._tail_objects
+            and key not in self._current_keys
+            and key not in self._historical_keys
+        ):
+            # The number only occurs in the interrupted tail.  It must not be
+            # recovered from the tail as if it had been committed.
+            logger_warning(
+                "Object %(idnum)d %(generation)d only occurs in the incomplete trailing revision.",
+                source=__name__,
+                idnum=indirect_reference.idnum,
+                generation=indirect_reference.generation,
+            )
+            if self.strict:
+                raise PdfReadError(
+                    f"Object {indirect_reference.idnum} {indirect_reference.generation} "
+                    "occurs only in an incomplete revision."
+                )
+            return self.cache_indirect_object(
+                indirect_reference.generation, indirect_reference.idnum, NullObject()
+            )
+        if self._is_deleted(indirect_reference.idnum, indirect_reference.generation):
+            # An object explicitly freed by a complete revision resolves to
+            # null, whatever an older revision still contains.
+            return self.cache_indirect_object(
+                indirect_reference.generation, indirect_reference.idnum, NullObject()
+            )
 
         if (
             indirect_reference.generation == 0
@@ -694,10 +762,9 @@ class PdfReader(PdfDocCommon):
                     strict=self.strict,
                 )
         else:
-            offset = self._get_object_recovery_offset(
-                indirect_reference.idnum, indirect_reference.generation
-            )
-            if offset is not None:
+            recovered = self._recover_object(indirect_reference)
+            if recovered is not None:
+                offset, _idnum, _generation = recovered
                 logger_warning(
                     "Object %(idnum)d %(generation)d found",
                     source=__name__,
@@ -822,6 +889,7 @@ class PdfReader(PdfDocCommon):
         """
         self._basic_validation(stream)
         self._find_eof_marker(stream)
+        self._final_eof_offset: int | None = self._locate_final_eof(stream)
         startxref = self._find_startxref_pos(stream)
         if startxref < 0:
             # A negative offset cannot point into the file. Treat it like the
@@ -968,6 +1036,52 @@ class PdfReader(PdfDocCommon):
             end_position = stream.tell()
             line = read_previous_line(stream)
 
+    # Bound for the forward scan that locates the ``%%EOF`` closing one
+    # revision.  Cross-reference sections are small; a marker further away
+    # than this cannot belong to the section being read.
+    _REVISION_END_SCAN_LIMIT = 64 * 1024
+
+    def _find_revision_end(self, stream: StreamType) -> int | None:
+        """
+        Return the offset just after the revision's ``%%EOF`` marker.
+
+        The scan starts at the current position (just after the trailer or
+        cross-reference stream) and only looks at a bounded window, so large
+        object bodies are not read.  ``None`` means no marker was found in that
+        window, which the tail detector treats as an interrupted write.
+        """
+        position = stream.tell()
+        try:
+            window = stream.read(self._REVISION_END_SCAN_LIMIT)
+        finally:
+            stream.seek(position, os.SEEK_SET)
+        index = window.find(b"%%EOF")
+        if index < 0:
+            return None
+        return position + index + len(b"%%EOF")
+
+    def _locate_final_eof(self, stream: StreamType) -> int | None:
+        """
+        Return the byte offset of the last ``%%EOF`` marker.
+
+        ``_find_eof_marker()`` leaves the stream on the line before the marker
+        in the common case.  This helper only scans a bounded tail, so a large
+        archive does not get copied just to remember where its last revision
+        ends.  ``None`` means the marker is beyond the scanned window; callers
+        must not treat that as "no marker".
+        """
+        position = stream.tell()
+        try:
+            stream.seek(max(0, position - 4096), os.SEEK_SET)
+            window = stream.read(4096 + 32)
+        finally:
+            stream.seek(position, os.SEEK_SET)
+        index = window.rfind(b"%%EOF")
+        if index < 0:
+            return None
+        start = max(0, position - 4096)
+        return start + index
+
     def _find_startxref_pos(self, stream: StreamType) -> int:
         """
         Find startxref entry - the location of the xref table.
@@ -1092,17 +1206,56 @@ class PdfReader(PdfDocCommon):
             cache[object_number] = (object_start, generation_number)
         return cache
 
-    def _get_object_recovery_offset(self, idnum: int, generation: int) -> int | None:
+    def _iter_recovery_offsets(
+        self, idnum: int, generation: int
+    ) -> Iterable[int]:
+        """
+        Yield the offsets of matching object bodies, newest revision first.
+
+        The file is scanned at most once per reader.  The first match in file
+        order is the original definition; incremental updates append their
+        versions later, so the scan is reversed to prefer the newest one.  The
+        order is fixed here and does not depend on which object happened to be
+        queried first.
+        """
         if self._object_recovery_cache is None:
             buf = get_stream_data(self.stream)
-            cache: dict[tuple[int, int], int] = {}
+            cache: dict[tuple[int, int], list[int]] = {}
             for object_number, generation_number, object_start in self._find_pdf_objects(buf):
-                key = (object_number, generation_number)
-                if key not in cache:
-                    # Always use the first match.
-                    cache[key] = object_start
+                cache.setdefault((object_number, generation_number), []).append(object_start)
             self._object_recovery_cache = cache
-        return self._object_recovery_cache.get((idnum, generation))
+        return reversed(self._object_recovery_cache.get((idnum, generation), []))
+
+    def _get_object_recovery_offset(self, idnum: int, generation: int) -> int | None:
+        offsets = self._iter_recovery_offsets(idnum, generation)
+        for offset in offsets:
+            return offset
+        return None
+
+    def _recover_object(
+        self, indirect_reference: IndirectObject
+    ) -> tuple[int, int, PdfObject] | None:
+        """Find the newest body for an object number the xref does not list."""
+        for offset in self._iter_recovery_offsets(
+            indirect_reference.idnum, indirect_reference.generation
+        ):
+            position = self.stream.tell()
+            try:
+                self.stream.seek(offset, 0)
+                idnum, generation = self.read_object_header(self.stream)
+                if (idnum, generation) != (
+                    indirect_reference.idnum,
+                    indirect_reference.generation,
+                ):
+                    continue
+                return offset, idnum, generation
+            except MemoryError:  # pragma: no cover  # TODO: BLE001
+                raise
+            except Exception:
+                continue
+            finally:
+                self.stream.seek(position, 0)
+        return None
 
     def _read_standard_xref_table__handle_size(self, stream: StreamType) -> int | None:
         size = cast(int, read_object(stream, self))
@@ -1120,8 +1273,17 @@ class PdfReader(PdfDocCommon):
             raise LimitReachedError(f"Declared size {size} exceeds allowed limit of {size_limit}!")
         return size
 
-    def _read_standard_xref_table(self, stream: StreamType) -> None:
-        # standard cross-reference table
+    def _read_standard_xref_table(self, stream: StreamType, section: _XrefSection | None = None) -> None:
+        """
+        Read one traditional cross-reference section.
+
+        Args:
+            stream: The stream, positioned at the ``ref`` keyword.
+            section: Section to fill; a throw-away section is used when the
+                caller only wants validation.
+        """
+        if section is None:
+            section = _XrefSection(stream.tell())
         ref = stream.read(3)
         if ref != b"ref":
             raise PdfReadError("xref table read error")
@@ -1222,30 +1384,9 @@ class PdfReader(PdfDocCommon):
                         generation, offset = recovery_cache[num]
                         entry_type_b = b"n"
 
-                if generation not in self.xref:
-                    self.xref[generation] = {}
-                    self.xref_free_entry[generation] = {}
-                if num in self.xref[generation]:
-                    # It really seems like we should allow the last
-                    # xref table in the file to override previous
-                    # ones. Since we read the file backwards, assume
-                    # any existing key is already set correctly.
-                    pass
-                else:
-                    if entry_type_b == b"n":
-                        self.xref[generation][num] = offset
-                    try:
-                        self.xref_free_entry[generation][num] = entry_type_b == b"f"
-                    except MemoryError:  # pragma: no cover  # TODO: BLE001
-                        raise
-                    except Exception:
-                        pass
-                    try:
-                        self.xref_free_entry[65535][num] = entry_type_b == b"f"
-                    except MemoryError:  # pragma: no cover  # TODO: BLE001
-                        raise
-                    except Exception:
-                        pass
+                key = (generation, num)
+                if key not in section.entries:
+                    section.entries[key] = offset if entry_type_b == b"n" else None
                 cnt += 1
                 num += 1
             read_non_whitespace(stream)
@@ -1273,6 +1414,7 @@ class PdfReader(PdfDocCommon):
                     f"Xref parsing stuck at position {rewound_position}: {trailer_tag!r}"
                 )
             previous_position = rewound_position
+        return section
 
     def _read_xref_tables_and_trailers(
         self, stream: StreamType, startxref: int | None, xref_issue_nr: int
@@ -1283,6 +1425,9 @@ class PdfReader(PdfDocCommon):
         self.xref_objStm = {}
         self._xref_stream_entry_count = 0
         self.trailer = DictionaryObject()
+        self._xref_sections: list[_XrefSection] = []
+        self._xref_rebuilt = False
+
         visited_xref_offsets: set[int] = set()
         while startxref is not None:
             # Detect circular /Prev references in the xref chain
@@ -1300,15 +1445,20 @@ class PdfReader(PdfDocCommon):
             if x in b"\r\n":
                 x = stream.read(1)
             if x == b"x":
-                startxref = self._read_xref(stream)
+                section = self._read_xref(stream, startxref)
+                self._xref_sections.append(section)
+                self._merge_section_trailer(section)
+                startxref = section.next_prev
             elif xref_issue_nr:
                 try:
                     self._rebuild_xref_table(stream)
+                    self._xref_rebuilt = True
                     break
                 except MemoryError:  # pragma: no cover  # TODO: BLE001
                     raise
                 except Exception:
                     xref_issue_nr = 0
+                startxref = None
             elif x.isdigit():
                 try:
                     xrefstream = self._read_pdf15_xref_stream(stream)
@@ -1321,13 +1471,640 @@ class PdfReader(PdfDocCommon):
                         )
                         break
                     raise PdfReadError(f"Trailer cannot be read: {exception!s}") from exception  # pragma: no cover
-                self._process_xref_stream(xrefstream, stream)
-                if "/Prev" in xrefstream:
-                    startxref = cast(int, xrefstream["/Prev"])
-                else:
-                    break
+                self._xref_sections.append(xrefstream)
+                self._merge_section_trailer(xrefstream)
+                startxref = xrefstream.next_prev
             else:
                 startxref = self._read_xref_other_error(stream, startxref)
+                if startxref is None:
+                    break
+
+        if not self._xref_rebuilt and self._xref_sections:
+            self._detect_incomplete_tail(stream)
+
+        if self._xref_rebuilt:
+            # The table was reconstructed from the object bodies; the section
+            # list is not authoritative and must not overwrite it.
+            self._deleted_numbers = {}
+            self._freed_generations = {}
+            self._deleted_keys = set()
+            self._freed_ceilings = {}
+            self._historical_keys = {}
+            self._number_generations = {}
+            self._current_keys = {
+                (generation, number)
+                for generation, entries in self.xref.items()
+                for number in entries
+            } | {(0, number) for number in self.xref_objStm}
+            self._revisions = [
+                Revision(
+                    number=1,
+                    startxref=self._startxref,
+                    start_offset=0,
+                    end_offset=self._end_offset_of_last_revision(stream),
+                )
+            ]
+            return
+
+        self._merge_xref_sections()
+        self._build_revision_chain(stream)
+
+    # Number of bytes scanned at the end of the file while deciding whether the
+    # trailing data forms a revision attempt.  Kept fixed so a crafted file
+    # cannot trigger an unbounded scan.
+    _TAIL_SCAN_LIMIT = 1_000_000
+
+    def _detect_incomplete_tail(self, stream: StreamType) -> None:
+        """
+        Decide whether the newest parsed cross-reference section belongs to a
+        complete revision and record an interrupted trailing write.
+
+        A complete revision ends with ``startxref`` and ``%%EOF`` after its
+        cross-reference section; ``_find_revision_end()`` records that offset
+        while the section is read.  A section whose own marker is missing was
+        never committed, even if an older marker happens to be found later in
+        the file.
+
+        The previous complete revision stays usable.  The interrupted one is
+        only reported, never merged into the current view.  The failure offset
+        is the first byte that belongs to the interrupted revision, so it does
+        not depend on the order of later object queries.
+        """
+        if not self._xref_sections:
+            return
+        file_size = get_stream_size(stream)
+        newest = self._xref_sections[0]
+
+        if newest.end_offset is None or newest.end_offset < newest.offset:
+            # The section itself was read, but the marker that should close it
+            # is missing.  A ``%%EOF`` found inside the section or after an
+            # older revision does not belong to it.  For a single-revision
+            # file this keeps the historical best-effort read.
+            if len(self._xref_sections) < 2:
+                return
+            tail_start = newest.offset
+            # Prefer the exact end of the previous complete revision.
+            previous = self._xref_sections[1]
+            if previous.end_offset is not None and previous.end_offset <= tail_start:
+                tail_start = previous.end_offset
+            self._tail_objects.update(self._scan_tail_objects(stream, tail_start, file_size))
+            self._register_incomplete_revision(
+                tail_start,
+                "the newest cross-reference section has no complete %%EOF",
+                drop_section=True,
+                stream=stream,
+            )
+            return
+
+        if newest.end_offset >= file_size:
+            return
+        trailing = self._tail_bytes(stream, newest.end_offset, file_size)
+        if not self._looks_like_revision(trailing):
+            # Trailing junk after a complete revision is ignored, as before.
+            return
+        # The newest complete revision ended at ``newest.end_offset``; the
+        # bytes after it are an interrupted next revision.  Its own
+        # cross-reference section may be present (cut afterwards) or missing.
+        # Either way it must not contribute definitions.
+        self._tail_objects.update(self._scan_tail_objects(stream, newest.end_offset, file_size))
+        self._register_incomplete_revision(
+            newest.end_offset,
+            "the file ends inside a newer revision than the newest complete one",
+            drop_section=False,
+            stream=stream,
+        )
+
+    def _tail_bytes(self, stream: StreamType, start: int, file_size: int) -> bytes:
+        position = stream.tell()
+        try:
+            stream.seek(start, os.SEEK_SET)
+            return stream.read(min(file_size - start, self._TAIL_SCAN_LIMIT))
+        finally:
+            stream.seek(position, os.SEEK_SET)
+
+    @classmethod
+    def _looks_like_revision(cls, data: bytes) -> bool:
+        """Whether trailing bytes could be (part of) an incremental revision."""
+        if not data:
+            return False
+        stripped = data.strip()
+        if not stripped:
+            return False
+        return b" obj" in data or b"xref" in data or b"startxref" in data
+
+    def _scan_tail_objects(self, stream: StreamType, start: int, end: int) -> set[int]:
+        """Object numbers that occur only in the interrupted trailing bytes."""
+        position = stream.tell()
+        limit = min(end, start + self._TAIL_SCAN_LIMIT)
+        try:
+            stream.seek(start, os.SEEK_SET)
+            data = stream.read(limit - start)
+        finally:
+            stream.seek(position, os.SEEK_SET)
+        return {number for number, _, _ in self._find_pdf_objects(data)}
+
+    def _register_incomplete_revision(
+        self,
+        failure_offset: int,
+        reason: str,
+        *,
+        drop_section: bool = False,
+        stream: StreamType | None = None,
+    ) -> None:
+        """Record the interrupted trailing revision."""
+        self._incomplete_revision = IncompleteRevision(
+            # The interrupted write follows the newest complete revision.
+            number=len(self._xref_sections) + 1,
+            start_offset=max(0, failure_offset),
+            end_offset=get_stream_size(stream) if stream is not None else 0,
+            failure_offset=max(0, failure_offset),
+            reason=reason,
+        )
+        if drop_section and self._xref_sections:
+            # The interrupted section must not contribute definitions to the
+            # current view.
+            interrupted = self._xref_sections.pop(0)
+            self._tail_objects.update(number for _, number in interrupted.entries)
+            self._tail_objects.update(number for _, number in interrupted.objstm)
+
+    def revision_report(self, *, summaries: bool = False) -> RevisionReport:
+        """
+        Describe the complete revisions of this file and any interrupted tail.
+
+        Args:
+            summaries: Eagerly read the page count and attachment digests of
+                every complete revision.  The values are also available lazily
+                through each :class:`~pypdf._revisions.Revision`, which keeps
+                the peak memory bounded when only a few revisions are needed.
+
+        Returns:
+            A :class:`~pypdf._revisions.RevisionReport`.
+        """
+        if self._revision_report is None:
+            self._revision_report = self._build_revision_report()
+        report = self._revision_report
+        if summaries:
+            for revision in report.revisions:
+                revision.page_count
+                revision.attachments
+        return report
+
+    def _build_revision_report(self) -> RevisionReport:
+        revisions = tuple(self._revisions)
+        explicitly_deleted = dict(sorted(self._freed_generations.items()))
+        superseded = tuple(
+            SupersededObject(number=number, generation=generation, revision=revision + 1)
+            for (generation, number), revision in sorted(
+                self._historical_keys.items(), key=lambda item: (item[1], item[0][1], item[0][0])
+            )
+        )
+        report = RevisionReport(
+            revisions=revisions,
+            incomplete=(self._incomplete_revision,) if self._incomplete_revision else (),
+            # ``revisions`` lists only complete ones; the current view is the
+            # newest of those.  An interrupted tail is reported separately and
+            # is not current.
+            current_revision=len(revisions),
+            explicitly_deleted=explicitly_deleted,
+            superseded=superseded,
+            incomplete_objects=tuple(sorted(self._tail_objects)),
+            recovered_objects=tuple(
+                sorted(
+                    (generation, number)
+                    for (generation, number) in (self._object_recovery_cache or {})
+                )
+            ),
+            current_objects=tuple(sorted((number, generation) for generation, number in self._current_keys)),
+            historical_objects=tuple(sorted((number, generation) for generation, number in self._historical_keys)),
+        )
+        return report
+
+    def get_object_in_revision(
+        self, number: int, revision: int, generation: int = 0
+    ) -> PdfObject | None:
+        """
+        Resolve an object as of a specific complete revision.
+
+        This is the read-only view for an archive: the newest definition is
+        returned by :meth:`get_object`, while this method exposes a definition
+        that an older revision still contains.  A revision where the object
+        was already freed returns ``NullObject``.
+
+        Args:
+            number: Object number.
+            revision: 1-based revision number, see
+                :attr:`~pypdf._revisions.RevisionReport.revisions`.
+            generation: Generation number of the reference.
+
+        Returns:
+            The object, ``NullObject`` for an explicitly freed object, or
+            ``None`` if that revision does not define it.
+        """
+        sections = list(reversed(self._xref_sections))[:revision]
+        if not sections:
+            return None
+        state = self._merge_sections(list(reversed(sections)))
+        if (generation, number) in state["deleted_keys"]:
+            return NullObject()
+        found = self._get_object_in_state(number, generation, state)
+        return found
+
+    def _end_offset_of_last_revision(self, stream: StreamType) -> int:
+        end = get_stream_size(stream)
+        if self._final_eof_offset is not None:
+            end = self._final_eof_offset + len(b"%%EOF")
+        return min(end, get_stream_size(stream))
+
+    def _build_revision_chain(self, stream: StreamType) -> None:
+        """
+        Turn the parsed sections into complete revisions plus an optional
+        incomplete trailing revision.
+
+        The sections are read newest first.  ``self._xref_sections[i].offset``
+        is the start of its cross-reference section; the first byte that can
+        belong to it is the ``/Prev`` offset of the older section.  A
+        revision is complete when its own cross-reference section was reached
+        through an ``%%EOF``/``startxref`` pointer and the data between it and
+        the next older revision contains no unresolved tail.
+        """
+        self._revisions = []
+        if not self._xref_sections:
+            return
+        sections = list(reversed(self._xref_sections))  # oldest first
+        total = len(sections)
+        for index, section in enumerate(sections):
+            start_offset = sections[index - 1].offset if index > 0 else 0
+            end_offset = (
+                sections[index + 1].offset if index + 1 < total else self._end_offset_of_last_revision(stream)
+            )
+            self._revisions.append(
+                Revision(
+                    number=index + 1,
+                    startxref=section.offset,
+                    start_offset=start_offset,
+                    end_offset=end_offset,
+                    page_loader=self._revision_page_loader(index + 1),
+                    attachment_loader=self._revision_attachment_loader(index + 1),
+                )
+            )
+
+    def _count_pages_in_revision(self, revision: int) -> int:
+        """Number of pages visible at the end of the given complete revision."""
+        sections = list(reversed(self._xref_sections))
+        visible = sections[:revision]
+        if not visible:
+            return 0
+        state = self._merge_sections(list(reversed(visible)))
+        root_reference = self._last_trailer_value(visible, TrailerKeys.ROOT)
+        if not isinstance(root_reference, IndirectObject):
+            return 0
+        depth = 0
+        catalog = self._get_object_in_state(root_reference.idnum, root_reference.generation, state)
+        while isinstance(catalog, DictionaryObject) and "/Type" not in catalog and depth < 32:
+            pages = catalog.get("/Pages")
+            if not isinstance(pages, IndirectObject):
+                break
+            catalog = self._get_object_in_state(pages.idnum, pages.generation, state)
+            depth += 1
+        if not isinstance(catalog, DictionaryObject):
+            return 0
+        pages_reference = catalog.get("/Pages", NullObject())
+        if isinstance(pages_reference, IndirectObject):
+            pages_object = self._get_object_in_state(
+                pages_reference.idnum, pages_reference.generation, state
+            )
+        else:
+            pages_object = pages_reference
+        if not isinstance(pages_object, DictionaryObject):
+            return 0
+        count = pages_object.get("/Count")
+        return count if isinstance(count, int) else 0
+
+    def _attachment_digests_in_revision(self, revision: int) -> Mapping[str, tuple[str, ...]]:
+        """Attachment names mapped to content digests as of the given revision."""
+        sections = list(reversed(self._xref_sections))
+        visible = sections[:revision]
+        if not visible:
+            return {}
+        state = self._merge_sections(list(reversed(visible)))
+        root_reference = self._last_trailer_value(visible, TrailerKeys.ROOT)
+        if not isinstance(root_reference, IndirectObject):
+            return {}
+        catalog = self._get_object_in_state(root_reference.idnum, root_reference.generation, state)
+        if not isinstance(catalog, DictionaryObject):
+            return {}
+        result: dict[str, list[str]] = {}
+        for name, content in self._attachment_contents_in_state(catalog, state):
+            result.setdefault(name, []).append(hashlib.sha256(content).hexdigest())
+        return {name: tuple(digests) for name, digests in result.items()}
+
+    @staticmethod
+    def _last_trailer_value(sections: list[_XrefSection], key: str) -> Any:
+        for section in reversed(sections):  # oldest first here, newest last
+            if key in section.trailer:
+                return section.trailer[key]
+        return None
+
+    def _get_object_in_state(
+        self, number: int, generation: int, state: dict[str, Any]
+    ) -> PdfObject | None:
+        """Resolve a reference using a revision-specific merge state."""
+        xref_objStm = state["xref_objStm"]
+        if generation == 0 and number in xref_objStm:
+            return self._get_object_from_stream_in_state(number, xref_objStm, state)
+        xref = state["xref"]
+        if generation in xref and number in xref[generation]:
+            offset = xref[generation][number]
+            position = self.stream.tell()
+            try:
+                self.stream.seek(offset)
+                idnum, found_generation = self.read_object_header(self.stream)
+                if (idnum, found_generation) != (number, generation):
+                    return None
+                obj = read_object(self.stream, self)
+                if not self._override_encryption and self._encryption is not None:
+                    if not self._encryption.is_decrypted():
+                        return None
+                    obj = self._encryption.decrypt_object(
+                        obj, number, generation, strict=self.strict
+                    )
+                return obj
+            except Exception:
+                return None
+            finally:
+                self.stream.seek(position)
+        return None
+
+    def _get_object_from_stream_in_state(
+        self, number: int, xref_objStm: dict[int, tuple[int, int]], state: dict[str, Any]
+    ) -> PdfObject | None:
+        stm_number, _index = xref_objStm[number]
+        stream_object = self._get_object_in_state(stm_number, 0, state)
+        if not isinstance(stream_object, StreamObject) or stream_object.get("/Type") != "/ObjStm":
+            return None
+        data = BytesIO(stream_object.get_data())
+        count = stream_object.get("/N")
+        first = stream_object.get("/First")
+        if not isinstance(count, int) or not isinstance(first, int):
+            return None
+        parsed: dict[int, PdfObject] = {}
+        for _ in range(count):
+            read_non_whitespace(data)
+            data.seek(-1, 1)
+            object_number = int(read_until_whitespace(data))
+            read_non_whitespace(data)
+            data.seek(-1, 1)
+            offset = int(read_until_whitespace(data))
+            data.seek(first + offset)
+            read_non_whitespace(data)
+            data.seek(-1, 1)
+            parsed[object_number] = read_object(data, self)
+        return parsed.get(number)
+
+    def _attachment_contents_in_state(
+        self, catalog: DictionaryObject, state: dict[str, Any]
+    ) -> Iterable[tuple[str, bytes]]:
+        names_reference = catalog.get("/Names")
+        names = (
+            self._get_object_in_state(names_reference.idnum, names_reference.generation, state)
+            if isinstance(names_reference, IndirectObject)
+            else names_reference
+        )
+        if not isinstance(names, DictionaryObject):
+            return
+        embedded_reference = names.get("/EmbeddedFiles")
+        embedded = (
+            self._get_object_in_state(embedded_reference.idnum, embedded_reference.generation, state)
+            if isinstance(embedded_reference, IndirectObject)
+            else embedded_reference
+        )
+        if not isinstance(embedded, DictionaryObject):
+            return
+        for node in self._name_tree_nodes_in_state(embedded, state):
+            pairs = node.get("/Names")
+            if isinstance(pairs, IndirectObject):
+                pairs = self._get_object_in_state(pairs.idnum, pairs.generation, state)
+            if not isinstance(pairs, ArrayObject):
+                continue
+            for index in range(0, len(pairs) - 1, 2):
+                name = pairs[index]
+                if not isinstance(name, str):
+                    name = name.get_object()
+                spec_reference = pairs[index + 1]
+                spec = (
+                    self._get_object_in_state(spec_reference.idnum, spec_reference.generation, state)
+                    if isinstance(spec_reference, IndirectObject)
+                    else spec_reference
+                )
+                if not isinstance(spec, DictionaryObject):
+                    continue
+                ef = spec.get("/EF")
+                if isinstance(ef, IndirectObject):
+                    ef = self._get_object_in_state(ef.idnum, ef.generation, state)
+                if not isinstance(ef, DictionaryObject):
+                    continue
+                for key in ("/UF", "/F"):
+                    value = ef.get(key)
+                    if value is None:
+                        continue
+                    content_object = (
+                        self._get_object_in_state(value.idnum, value.generation, state)
+                        if isinstance(value, IndirectObject)
+                        else value
+                    )
+                    if isinstance(content_object, StreamObject):
+                        yield str(name), content_object.get_data()
+                    # A missing or explicitly freed stream contributes no
+                    # content; the attachment entry itself is still reported
+                    # by the revision that defined it.
+                    break
+
+    def _name_tree_nodes_in_state(
+        self, root: DictionaryObject, state: dict[str, Any]
+    ) -> Iterable[DictionaryObject]:
+        stack = [root]
+        visited: set[int] = set()
+        while stack:
+            node = stack.pop()
+            if id(node) in visited:
+                continue
+            visited.add(id(node))
+            kids = node.get("/Kids")
+            if isinstance(kids, IndirectObject):
+                kids = self._get_object_in_state(kids.idnum, kids.generation, state)
+            if isinstance(kids, ArrayObject):
+                for kid in kids:
+                    child = (
+                        self._get_object_in_state(kid.idnum, kid.generation, state)
+                        if isinstance(kid, IndirectObject)
+                        else kid
+                    )
+                    if isinstance(child, DictionaryObject):
+                        stack.append(child)
+            if "/Names" in node:
+                yield node
+
+    def _revision_page_loader(self, revision: int) -> Callable[[], int]:
+        def load() -> int:
+            return self._count_pages_in_revision(revision)
+
+        return load
+
+    def _revision_attachment_loader(
+        self, revision: int
+    ) -> Callable[[], Mapping[str, tuple[str, ...]]]:
+        def load() -> Mapping[str, tuple[str, ...]]:
+            return self._attachment_digests_in_revision(revision)
+
+        return load
+
+    def _merge_section_trailer(self, section: _XrefSection) -> None:
+        """Merge a section's trailer keys, newest section first."""
+        for key, value in section.trailer.items():
+            if key not in self.trailer:
+                self.trailer[key] = value
+
+    def _merge_xref_sections(self) -> None:
+        """Merge the parsed sections into the current-view lookup tables."""
+        merged = self._merge_sections(self._xref_sections)
+        self.xref = merged["xref"]
+        self.xref_free_entry = merged["xref_free_entry"]
+        self.xref_objStm = merged["xref_objStm"]
+        self._deleted_numbers = merged["deleted_numbers"]
+        self._freed_generations = merged["freed_generations"]
+        self._deleted_keys = merged["deleted_keys"]
+        self._freed_ceilings = merged["freed_ceilings"]
+        self._historical_keys = merged["historical_keys"]
+        self._number_generations = merged["number_generations"]
+        self._current_keys = merged["current_keys"]
+
+    def _merge_sections(self, sections: list[_XrefSection]) -> dict[str, Any]:
+        """
+        Merge the given sections, newest first, into lookup tables.
+
+        For every object number, the newest section that mentions it decides
+        the current state:
+
+        * a free entry marks the number as explicitly deleted,
+        * an in-use or compressed entry defines the current object.
+
+        Older definitions of the same number stay readable -- pypdf has always
+        resolved references that carry an older generation -- but they are
+        tracked separately and never reported as current.
+        """
+        xref: dict[int, dict[int, Any]] = {}
+        xref_free_entry: dict[int, dict[int, bool]] = {}
+        xref_objStm: dict[int, tuple[int, int]] = {}
+        deleted_numbers: dict[int, int] = {}
+        deleted_keys: set[tuple[int, int]] = set()
+        freed_ceilings: dict[int, int] = {}
+        historical_keys: dict[tuple[int, int], int] = {}
+        number_generations: dict[int, set[int]] = {}
+
+        def _store(entries: dict[int, dict[int, Any]], generation: int, number: int, value: Any) -> None:
+            entries.setdefault(generation, {})[number] = value
+
+        # Collect every definition per number, newest section first.  Within a
+        # section an object-stream entry wins over a table entry, matching the
+        # historical type-2-over-type-1 precedence.
+        defs: dict[int, list[tuple[int, int, str, Any]]] = {}
+        for index, section in enumerate(sections):
+            for (generation, number), offset in section.entries.items():
+                number_generations.setdefault(number, set()).add(generation)
+                defs.setdefault(number, []).append(
+                    (index, generation, "free" if offset is None else "table", offset)
+                )
+            for (generation, number), value in section.objstm.items():
+                number_generations.setdefault(number, set()).add(generation)
+                defs.setdefault(number, []).append((index, generation, "objstm", value))
+
+        # A free entry names the generation to use on reuse.  Every definition
+        # with an older generation is dead, even if a still newer revision
+        # reuses the number with that new generation.
+        free_generations: dict[int, set[int]] = {}
+        for number, entries in defs.items():
+            for _, generation, kind, _value in entries:
+                if kind == "free" and number != 0:
+                    free_generations.setdefault(number, set()).add(generation)
+
+        priority = {"objstm": 0, "table": 1, "free": 2}
+        current_keys: set[tuple[int, int]] = set()
+        for number, entries in defs.items():
+            current = min(entries, key=lambda item: (item[0], priority[item[2]]))
+            _, generation, kind, value = current
+            if kind == "free":
+                if number != 0:
+                    deleted_numbers[number] = generation
+                    freed_ceilings[number] = max(
+                        freed_ceilings.get(number, -1), generation
+                    )
+                _store(xref_free_entry, generation, number, True)
+                _store(xref_free_entry, 65535, number, True)
+                continue
+            _store(xref_free_entry, 65535, number, False)
+            if kind == "table":
+                _store(xref, generation, number, value)
+                _store(xref_free_entry, generation, number, False)
+            else:
+                xref_objStm[number] = value
+            current_keys.add((generation, number))
+
+            # Older definitions remain readable for references that still use
+            # their generation, but a free entry for a newer generation hides
+            # them.
+            freed = free_generations.get(number)
+            ceiling = max(freed) if freed else None
+            for index, older_generation, older_kind, older_value in entries:
+                key = (older_generation, number)
+                if key == (generation, number) or key in current_keys:
+                    continue
+                if older_kind == "free":
+                    continue
+                if ceiling is not None and older_generation < ceiling:
+                    # The number was freed for a newer generation after this
+                    # definition; it must not stay readable.
+                    deleted_keys.add(key)
+                    continue
+                if older_kind == "table":
+                    _store(xref, older_generation, number, older_value)
+                    _store(xref_free_entry, older_generation, number, False)
+                historical_keys[key] = index
+
+        deleted_keys -= current_keys
+        historical_keys = {
+            key: index for key, index in historical_keys.items() if key not in current_keys
+        }
+        return {
+            "xref": xref,
+            "xref_free_entry": xref_free_entry,
+            "xref_objStm": xref_objStm,
+            "deleted_numbers": deleted_numbers,
+            "freed_generations": {
+                number: tuple(sorted(generations))
+                for number, generations in free_generations.items()
+            },
+            "deleted_keys": deleted_keys,
+            "freed_ceilings": freed_ceilings,
+            "historical_keys": historical_keys,
+            "number_generations": number_generations,
+            "current_keys": current_keys,
+        }
+
+    def _is_deleted(self, number: int, generation: int) -> bool:
+        """Whether a complete revision explicitly freed this reference."""
+        if self._xref_rebuilt:
+            # A rebuilt table is derived from the bodies that are still
+            # present, so a deleted object simply has no entry.
+            return False
+        if (generation, number) in self._deleted_keys:
+            return True
+        ceiling = self._freed_ceilings.get(number)
+        if ceiling is None:
+            return False
+        # A free entry names the generation to use on reuse.  References with
+        # that generation or an older one must not resolve; a reference to a
+        # newer generation is simply undefined.
+        return generation <= ceiling
 
     # The trailer keys a PDF 1.5+ cross-reference stream carries in place of a
     # `trailer` keyword (PDF 2.0 specification, table 17).
@@ -1335,11 +2112,12 @@ class PdfReader(PdfDocCommon):
         TrailerKeys.ROOT, TrailerKeys.ENCRYPT, TrailerKeys.INFO, TrailerKeys.ID, TrailerKeys.SIZE
     )
 
-    def _try_read_xref_stm(self, stream: StreamType, xref_stm: int) -> None:
+    def _try_read_xref_stm(self, stream: StreamType, xref_stm: int) -> _XrefSection | None:
+        """Read the cross-reference stream an /XRefStm entry points to."""
         p = stream.tell()
         try:
             stream.seek(xref_stm + 1, 0)
-            self._read_pdf15_xref_stream(stream)
+            return self._read_pdf15_xref_stream(stream)
         except MemoryError:  # pragma: no cover  # TODO: BLE001
             raise
         except LimitReachedError:
@@ -1351,32 +2129,71 @@ class PdfReader(PdfDocCommon):
                 source=__name__,
                 xref_stm=xref_stm,
             )
-        stream.seek(p, 0)
-
-    def _process_xref_stream(self, xrefstream: DictionaryObject, stream: StreamType) -> None:
-        """Process and handle the xref stream."""
-        for key in self._XREF_STREAM_TRAILER_KEYS:
-            if key in xrefstream and key not in self.trailer:
-                self.trailer[NameObject(key)] = xrefstream.raw_get(key)
-        if "/XRefStm" in xrefstream:
-            self._try_read_xref_stm(stream, cast(int, xrefstream["/XRefStm"]))
-
-    def _read_xref(self, stream: StreamType) -> int | None:
-        self._read_standard_xref_table(stream)
-        if stream.read(1) == b"":
             return None
+        finally:
+            stream.seek(p, 0)
+
+    def _process_xref_stream(
+        self, xrefstream: StreamObject, section: _XrefSection, stream: StreamType
+    ) -> None:
+        """Merge the trailer keys of a cross-reference stream and follow /XRefStm."""
+        for key in self._XREF_STREAM_TRAILER_KEYS:
+            if key in xrefstream and key not in section.trailer:
+                section.trailer[NameObject(key)] = xrefstream.raw_get(key)
+        if "/XRefStm" in xrefstream:
+            # A hybrid-reference file lists some objects only in the stream
+            # referenced here.  Both representations belong to the same
+            # revision, so merge the stream into this section instead of into
+            # a separate revision.
+            hybrid = self._try_read_xref_stm(stream, cast(int, xrefstream["/XRefStm"]))
+            if hybrid is not None:
+                self._merge_hybrid_section(section, hybrid)
+
+    @staticmethod
+    def _merge_hybrid_section(section: _XrefSection, hybrid: _XrefSection) -> None:
+        """
+        Merge an /XRefStm section into its traditional-table revision.
+
+        The two representations of a hybrid-reference file are complementary.
+        An in-use entry of the stream overrides a table entry that marks the
+        same number free (ISO 32000-2:2020, 7.5.8.4); other duplicates keep
+        the table's entry, matching the historical precedence.
+        """
+        for key, value in hybrid.entries.items():
+            if key not in section.entries:
+                section.entries[key] = value
+            elif value is not None and section.entries[key] is None:
+                # The table marked the number free, but the hybrid stream
+                # still has a usable definition for it.
+                section.entries[key] = value
+        for key, value in hybrid.objstm.items():
+            section.objstm.setdefault(key, value)
+        for key, value in hybrid.trailer.items():
+            section.trailer.setdefault(key, value)
+
+    def _read_xref(self, stream: StreamType, offset: int) -> _XrefSection:
+        section = self._read_standard_xref_table(stream)
+        if section is None:
+            # The table was broken and rebuilt while parsing it.
+            self._xref_rebuilt = True
+            empty = _XrefSection(offset)
+            return empty
+        section.offset = offset
+        if stream.read(1) == b"":
+            return section
         stream.seek(-1, 1)
         read_non_whitespace(stream)
         stream.seek(-1, 1)
         new_trailer = cast(dict[str, Any], read_object(stream, self))
-        for key, value in new_trailer.items():
-            if key not in self.trailer:
-                self.trailer[key] = value
-        if "/XRefStm" in new_trailer:
-            self._try_read_xref_stm(stream, cast(int, new_trailer["/XRefStm"]))
+        section.trailer.update(new_trailer)
+        section.end_offset = self._find_revision_end(stream)
         if "/Prev" in new_trailer:
-            return cast(int, new_trailer["/Prev"])
-        return None
+            section.next_prev = cast(int, new_trailer["/Prev"])
+        if "/XRefStm" in new_trailer:
+            hybrid = self._try_read_xref_stm(stream, cast(int, new_trailer["/XRefStm"]))
+            if hybrid is not None:
+                self._merge_hybrid_section(section, hybrid)
+        return section
 
     def _read_xref_other_error(
         self, stream: StreamType, startxref: int
@@ -1414,6 +2231,7 @@ class PdfReader(PdfDocCommon):
             logger_warning("Invalid parent xref., rebuild xref", source=__name__)
             try:
                 self._rebuild_xref_table(stream)
+                self._xref_rebuilt = True
             except Exception as exception:  # pragma: no cover
                 raise PdfReadError("Cannot rebuild xref") from exception  # pragma: no cover
             return None
@@ -1474,7 +2292,7 @@ class PdfReader(PdfDocCommon):
 
         return result
 
-    def _read_pdf15_xref_stream(self, stream: StreamType) -> StreamObject:
+    def _read_pdf15_xref_stream(self, stream: StreamType) -> _XrefSection:
         """Read the cross-reference stream for PDF 1.5+."""
         stream.seek(-1, 1)
         stream_idnum, stream_generation = self.read_object_header(stream)
@@ -1482,6 +2300,7 @@ class PdfReader(PdfDocCommon):
         if cast(str, xref_stream["/Type"]) != "/XRef":
             raise PdfReadError(f"Unexpected type {xref_stream['/Type']!r}")
         self.cache_indirect_object(stream_generation, stream_idnum, xref_stream)
+        stream_end = self._find_revision_end(stream)
 
         # Index pairs specify the subsections in the dictionary.
         # If none, create one subsection that spans everything.
@@ -1526,13 +2345,17 @@ class PdfReader(PdfDocCommon):
                 return 1  # First value defaults to 1
             return 0
 
-        def used_before(num: int, generation: int | tuple[int, ...]) -> bool:
-            # We move backwards through the xrefs, don't replace any.
-            return num in self.xref.get(generation, []) or num in self.xref_objStm  # type: ignore[arg-type]
-
-        # Iterate through each subsection
-        self._read_xref_subsections(index_pairs, get_entry, used_before)
-        return xref_stream
+        # Iterate through each subsection.  Entries of this stream are merged
+        # into the current revision section; a later entry in the same stream
+        # must not silently replace an earlier one, hence ``used_before``
+        # inspects the section rather than the global tables.
+        section = _XrefSection(stream.tell())
+        section.end_offset = stream_end
+        self._read_xref_subsections(index_pairs, get_entry, section)
+        self._process_xref_stream(xref_stream, section, stream)
+        if "/Prev" in xref_stream:
+            section.next_prev = cast(int, xref_stream["/Prev"])
+        return section
 
     @staticmethod
     def _get_xref_issues(stream: StreamType, startxref: int) -> int:
@@ -1644,6 +2467,7 @@ class PdfReader(PdfDocCommon):
             )
 
     def _rebuild_xref_table(self, stream: StreamType) -> None:
+        self._xref_rebuilt = True
         self.xref = {}
         # Rebuild loads the whole file into memory; reuse the shared stream
         # length budget instead of introducing a separate configuration knob.
@@ -1664,6 +2488,13 @@ class PdfReader(PdfDocCommon):
             if generation_number not in self.xref:
                 self.xref[generation_number] = {}
             self.xref[generation_number][object_number] = object_start
+        # The recovery cache must agree with the rebuilt table, otherwise a
+        # later miss would fall back to a different (first-match) offset.
+        self._object_recovery_cache = {
+            (number, generation): [offset]
+            for generation, entries in self.xref.items()
+            for number, offset in entries.items()
+        }
 
         logger_warning("parsing for Object Streams", source=__name__)
         # PDF 1.5+ files may carry the trailer keys inside a cross-reference
@@ -1747,34 +2578,41 @@ class PdfReader(PdfDocCommon):
         self,
         idx_pairs: list[int],
         get_entry: Callable[[int], int | tuple[int, ...]],
-        used_before: Callable[[int, int | tuple[int, ...]], bool],
+        section: _XrefSection,
     ) -> None:
-        """Read and process the subsections of the xref."""
+        """Read the subsections of a cross-reference stream into ``section``."""
         for start, size in self._pairs(idx_pairs):
             # The subsections must increase
             for num in range(start, start + size):
                 # The first entry is the type
-                xref_type = get_entry(0)
+                entry = get_entry(0)
+                xref_type = cast(int, entry)
                 # The rest of the elements depend on the xref_type
                 if xref_type == 0:
-                    # linked list of free objects
-                    next_free_object = get_entry(1)  # noqa: F841
-                    next_generation = get_entry(2)  # noqa: F841
+                    # free object; keep the generation that is free so a later
+                    # revision defining the same number can be distinguished
+                    get_entry(1)
+                    generation = cast(int, get_entry(2))
+                    key = (generation, num)
+                    if key not in section.entries and key not in section.objstm:
+                        section.entries[key] = None
                 elif xref_type == 1:
                     # objects that are in use but are not compressed
-                    byte_offset = get_entry(1)
-                    generation = get_entry(2)
-                    if generation not in self.xref:
-                        self.xref[generation] = {}  # type: ignore[index]
-                    if not used_before(num, generation):
-                        self.xref[generation][num] = byte_offset  # type: ignore[index]
+                    byte_offset = cast(int, get_entry(1))
+                    generation = cast(int, get_entry(2))
+                    key = (generation, num)
+                    # A compressed entry of the same subsection wins; see
+                    # _read_pdf15_xref_stream.
+                    if key not in section.objstm:
+                        section.entries[key] = byte_offset
                 elif xref_type == 2:
                     # compressed objects
-                    objstr_num = get_entry(1)
-                    obstr_idx = get_entry(2)
+                    objstr_num = cast(int, get_entry(1))
+                    obstr_idx = cast(int, get_entry(2))
                     generation = 0  # PDF spec table 18, generation is 0
-                    if not used_before(num, generation):
-                        self.xref_objStm[num] = (objstr_num, obstr_idx)
+                    key = (generation, num)
+                    section.objstm[key] = (objstr_num, obstr_idx)
+                    section.entries.pop(key, None)
                 elif self.strict:
                     raise PdfReadError(f"Unknown xref type: {xref_type}")
 

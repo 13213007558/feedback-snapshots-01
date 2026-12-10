@@ -1,4 +1,5 @@
 """Test the pypdf._reader module."""
+import hashlib
 import io
 import struct
 import sys
@@ -13,6 +14,7 @@ import pytest
 from pypdf import PdfReader, PdfWriter, apply_configuration
 from pypdf._crypt_providers import crypt_provider
 from pypdf._reader import convert_to_int
+from pypdf._revisions import ObjectStatus
 from pypdf._utils import get_stream_data
 from pypdf.constants import ImageAttributes, PageAttributes, UserAccessPermissions
 from pypdf.errors import (
@@ -4097,10 +4099,6 @@ def test_decrypt__not_encrypted() -> None:
         reader.decrypt("password")
 
 
-@pytest.mark.xfail(
-    reason="An object that a newer cross-reference section marks as free is read from an older section.",
-    strict=True,
-)
 @pytest.mark.enable_socket
 def test_get_object__object_deleted_in_incremental_update() -> None:
     """
@@ -4214,3 +4212,209 @@ def test_reader_does_not_copy_the_stream() -> None:
     # Without copying, retained memory is a few KB; a getbuffer() copy retains >= len(data),
     # so len(data) // 2 cleanly separates normal overhead from a copied stream.
     assert after - before < len(data) // 2
+
+
+def _build_incremental_archive(*, extra_revisions: int = 0) -> tuple[bytes, int]:
+    """A one-attachment PDF whose embedded-file stream has a known object number."""
+    writer = PdfWriter()
+    writer.add_blank_page(100, 120)
+    writer.add_attachment("a.txt", b"base-content")
+    buffer = BytesIO()
+    writer.write(buffer)
+    data = buffer.getvalue()
+    reader = PdfReader(BytesIO(data))
+    stream_number = next(iter(reader.attachment_list))._embedded_file.indirect_reference.idnum
+    for index in range(extra_revisions):
+        data = _append_revision(
+            data,
+            stream_number,
+            f"revision-{index + 2}".encode(),
+        )
+    return data, stream_number
+
+
+def _previous_startxref(data: bytes) -> int:
+    tail = data[data.rindex(b"startxref"):]
+    return int(tail.split(b"\n")[1])
+
+
+def _append_revision(
+    data: bytes,
+    stream_number: int,
+    content: bytes,
+    *,
+    terminate: bool = True,
+) -> bytes:
+    """Append a revision replacing the embedded file stream of ``stream_number``."""
+    out = bytearray(data)
+    offset = len(out)
+    body = (
+        f"{stream_number} 0 obj\n<< /Length {len(content)} >>\nstream\n".encode()
+        + content
+        + b"\nendstream\nendobj\n"
+    )
+    out += body
+    xref = len(out)
+    out += b"xref\n%d 1\n%010d 00000 n \n" % (stream_number, offset)
+    out += b"trailer\n<< /Size %d /Root 3 0 R /Prev %d >>\n" % (
+        stream_number + 1,
+        _previous_startxref(data),
+    )
+    out += b"startxref\n%d\n" % xref
+    if terminate:
+        out += b"%%EOF\n"
+    return bytes(out)
+
+
+def test_revision_report__complete_chain_keeps_each_revision():
+    """Every complete revision keeps its own page and attachment summary."""
+    data, stream_number = _build_incremental_archive(extra_revisions=2)
+    report = PdfReader(BytesIO(data)).revision_report()
+
+    assert [revision.number for revision in report.revisions] == [1, 2, 3]
+    assert report.current_revision == 3
+    assert report.is_complete
+    assert report.incomplete == ()
+    assert [revision.page_count for revision in report.revisions] == [1, 1, 1]
+    assert [len(revision.attachments["a.txt"]) for revision in report.revisions] == [1, 1, 1]
+    assert [revision.attachments["a.txt"] for revision in report.revisions] == [
+        (hashlib.sha256(b"base-content").hexdigest(),),
+        (hashlib.sha256(b"revision-2").hexdigest(),),
+        (hashlib.sha256(b"revision-3").hexdigest(),),
+    ]
+    assert report.object_status(stream_number, 0) is ObjectStatus.CURRENT
+
+
+def test_revision_report__interrupted_tail_is_not_current():
+    """A revision cut before %%EOF does not replace the newest complete one."""
+    complete, stream_number = _build_incremental_archive(extra_revisions=1)
+    cut = _append_revision(complete, stream_number, b"revision-three", terminate=False)
+    reader = PdfReader(BytesIO(cut))
+    report = reader.revision_report()
+
+    assert [revision.number for revision in report.revisions] == [1, 2]
+    assert len(report.incomplete) == 1
+    incomplete = report.incomplete[0]
+    assert not report.is_complete
+    assert report.has_incomplete_tail
+    assert incomplete.number == len(report.revisions) + 1
+    assert incomplete.start_offset >= report.revisions[-1].end_offset
+    assert incomplete.failure_offset == incomplete.start_offset
+    assert incomplete.end_offset == len(cut)
+    assert report.object_status(stream_number, 0) is ObjectStatus.CURRENT_WITH_INCOMPLETE_UPDATE
+    assert dict(reader.attachments)["a.txt"] == [b"revision-2"]
+
+    # The interrupted body contains the same object number, but the complete
+    # definition stays current and readable.
+    assert stream_number in report.incomplete_objects
+    assert reader.get_object(stream_number).get_data() == b"revision-2"
+
+
+def test_revision_report__failure_offset_is_query_order_independent():
+    """Reading objects before the report must not move the reported failure."""
+    complete, stream_number = _build_incremental_archive(extra_revisions=2)
+    cut = _append_revision(complete, stream_number, b"revision-four", terminate=False)
+
+    first = PdfReader(BytesIO(cut))
+    baseline = first.revision_report().incomplete[0]
+
+    second = PdfReader(BytesIO(cut))
+    # Touch the newest complete objects and a few missing numbers in different
+    # orders before asking for the report.
+    for number in (stream_number, 99999, 1, stream_number + 1):
+        second.get_object(number)
+    second.attachments.get("a.txt")
+    for number in (2, 1, 99998, stream_number):
+        second.get_object(number)
+    report = second.revision_report()
+
+    assert report.incomplete[0].failure_offset == baseline.failure_offset
+    assert report.incomplete[0].end_offset == baseline.end_offset
+    assert report.incomplete_objects == tuple(sorted(second._tail_objects)) == tuple(sorted(first._tail_objects))
+
+
+def test_revision_report__explicit_deletion_and_old_view():
+    """A freed object stays deleted, while an older revision is still readable."""
+    data, stream_number = _build_incremental_archive()
+    out = bytearray(data)
+    xref = len(out)
+    out += b"xref\n%d 1\n0000000000 00001 f \n" % stream_number
+    out += b"trailer\n<< /Size %d /Root 3 0 R /Prev %d >>\n" % (
+        stream_number + 1,
+        _previous_startxref(data),
+    )
+    out += b"startxref\n%d\n%%%%EOF\n" % xref
+
+    reader = PdfReader(BytesIO(bytes(out)))
+    report = reader.revision_report()
+    assert report.explicitly_deleted == {stream_number: (1,)}
+    assert report.object_status(stream_number, 0) is ObjectStatus.DELETED
+    assert isinstance(reader.get_object(stream_number), NullObject)
+    # The old revision is still reachable through the revision API and keeps
+    # the original attachment summary.
+    assert reader.get_object_in_revision(stream_number, 1) is not None
+    assert report.revisions[0].attachments["a.txt"] == (
+        hashlib.sha256(b"base-content").hexdigest(),
+    )
+    with pytest.raises(PdfReadError, match="deleted"):
+        reader.attachments["a.txt"]
+
+
+def test_revision_report__superseded_generation_is_not_current():
+    """An older generation stays readable but never becomes the current object."""
+    data, stream_number = _build_incremental_archive()
+    out = bytearray(data)
+    offset = len(out)
+    out += f"{stream_number} 1 obj\n<< /Type /Demo /V (newer) >>\nendobj\n".encode()
+    xref = len(out)
+    out += b"xref\n%d 1\n%010d 00001 n \n" % (stream_number, offset)
+    out += b"trailer\n<< /Size %d /Root 3 0 R /Prev %d >>\n" % (
+        stream_number + 2,
+        _previous_startxref(data),
+    )
+    out += b"startxref\n%d\n%%%%EOF\n" % xref
+
+    reader = PdfReader(BytesIO(bytes(out)))
+    report = reader.revision_report()
+    assert report.object_status(stream_number, 0) is ObjectStatus.SUPERSEDED
+    assert report.object_status(stream_number, 1) is ObjectStatus.CURRENT
+    assert any(
+        item.number == stream_number and item.generation == 0
+        for item in report.superseded
+    )
+    assert reader.get_object(IndirectObject(stream_number, 1, reader))["/V"] == "newer"
+    # pypdf has always resolved a stale generation to the still-present body.
+    assert reader.get_object(stream_number)["/Type"] == "/EmbeddedFile"
+
+
+def test_revision_report__hybrid_stream_definition_wins_over_table_free_entry():
+    """A hybrid-reference stream's in-use entry overrides a table free entry."""
+    pdf = bytearray(b"%PDF-1.5\n")
+    catalog_offset = len(pdf)
+    pdf += b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+    pages_offset = len(pdf)
+    pdf += b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+    page_offset = len(pdf)
+    pdf += b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] >>\nendobj\n"
+
+    stream_offset = len(pdf)
+    entries = b"\x01" + page_offset.to_bytes(2, "big")
+    pdf += (
+        b"4 0 obj\n<< /Type /XRef /Size 4 /Index [3 1] /W [1 2 0] /Length %d >>\nstream\n"
+        % len(entries)
+    ) + entries + b"\nendstream\nendobj\n"
+
+    startxref = len(pdf)
+    rows = b"\x00\x00\x00"
+    rows += b"\x01" + catalog_offset.to_bytes(2, "big")
+    rows += b"\x01" + pages_offset.to_bytes(2, "big")
+    rows += b"\x00\x00\x00"  # table says the page is free
+    pdf += (
+        b"5 0 obj\n<< /Type /XRef /Size 6 /Index [0 4] /W [1 2 0] /Root 1 0 R "
+        b"/XRefStm %d /Length %d >>\nstream\n" % (stream_offset, len(rows))
+    ) + rows + b"\nendstream\nendobj\n"
+    pdf += b"startxref\n%d\n%%%%EOF\n" % startxref
+
+    reader = PdfReader(BytesIO(bytes(pdf)), strict=True)
+    assert len(reader.pages) == 1
+    assert reader.revision_report().object_status(3) is ObjectStatus.CURRENT
