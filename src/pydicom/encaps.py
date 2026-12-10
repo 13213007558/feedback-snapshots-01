@@ -713,9 +713,19 @@ class _BufferedItem:
                 _read = self._item[offset : offset + length]
             elif 0 <= (offset - 8) < self._blen:
                 # `offset` in item value
+                # A healthy buffer must return every byte up to the end of the
+                #   item value; fewer means the source is truncated
+                expected = min(length, self._blen - (offset - 8))
                 with reset_buffer_position(self.buffer):
                     self.buffer.seek(offset - 8)
                     _read = self.buffer.read(length)
+
+                if len(_read) < expected:
+                    raise EOFError(
+                        "The encapsulated item's source buffer returned fewer "
+                        f"bytes than expected ({len(_read)} of {expected}); the "
+                        "source pixel data may be truncated or incomplete"
+                    )
 
             elif self._padding and offset == self.length - 1:
                 # `offset` in the item value padding

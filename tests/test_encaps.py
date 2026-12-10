@@ -8,8 +8,10 @@ import tempfile
 
 import pytest
 
-from pydicom import dcmread, config, encaps
+from pydicom import dcmread, config, encaps, Dataset
+from pydicom.config import settings
 from pydicom.data import get_testdata_file
+from pydicom.dataelem import DataElement
 from pydicom.encaps import (
     fragment_frame,
     itemize_frame,
@@ -3224,6 +3226,29 @@ class TestBufferedFrame:
         with pytest.raises(ValueError, match=msg):
             _BufferedItem(b)
 
+    def test_short_read_raises(self):
+        """Test a source that under-delivers raises instead of truncating."""
+        # Declares 20 bytes of value but only 8 are actually available
+        bf = _BufferedItem(PartialBuffer(b"\x01" * 8, declared_length=20))
+        assert bf.length == 28
+
+        msg = "returned fewer bytes than expected"
+        # The item header and the 8 available value bytes read fine
+        assert bf.read(0, 16) == b"\xfe\xff\x00\xe0\x14\x00\x00\x00" + b"\x01" * 8
+
+        # Once the source runs dry the underrun must be reported rather than
+        # silently ending the item and leaking into the next item's bytes
+        with pytest.raises(EOFError, match=msg):
+            bf.read(16, 12)
+
+    def test_healthy_short_reads_succeed(self):
+        """Reads limited by the caller's size are not treated as underruns."""
+        data = b"\x01\x02" * 50
+        bf = _BufferedItem(PartialBuffer(data, declared_length=len(data)))
+        # Reading the whole item returns every declared byte
+        out = bf.read(0, bf.length)
+        assert out == bf._item[:8] + data
+
 
 class FooBuffer(BytesIO):
     _read = b""
@@ -3245,6 +3270,36 @@ class FooBuffer(BytesIO):
 
     def tell(self):
         return self._tell
+
+
+class PartialBuffer(BytesIO):
+    """A buffer that reports a full declared length but holds fewer bytes.
+
+    This simulates a source stream whose fragments are incomplete: seeking to
+    the end reports `declared_length`, but the backing data only contains
+    ``len(data)`` bytes, so reads past that point return empty.
+    """
+
+    def __init__(self, data, declared_length):
+        super().__init__(data)
+        self._declared_length = declared_length
+        self.largest_read = 0
+
+    def seek(self, offset, whence=0):
+        if whence == 2:
+            # Seeking to the end reports the expected, not actual, length
+            return self._declared_length + offset
+
+        return super().seek(offset, whence)
+
+    def read(self, size=-1):
+        if size is None or size < 0:
+            data = super().read()
+        else:
+            self.largest_read = max(self.largest_read, size)
+            data = super().read(size)
+
+        return data
 
 
 class TestEncapsulatedBuffer:
@@ -3556,15 +3611,18 @@ class TestEncapsulatedBuffer:
         assert eb.tell() == 670
 
     def test_read_none(self):
-        """Test read() when no data available from the buffer."""
+        """Test read() raises when the buffer cannot supply its declared data."""
         b = FooBuffer()
         b._tell = 20
         eb = EncapsulatedBuffer([b])
         assert eb.encapsulated_length == 36
 
-        # Start of FooBuffer's data
+        # Start of FooBuffer's data: it declares 20 bytes but returns none,
+        # which must raise rather than silently produce a truncated item
         eb.seek(16)
-        assert eb.read(20) == b""
+        msg = "returned fewer bytes than expected"
+        with pytest.raises(EOFError, match=msg):
+            eb.read(20)
 
     def test_readable(self):
         """Test readable()"""
@@ -3631,6 +3689,104 @@ class TestEncapsulatedBuffer:
         assert out[8:16] == b"\x34\x01" + b"\x00" * 6
         assert out[16:24] == b"\x40\x01" + b"\x00" * 6
         assert out[24:] == b"\x96\x02" + b"\x00" * 6
+
+    def test_underrun_raises(self):
+        """A truncated source buffer must not produce a partial encapsulation."""
+        eb = EncapsulatedBuffer(
+            [
+                PartialBuffer(b"\xaa" * 8, declared_length=20),
+                BytesIO(b"\xbb" * 10),
+            ],
+            use_bot=True,
+        )
+
+        with pytest.raises(EOFError, match="returned fewer bytes than expected"):
+            eb.read()
+
+        # Nothing is cached; a fresh read attempt still raises rather than
+        # handing back a truncated stream
+        eb.seek(0)
+        with pytest.raises(EOFError):
+            eb.read()
+
+    def test_offsets_match_frame_bytes(self):
+        """Offsets and the bytes they point at must correspond, including when
+        the frames have different (and odd) lengths."""
+        frames = [b"\xaa" * 3, b"\xbb" * 4, b"\xcc" * 7, b"\xdd" * 100]
+        eb = EncapsulatedBuffer([BytesIO(frame) for frame in frames], use_bot=True)
+        data = eb.read()
+
+        assert len(data) == eb.encapsulated_length
+        offsets = parse_basic_offsets(data)
+        # The first fragment always starts at offset 0 and each offset must
+        # point at an item tag (FE FF 00 E0)
+        bot_length = 8 + 4 * len(frames)
+        for offset in offsets:
+            position = bot_length + offset
+            assert data[position : position + 4] == b"\xfe\xff\x00\xe0"
+
+        # The decoded frames keep their distinct (padded) lengths instead of
+        # being collapsed onto a single shared range
+        decoded = list(generate_frames(data))
+        expected = [frame + (b"\x00" if len(frame) % 2 else b"") for frame in frames]
+        assert decoded == expected
+        assert {len(frame) for frame in decoded} == {4, 4, 8, 100}
+
+    def test_failure_does_not_affect_independent_buffer(self):
+        """A failing encapsulation must not disturb a separate healthy one."""
+        broken = EncapsulatedBuffer(
+            [PartialBuffer(b"\x01" * 4, declared_length=16)]
+        )
+        healthy_frames = [b"\x10" * 5, b"\x20" * 9, b"\x30" * 12]
+        healthy = EncapsulatedBuffer(
+            [BytesIO(frame) for frame in healthy_frames], use_bot=True
+        )
+
+        with pytest.raises(EOFError):
+            broken.read()
+
+        # The independent buffer still delivers every byte correctly
+        healthy.seek(0)
+        out = b"".join(iter(lambda: healthy.read(32), b""))
+        assert len(out) == healthy.encapsulated_length
+        decoded = list(generate_frames(out))
+        assert decoded == [
+            frame + (b"\x00" if len(frame) % 2 else b"")
+            for frame in healthy_frames
+        ]
+
+    def test_large_frame_read_in_bounded_chunks(self):
+        """A large frame is streamed without materialising it in memory."""
+        large = b"\x07" * (25 * 1024 * 1024)
+        source = PartialBuffer(large, declared_length=len(large))
+        eb = EncapsulatedBuffer([source, BytesIO(b"\x08" * 16)], use_bot=True)
+
+        total = 0
+        while chunk := eb.read():
+            total += len(chunk)
+
+        assert total == eb.encapsulated_length
+        # The largest single read of the source stays a small, fixed chunk and
+        # never approaches the 20 MiB extra-memory budget
+        assert source.largest_read <= settings.buffered_read_size
+        assert source.largest_read < 20 * 1024 * 1024
+
+    def test_save_raises_on_truncated_source(self):
+        """Saving a dataset with an incomplete source must not deliver a file."""
+        ds = Dataset()
+        ds.file_meta = Dataset()
+        ds.file_meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.7"
+        ds.file_meta.MediaStorageSOPInstanceUID = "1.2.3.4"
+        ds.file_meta.TransferSyntaxUID = "1.2.840.10008.1.2.4.90"
+        eb = EncapsulatedBuffer(
+            [PartialBuffer(b"\xaa" * 16, declared_length=64), BytesIO(b"\xbb" * 8)]
+        )
+        elem = DataElement(0x7FE00010, "OB", eb)
+        elem.is_undefined_length = True
+        ds[0x7FE00010] = elem
+
+        with pytest.raises(EOFError, match="returned fewer bytes than expected"):
+            ds.save_as(DicomBytesIO())
 
 
 class TestEncapsulateBufferFunc:

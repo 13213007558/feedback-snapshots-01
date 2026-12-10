@@ -18,6 +18,12 @@ Changes
 Fixes
 -----
 
+* Fixed :class:`~pydicom.encaps.EncapsulatedBuffer` silently writing a truncated
+  encapsulation when a buffered frame's source returns fewer bytes than its
+  declared length. An :class:`EOFError` is now raised instead of emitting offset
+  table entries and item headers that no longer correspond to the frame bytes, so
+  an incomplete source no longer produces a deliverable file while independent
+  encapsulations continue to work unaffected.
 * Restore buffered element positions when an operation using
   :func:`~pydicom.fileutil.reset_buffer_position` raises an exception.
 * Fixed JSON serialization of buffered binary element values, including use of
