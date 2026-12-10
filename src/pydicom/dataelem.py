@@ -861,6 +861,48 @@ class RawDataElement(NamedTuple):
     is_raw: bool = True
     is_buffered: bool = False
 
+    @property
+    def is_deferred(self) -> bool:
+        """Return ``True`` if the value has not been read from the source."""
+        return self.value is None and self.length != 0
+
+    @property
+    def name(self) -> str:
+        """Return the DICOM dictionary name for the element, if known."""
+        if self.tag.is_private:
+            return "Private tag data"
+
+        if dictionary_has_tag(self.tag) or repeater_has_tag(self.tag):
+            return dictionary_description(self.tag)
+
+        if self.tag.element == 0:
+            return "Group Length"
+
+        return ""
+
+    def __repr__(self) -> str:
+        """Return a representation that never forces a deferred read.
+
+        Deferred elements are described using only their recorded metadata
+        (tag, VR and declared length), so summarising or printing a dataset
+        does not pull the (potentially large) value into memory.
+        """
+        vr = self.VR if self.VR is not None else "none"
+        if self.is_deferred:
+            if self.length == 0xFFFFFFFF:
+                size = "undefined length"
+            else:
+                size = f"length {self.length}"
+            return f"{self.tag} {self.name:<35} {vr}: <deferred {size}>"
+
+        if isinstance(self.value, bytes | bytearray):
+            value_summary = f"raw {len(self.value)} bytes"
+        elif self.is_buffered:
+            value_summary = f"buffered {type(self.value).__name__}"
+        else:
+            value_summary = "raw value"
+        return f"{self.tag} {self.name:<35} {vr}: <{value_summary}>"
+
 
 def convert_raw_data_element(
     raw: RawDataElement,

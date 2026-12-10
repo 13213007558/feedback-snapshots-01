@@ -24,6 +24,7 @@ from pydicom.filebase import ReadableBuffer, DicomBytesIO
 from pydicom.fileutil import (
     read_undefined_length_value,
     path_from_pathlike,
+    checksum_buffer,
     PathType,
     _unpack_tag,
 )
@@ -253,13 +254,35 @@ def data_element_generator(
                     logger_debug(
                         "Defer size exceeded. Skipping forward to next data element."
                     )
+                # Check the declared value still fits within the source before
+                #   skipping it, otherwise the deferred read could never be
+                #   satisfied
+                source_length = _source_length(fp)
+                if source_length is not None and length > source_length - fp_tell():
+                    if _truncation_error(
+                        f"Unexpected end of file. Element requires {length} "
+                        f"bytes but only "
+                        f"{max(source_length - fp_tell(), 0)} bytes remain"
+                    ):
+                        return
                 fp_seek(fp_tell() + length)
             else:
-                value = (
-                    fp_read(length)
-                    if length > 0
-                    else cast(bytes | None, empty_value_for_VR(vr, raw=True))
-                )
+                if length > 0:
+                    value = fp_read(length)
+                    if len(value) < length:
+                        # The source ended inside the value field: the element
+                        #   cannot be proven complete, so never hand back a
+                        #   truncated value as if it were the whole element
+                        if _truncation_error(
+                            f"Unexpected end of file. Read {len(value)} bytes "
+                            f"of {length} expected starting at position "
+                            f"0x{value_tell:x}"
+                        ):
+                            return
+                else:
+                    value = cast(
+                        bytes | None, empty_value_for_VR(vr, raw=True)
+                    )
                 if debugging:
                     dotdot = "..." if length > 20 else "   "
                     displayed_value = value[:20] if value else b""
@@ -1163,11 +1186,43 @@ def data_element_offset_to_value(is_implicit_VR: bool, VR: str | None) -> int:
     return 8  # tag 4 + 2 VR + 2 length
 
 
+def _source_length(fp: BinaryIO) -> int | None:
+    """Return the total length of a seekable source, or ``None``.
+
+    The stream position is restored on return. Sources that do not support
+    seeking report ``None`` because their boundary cannot be established.
+    """
+    try:
+        current = fp.tell()
+        end = fp.seek(0, os.SEEK_END)
+        fp.seek(current)
+    except (OSError, ValueError, AttributeError):
+        return None
+
+    return end
+
+
+def _truncation_error(message: str) -> bool:
+    """Handle a truncated value according to the reading validation mode.
+
+    In :data:`~pydicom.config.RAISE` mode the :class:`EOFError` is raised; in
+    the lenient modes a warning is logged instead. Returns ``True`` if the
+    caller should stop reading, ``False`` if it should raise.
+    """
+    if config.settings.reading_validation_mode == config.RAISE:
+        raise EOFError(message)
+
+    warn_and_log(message, UserWarning)
+    return True
+
+
 def read_deferred_data_element(
     fileobj_type: Any,
     filename_or_obj: PathType | BinaryIO,
     timestamp: float | None,
     raw_data_elem: RawDataElement,
+    source_length: int | None = None,
+    source_checksum: str | None = None,
 ) -> RawDataElement:
     """Read the previously deferred value from the file into memory
     and return a raw data element.
@@ -1189,6 +1244,15 @@ def read_deferred_data_element(
         read, if not a file-like.
     raw_data_elem : dataelem.RawDataElement
         The raw data element with no value set.
+    source_length : int, optional
+        The total size (in bytes) of the source when the dataset was first
+        read, or ``None`` if it is unknown. Used to confirm the re-opened
+        source still has the same boundaries as the original.
+    source_checksum : str, optional
+        The SHA-256 checksum of the source when the dataset was first read,
+        or ``None`` if it was not recorded. Used to detect a same-sized but
+        different source that cannot be told apart from the original using
+        only headers.
 
     Returns
     -------
@@ -1202,8 +1266,15 @@ def read_deferred_data_element(
     OSError
         If `filename_or_obj` is a filename and the corresponding file does
         not exist.
+    OSError
+        If the re-opened source no longer matches the recorded boundaries
+        (for example it has been replaced or truncated), so the deferred
+        value cannot be proven to belong to the original element.
+    EOFError
+        If the source ends before the complete element value is available.
     ValueError
-        If the VR or tag of `raw_data_elem` does not match the read value.
+        If the VR, tag or length of `raw_data_elem` does not match the read
+        value.
     """
     if config.debugging:
         logger.debug(f"Reading deferred element {raw_data_elem.tag}")
@@ -1231,9 +1302,57 @@ def read_deferred_data_element(
         BinaryIO,
         fileobj_type(filename_or_obj, "rb") if is_filename else filename_or_obj,
     )
+
+    # Confirm the re-opened source still has the same boundary recorded when
+    #   the element was deferred. A different size means the path now points at
+    #   a different (or truncated) source, so the bytes cannot be attributed to
+    #   the original element.
+    current_length = _source_length(fp)
+    if source_length is not None and current_length != source_length:
+        if is_filename:
+            fp.close()
+        raise OSError(
+            "Deferred read -- the source has changed size since the dataset "
+            f"was read (was {source_length} bytes, now "
+            f"{current_length} bytes); refusing to attribute new content to "
+            "the original element"
+        )
+
+    # A same-sized replacement source keeps the same boundaries, so confirm
+    #   the content itself still matches the original before trusting any bytes
+    if source_checksum is not None:
+        current_checksum = checksum_buffer(fp)
+        if current_checksum != source_checksum:
+            if is_filename:
+                fp.close()
+            raise OSError(
+                "Deferred read -- the source content does not match the "
+                "original; the path now points at a different source so the "
+                "deferred value cannot be attributed to the original element"
+            )
+
     is_implicit_VR = raw_data_elem.is_implicit_VR
     is_little_endian = raw_data_elem.is_little_endian
+    is_undefined_length = raw_data_elem.length == 0xFFFFFFFF
     offset = data_element_offset_to_value(is_implicit_VR, raw_data_elem.VR)
+
+    # For a defined length, the recorded value offset must still lie inside
+    #   the current source, otherwise the element cannot be complete even when
+    #   the source sizes happen to match. Undefined length elements have no
+    #   declared end and are terminated by a delimiter instead, so they are not
+    #   bounded this way.
+    if (
+        not is_undefined_length
+        and current_length is not None
+        and raw_data_elem.value_tell + raw_data_elem.length > current_length
+    ):
+        if is_filename:
+            fp.close()
+        raise EOFError(
+            "Deferred read -- the element value is not fully present in the "
+            "source; the original element cannot be proven complete"
+        )
+
     # Seek back to the start of the deferred element
     fp.seek(raw_data_elem.value_tell - offset)
     elem_gen = data_element_generator(
@@ -1243,9 +1362,18 @@ def read_deferred_data_element(
     # Read the data element and check matches what was stored before
     # The first element out of the iterator should be the same type as the
     #   the deferred element == RawDataElement
-    elem = cast(RawDataElement, next(elem_gen))
+    try:
+        elem = cast(RawDataElement, next(elem_gen))
+    except (EOFError, StopIteration):
+        if is_filename:
+            fp.close()
+        raise EOFError(
+            "Deferred read -- the element value could not be read in full; "
+            "refusing to return partial content"
+        )
     if is_filename:
         fp.close()
+
     if elem.VR != raw_data_elem.VR:
         raise ValueError(
             f"Deferred read VR {elem.VR} does not match original {raw_data_elem.VR}"
@@ -1255,6 +1383,22 @@ def read_deferred_data_element(
         raise ValueError(
             f"Deferred read tag {elem.tag!r} does not match "
             f"original {raw_data_elem.tag!r}"
+        )
+
+    if elem.length != raw_data_elem.length:
+        raise ValueError(
+            f"Deferred read length {elem.length} does not match "
+            f"original {raw_data_elem.length}"
+        )
+
+    # Defined-length elements must hold exactly the declared number of bytes;
+    #   undefined-length elements are delimited and only need a present value
+    if elem.value is None or (
+        not is_undefined_length and len(elem.value) != raw_data_elem.length
+    ):
+        raise EOFError(
+            "Deferred read -- the element value is incomplete; refusing to "
+            "return partial content"
         )
 
     # Everything is ok, now this object should act like usual DataElement

@@ -1338,8 +1338,10 @@ class TestUnknownVR:
             r"Standard {}\) in tag \(0008,0006\)"
         )
         msg = msg.format(str_output, pydicom.__dicom_version__)
+        # Printing a dataset keeps raw (and deferred) elements unconverted, so
+        # access the value directly to force decoding and the expected error
         with pytest.raises(NotImplementedError, match=msg):
-            print(ds)
+            ds[Tag(0x0008, 0x0006)].value
 
     def test_unknown_explicit(self, enable_debugging, caplog):
         with caplog.at_level(logging.WARNING, logger="pydicom"):
@@ -1836,6 +1838,116 @@ class TestDeferredRead:
         assert isinstance(ds.buffer, DicomBytesIO)
         assert 262144 == len(ds.PixelData)
 
+    @staticmethod
+    def _make_replacement(source: Path, destination: Path) -> Path:
+        """Return a same-sized, same-layout file with different Pixel Data."""
+        ds = dcmread(source)
+        pixel_data = bytearray(ds.PixelData)
+        pixel_data[0] ^= 0xFF
+        ds.PixelData = bytes(pixel_data)
+        ds.save_as(destination, enforce_file_format=False)
+        assert destination.stat().st_size == source.stat().st_size
+        return destination
+
+    def test_source_identity_recorded(self):
+        """The source boundary and content fingerprint are stored."""
+        with tempfile.TemporaryDirectory() as tdir:
+            p = Path(tdir) / "implicit.dcm"
+            shutil.copy(get_testdata_file("MR_small_implicit.dcm"), p)
+            ds = dcmread(p, defer_size=512)
+            assert ds.source_length == p.stat().st_size
+            assert isinstance(ds.source_checksum, str)
+            assert len(ds.source_checksum) == 64  # SHA-256 hex digest
+
+    def test_deferred_read_blocks_same_sized_replacement(self):
+        """A same-sized, same-tagged replacement must not be attributed."""
+        with tempfile.TemporaryDirectory() as tdir:
+            original = Path(get_testdata_file("MR_small_implicit.dcm"))
+            p = Path(tdir) / "audit.dcm"
+            shutil.copy(original, p)
+            ds = dcmread(p, defer_size=512)
+            raw = ds.get_item(0x7FE00010, keep_deferred=True)
+            assert raw.value is None
+
+            replacement = self._make_replacement(p, Path(tdir) / "replacement.dcm")
+            shutil.copy(replacement, p)  # path now maps to a different file
+
+            with pytest.raises(OSError, match="source content does not match"):
+                ds.PixelData
+
+            # The healthy replacement remains independently readable
+            replacement_ds = dcmread(p)
+            assert len(replacement_ds.PixelData) == len(dcmread(original).PixelData)
+
+    def test_deferred_read_blocks_buffer_swap(self):
+        """In-place buffer replacement is detected for file-like sources."""
+        original = Path(get_testdata_file("MR_small_implicit.dcm"))
+        with tempfile.TemporaryDirectory() as tdir:
+            replacement = self._make_replacement(
+                original, Path(tdir) / "replacement.dcm"
+            )
+            buf = io.BytesIO(original.read_bytes())
+            ds = dcmread(buf, defer_size=512)
+
+            buf.seek(0)
+            buf.write(replacement.read_bytes())
+            buf.seek(0)
+
+            with pytest.raises(OSError, match="source content does not match"):
+                ds.PixelData
+
+    def test_undefined_length_deferred_read(self):
+        """An undefined-length (delimiter terminated) element reads correctly."""
+        ds = dcmread(get_testdata_file("693_J2KI.dcm"), defer_size=16)
+        raw = ds.get_item(0x7FE00010, keep_deferred=True)
+        assert raw.length == 0xFFFFFFFF
+        assert raw.is_deferred
+        assert "undefined length" in repr(raw)
+
+        reference = dcmread(get_testdata_file("693_J2KI.dcm"))
+        assert ds.PixelData == reference.PixelData
+
+    def test_deferred_read_detects_truncation(self):
+        """A deferred element that is no longer complete is not produced."""
+        with tempfile.TemporaryDirectory() as tdir:
+            original = Path(get_testdata_file("MR_small_implicit.dcm"))
+            p = Path(tdir) / "truncated.dcm"
+            p.write_bytes(original.read_bytes()[:-50])
+
+            with pytest.warns(UserWarning, match="Unexpected end of file"):
+                ds = dcmread(p, defer_size=512)
+
+            # Metadata registered before the truncated element is still usable
+            assert ds.PatientName
+            assert "PixelData" not in ds
+
+    def test_summary_keeps_deferred_element_out_of_memory(self):
+        """Summarising a dataset never loads a large deferred value."""
+        import tracemalloc
+
+        with tempfile.TemporaryDirectory() as tdir:
+            p = Path(tdir) / "big.dcm"
+            ds = dcmread(get_testdata_file("MR_small_implicit.dcm"))
+            ds.PixelData = b"x" * (32 * 1024 * 1024)
+            ds.save_as(p, enforce_file_format=False)
+
+            tracemalloc.start()
+            snapshot_before = tracemalloc.take_snapshot()
+            loaded = dcmread(p, defer_size=1024)
+            str(loaded)
+            loaded.top()
+            snapshot_after = tracemalloc.take_snapshot()
+            delta = sum(
+                stat.size_diff
+                for stat in snapshot_after.compare_to(snapshot_before, "lineno")
+            )
+            tracemalloc.stop()
+
+            assert delta < 16 * 1024 * 1024
+            raw = loaded.get_item(0x7FE00010, keep_deferred=True)
+            assert raw.value is None
+            assert "deferred length 33554432" in str(loaded)
+
 
 class TestReadTruncatedFile:
     def testReadFileWithMissingPixelData(self):
@@ -1855,17 +1967,24 @@ class TestReadTruncatedFile:
         not have_numpy or have_gdcm_handler,
         reason="Missing numpy or GDCM present",
     )
-    def testReadFileWithMissingPixelDataArray(self):
-        mr = dcmread(truncated_mr_name)
+    def testReadFileWithMissingPixelDataArray(self, allow_reading_invalid_values):
+        """A truncated Pixel Data element must never be reconstructed.
+
+        In WARN mode the incomplete element is not produced at all, so no
+        partial (and therefore misleading) pixel data or summary is returned.
+        """
+        with pytest.warns(UserWarning, match="Unexpected end of file"):
+            mr = dcmread(truncated_mr_name)
+
         mr.decode()
-        # Need to escape brackets
-        msg = (
-            r"The number of bytes of pixel data is less than expected \(8130 vs 8192 "
-            r"bytes\) - the dataset may be corrupted, have an invalid group 0028 "
-            "element value, or the transfer syntax may be incorrect"
-        )
-        with pytest.raises(ValueError, match=msg):
+        assert "PixelData" not in mr
+        with pytest.raises(AttributeError):
             mr.pixel_array
+
+    def testTruncatedPixelDataRaises(self, enforce_valid_values):
+        """In RAISE mode a truncated pixel element fails the initial read."""
+        with pytest.raises(EOFError, match="Unexpected end of file"):
+            dcmread(truncated_mr_name)
 
     @staticmethod
     def _truncated_inside_element_length():

@@ -3253,7 +3253,9 @@ class TestDatasetContextManager:
         ds[0x1F11026] = elem
         with pytest.raises(BytesLengthException) as excinfo:
             with ds:
-                str(ds)
+                # str() keeps raw elements deferred; explicit conversion
+                # is what validates the element value
+                ds[Tag(0x01F11026)].value
         assert hasattr(excinfo.value, "__notes__")
         msg = "at [(01F1,1026)]\n  Converting RawDataElement(vr='FD', value=b'0.264 '"
         assert any(msg in note for note in excinfo.value.__notes__)
@@ -3266,7 +3268,10 @@ class TestDatasetContextManager:
             Tag(0x01F11026), "FD", 6, b"0.264 ", 0, True, True
         )
         with pytest.raises(BytesLengthException) as excinfo:
-            str(self.file_ds)
+            with self.file_ds:
+                # str() keeps raw elements deferred; explicit conversion
+                # is what validates the element value
+                cp1[Tag(0x1F11026)].value
         assert hasattr(excinfo.value, "__notes__")
         msg = "[(01F1,1026)]\n  Converting RawDataElement(vr='FD', value=b'0.264 '"
         assert any(msg in note for note in excinfo.value.__notes__)

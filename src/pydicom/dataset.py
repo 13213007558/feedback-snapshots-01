@@ -67,7 +67,7 @@ from pydicom.datadict import (
 )
 from pydicom.dataelem import DataElement, convert_raw_data_element, RawDataElement
 from pydicom.filebase import ReadableBuffer, WriteableBuffer
-from pydicom.fileutil import path_from_pathlike, PathType
+from pydicom.fileutil import path_from_pathlike, checksum_buffer, PathType
 from pydicom.misc import warn_and_log, find_keyword_candidates
 from pydicom.pixels import compress, convert_color_space, decompress, pixel_array
 from pydicom.pixels.utils import (
@@ -1083,7 +1083,12 @@ class Dataset:  # noqa: PLW1641
                     src = self.buffer
 
                 elem = read_deferred_data_element(
-                    self.fileobj_type, src, self.timestamp, elem
+                    self.fileobj_type,
+                    src,
+                    self.timestamp,
+                    elem,
+                    source_length=self.source_length,
+                    source_checksum=self.source_checksum,
                 )
 
             if tag != BaseTag(0x00080005):
@@ -1537,7 +1542,9 @@ class Dataset:  # noqa: PLW1641
         for tag in taglist:
             yield self[tag]
 
-    def elements(self) -> Iterator[DataElement | RawDataElement]:
+    def elements(
+        self, *, keep_deferred: bool = False
+    ) -> Iterator[DataElement | RawDataElement]:
         """Yield the top-level elements of the :class:`Dataset`.
 
         Examples
@@ -1550,6 +1557,13 @@ class Dataset:  # noqa: PLW1641
         The elements are returned in the same way as in
         ``Dataset.__getitem__()``.
 
+        Parameters
+        ----------
+        keep_deferred : bool, optional
+            If ``True`` then deferred-read elements are yielded as
+            :class:`~pydicom.dataelem.RawDataElement` without reading their
+            (potentially large) values. Default ``False``.
+
         Yields
         ------
         dataelem.DataElement or dataelem.RawDataElement
@@ -1557,7 +1571,7 @@ class Dataset:  # noqa: PLW1641
         """
         taglist = sorted(self._dict.keys())
         for tag in taglist:
-            yield self.get_item(tag)
+            yield self.get_item(tag, keep_deferred=keep_deferred)
 
     def __len__(self) -> int:
         """Return the number of elements in the top level of the dataset."""
@@ -2500,7 +2514,17 @@ class Dataset:  # noqa: PLW1641
             strings.extend(f"{indent_str}{elem!r}" for elem in self.file_meta)
             strings.append(f"{'':-<49}")
 
-        for elem in self:
+        # Iterate with keep_deferred so large deferred elements are
+        #   summarised from their metadata only instead of being pulled into
+        #   memory just to be printed; every other element is converted and
+        #   displayed normally.
+        for raw_elem in self.elements(keep_deferred=True):
+            if isinstance(raw_elem, RawDataElement) and raw_elem.is_deferred:
+                strings.append(f"{indent_str}{raw_elem!r}")
+                continue
+
+            # Non-deferred raw elements convert in memory without a file read
+            elem = self[raw_elem.tag]
             if elem.VR == VR_.SQ:  # a sequence
                 strings.append(
                     f"{indent_str}{elem.tag}  {elem.name}  "
@@ -3492,6 +3516,30 @@ class FileDataset(Dataset):
         self.timestamp = None
         if self.filename and os.path.exists(self.filename):
             self.timestamp = os.stat(self.filename).st_mtime
+
+        # Record the source boundary so deferred reads can verify the
+        #   re-opened source is still the same (and complete) as when the
+        #   dataset was first read.
+        self.source_length: int | None = None
+        try:
+            position = filename_or_obj.tell()
+            self.source_length = filename_or_obj.seek(0, os.SEEK_END)
+            filename_or_obj.seek(position)
+        except (OSError, ValueError, AttributeError):
+            self.source_length = None
+
+        # Record a content fingerprint when at least one element was deferred.
+        #   A same-sized replacement file cannot be told apart from the
+        #   original using only headers, so the checksum is needed to prove
+        #   the deferred bytes still come from the original source. The
+        #   checksum is streamed in chunks to keep memory usage low.
+        self.source_checksum: str | None = None
+        has_deferred = any(
+            isinstance(elem, RawDataElement) and elem.is_deferred
+            for elem in dataset.values()
+        )
+        if has_deferred:
+            self.source_checksum = checksum_buffer(filename_or_obj)
 
     def __deepcopy__(self, memo: dict[int, Any]) -> "FileDataset":
         """Return a deep copy of the file dataset.

@@ -4,6 +4,7 @@
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from io import BufferedIOBase
+import hashlib
 import os
 from struct import pack, unpack
 from typing import BinaryIO, cast
@@ -447,6 +448,48 @@ def path_from_pathlike(
 
 def _unpack_tag(b: bytes, endianness: str) -> BaseTag:
     return TupleTag(cast(tuple[int, int], unpack(f"{endianness}HH", b)))
+
+
+def checksum_buffer(
+    buffer: ReadableBuffer, *, chunk_size: int | None = None
+) -> str | None:
+    """Return the SHA-256 checksum of the full contents of `buffer`.
+
+    The checksum is computed in fixed-size chunks so that even very large
+    sources (such as a 32 MiB element) do not need to be held in memory.
+    The buffer position is restored afterwards.
+
+    Parameters
+    ----------
+    buffer : file-like
+        A seekable, readable buffer.
+    chunk_size : int, optional
+        The number of bytes read per iteration (default 64 KiB).
+
+    Returns
+    -------
+    str or None
+        The hex-encoded SHA-256 digest, or ``None`` if the buffer cannot be
+        rewound to its start.
+    """
+    chunk_size = 64 * 1024 if chunk_size is None else chunk_size
+    try:
+        start = buffer.tell()
+        buffer.seek(0)
+    except (OSError, ValueError, AttributeError):
+        return None
+
+    digest = hashlib.sha256()
+    try:
+        while chunk := buffer.read(chunk_size):
+            digest.update(chunk)
+    finally:
+        try:
+            buffer.seek(start)
+        except (OSError, ValueError):
+            pass
+
+    return digest.hexdigest()
 
 
 def check_buffer(buffer: BufferedIOBase) -> None:

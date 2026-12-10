@@ -104,6 +104,17 @@ Fixes
 * Fixed :meth:`Dataset.to_json() <pydicom.dataset.Dataset.to_json>` adding an empty
   ``"Value"`` array for empty sequences, which should have no ``"Value"`` as per
   :dcm:`Part 18, Annex F.2.5 <part18/sect_F.2.5.html>`.
+* A truncated element is no longer silently accepted. Reading an element whose declared
+  length runs past the end of the source now raises :class:`EOFError` in
+  :data:`~pydicom.config.RAISE` validation mode (and warns in the lenient modes) instead
+  of returning partial bytes as if they were the complete value.
+* Deferred reads now verify the re-opened source still matches the original. The source
+  size and a streaming SHA-256 checksum are recorded for datasets with deferred
+  elements, and a changed size or content (for example the path being replaced by a
+  different, healthy file) raises :class:`OSError` rather than attributing the new
+  content to the old element.
+* Summarising or printing a dataset no longer reads deferred (large) element values into
+  memory; they are shown from their recorded tag, VR and length metadata.
 
 
 Enhancements
