@@ -1452,6 +1452,72 @@ if defined? Zlib
       }
     end
 
+    def test_rewind_after_preview
+      body = (1..50).map {|i| "log line #{i}\n" }.join
+      src = Zlib.gzip(body)
+
+      scan = ->(gz) {
+        lines = []
+        while (line = gz.gets)
+          lines << line
+        end
+        [lines.join, gz.lineno]
+      }
+
+      fresh = scan.call(Zlib::GzipReader.new(StringIO.new(src)))
+
+      gz = Zlib::GzipReader.new(StringIO.new(src))
+      gz.readpartial(16)
+      gz.rewind
+      assert_equal(fresh, scan.call(gz))
+
+      gz.rewind
+      assert_equal(fresh, scan.call(gz))
+    end
+
+    def test_read_no_footer
+      src = Zlib.gzip("foo\nbar\n")
+      truncated = src.byteslice(0, src.bytesize - 4)
+
+      # the error must be reported by the read that reaches the end of the
+      # member, not deferred to a later read or close
+      assert_raise(Zlib::GzipFile::NoFooter) {
+        Zlib::GzipReader.new(StringIO.new(truncated)).read
+      }
+
+      gz = Zlib::GzipReader.new(StringIO.new(truncated))
+      gz.readpartial(2)
+      gz.rewind
+      assert_raise(Zlib::GzipFile::NoFooter) { gz.read }
+
+      gz = Zlib::GzipReader.new(StringIO.new(truncated))
+      assert_raise(Zlib::GzipFile::NoFooter) {
+        loop { gz.readpartial(16) }
+      }
+
+      gz = Zlib::GzipReader.new(StringIO.new(truncated))
+      assert_raise(Zlib::GzipFile::NoFooter) {
+        while gz.gets
+        end
+      }
+    end
+
+    def test_read_crc_error
+      src = Zlib.gzip("foo")
+      src.setbyte(src.bytesize - 8, src.getbyte(src.bytesize - 8) ^ 0xff)
+      assert_raise(Zlib::GzipFile::CRCError) {
+        Zlib::GzipReader.new(StringIO.new(src)).read
+      }
+    end
+
+    def test_read_length_error
+      src = Zlib.gzip("foo")
+      src.setbyte(src.bytesize - 4, src.getbyte(src.bytesize - 4) ^ 0xff)
+      assert_raise(Zlib::GzipFile::LengthError) {
+        Zlib::GzipReader.new(StringIO.new(src)).read
+      }
+    end
+
     def test_unused
       Tempfile.create("test_zlib_gzip_reader_unused") {|t|
         t.close

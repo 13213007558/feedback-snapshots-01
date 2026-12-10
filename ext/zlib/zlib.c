@@ -3041,6 +3041,23 @@ gzfile_check_footer(struct gzfile *gz, VALUE outbuf)
     }
 }
 
+/*
+ * Validates the gzip footer once the decompressed stream has been fully
+ * consumed.  The check can only run after the last byte left the output
+ * buffer, because gz->crc is accumulated while the buffer is drained.
+ * Running it here, rather than on a later call, attributes a truncated or
+ * corrupt member to its own boundary: the read that consumes the final
+ * byte raises instead of returning data as if the stream were complete.
+ */
+static void
+gzfile_check_footer_at_end(struct gzfile *gz)
+{
+    if (GZFILE_IS_FINISHED(gz) &&
+	!(gz->z.flags & GZFILE_FLAG_FOOTER_FINISHED)) {
+	gzfile_check_footer(gz, Qnil);
+    }
+}
+
 static void
 gzfile_write(struct gzfile *gz, Bytef *str, rb_len_t len)
 {
@@ -3150,6 +3167,7 @@ gzfile_read(struct gzfile *gz, rb_len_t len, VALUE outbuf)
 
     dst = zstream_shift_buffer(&gz->z, len, outbuf);
     if (!NIL_P(dst)) gzfile_calc_crc(gz, dst);
+    gzfile_check_footer_at_end(gz);
     return dst;
 }
 
@@ -3183,6 +3201,7 @@ gzfile_readpartial(struct gzfile *gz, rb_len_t len, VALUE outbuf)
 
     dst = zstream_shift_buffer(&gz->z, len, outbuf);
     gzfile_calc_crc(gz, dst);
+    gzfile_check_footer_at_end(gz);
 
     return dst;
 }
@@ -3211,6 +3230,7 @@ gzfile_read_all(struct gzfile *gz, VALUE dst)
     str = zstream_detach_buffer(&gz->z);
     if (NIL_P(str)) return str;
     gzfile_calc_crc(gz, str);
+    gzfile_check_footer_at_end(gz);
     str = gzfile_newstr(gz, str);
     if (NIL_P(dst)) return str;
     return rb_str_replace(dst, str);
@@ -3246,6 +3266,7 @@ gzfile_getc(struct gzfile *gz)
         rb_econv_check_error(gz->ec);
 	dst = zstream_shift_buffer(&gz->z, sp - ss, Qnil);
 	gzfile_calc_crc(gz, dst);
+	gzfile_check_footer_at_end(gz);
 	rb_str_resize(cbuf, dp - ds);
 	return cbuf;
     }
@@ -4566,6 +4587,7 @@ gzreader_gets(int argc, VALUE *argv, VALUE obj)
 	    dst = zstream_shift_buffer(&gz->z, n, Qnil);
 	    if (NIL_P(dst)) return dst;
 	    gzfile_calc_crc(gz, dst);
+	    gzfile_check_footer_at_end(gz);
 	    dst = gzfile_newstr(gz, dst);
 	}
 	gz->lineno++;
