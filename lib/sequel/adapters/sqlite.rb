@@ -125,6 +125,11 @@ module Sequel
       #              static data that you do not want to modify
       # :disable_dqs :: disable double quoted strings in DDL and DML statements
       #                 (requires SQLite 3.29.0+ and sqlite3 gem version 1.4.3+).
+      # :journal_mode :: set the journal mode PRAGMA (:delete, :truncate,
+      #                  :persist, :memory, :wal, or :off).  Use :wal to
+      #                  enable write-ahead logging.
+      # :wal_autocheckpoint :: set the wal_autocheckpoint PRAGMA, the number
+      #                        of WAL frames that trigger an automatic checkpoint
       # :timeout :: how long to wait for the database to be available if it
       #             is locked, given in milliseconds (default is 5000)
       # :setup_regexp_function :: enable use of Regexp objects with SQL

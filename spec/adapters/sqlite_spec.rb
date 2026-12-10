@@ -1200,3 +1200,63 @@ describe 'temporarily_release_connection plugin' do
     db[:i].count.must_equal 0
   end
 end if DB.adapter_scheme == :sqlite
+
+describe "An SQLite database transactional DDL and WAL support" do
+  it "should support transactional DDL so migrations can be made atomic" do
+    DB.supports_transactional_ddl?.must_equal true
+  end
+
+  it "should roll back DDL and data together when a transaction fails" do
+    DB.create_table!(:atomic_ddl_test){primary_key :id; Integer :n}
+    DB[:atomic_ddl_test].insert(:n=>1)
+    proc do
+      DB.transaction do
+        DB.alter_table(:atomic_ddl_test){add_column :tag, String}
+        DB[:atomic_ddl_test].insert(:n=>2, :tag=>'x')
+        raise Sequel::Rollback
+      end
+    end.must_be_silent
+    DB.schema(:atomic_ddl_test).map(&:first).wont_include :tag
+    DB[:atomic_ddl_test].select_order_map(:n).must_equal [1]
+  end
+
+  it "should accept a :journal_mode connection option and validate it" do
+    proc{Sequel.sqlite(:journal_mode=>:bogus)}.must_raise Sequel::Error
+  end
+
+  it "should support a :wal_autocheckpoint connection option" do
+    db = Sequel.sqlite(:wal_autocheckpoint=>500)
+    db.fetch('PRAGMA wal_autocheckpoint').single_value.must_equal 500
+    db.disconnect
+  end
+
+  it "should expose wal_checkpoint with validated modes" do
+    proc{DB.wal_checkpoint(:bogus)}.must_raise Sequel::Error
+    cp = DB.wal_checkpoint(:passive)
+    cp.must_be_kind_of Hash
+    cp.keys.sort.must_equal [:busy, :checkpointed, :log]
+  end
+
+  it "should enable WAL through the :journal_mode option for file databases" do
+    path = "spec/sqlite-wal-test-#{$$}.db"
+    begin
+      db = Sequel.sqlite(path, :journal_mode=>:wal)
+      db.fetch('PRAGMA journal_mode').single_value.downcase.must_equal 'wal'
+      db.create_table(:wal_test){primary_key :id; Integer :n}
+      db[:wal_test].insert(:n=>1)
+      cp = db.wal_checkpoint(:truncate)
+      cp[:busy].must_equal 0
+      db.disconnect
+
+      # A fresh connection keeps the persisted journal mode.
+      db2 = Sequel.sqlite(path, :journal_mode=>:wal)
+      db2.fetch('PRAGMA journal_mode').single_value.downcase.must_equal 'wal'
+      db2[:wal_test].get(:n).must_equal 1
+      db2.disconnect
+    ensure
+      File.delete(path) if File.file?(path)
+      File.delete("#{path}-wal") if File.file?("#{path}-wal")
+      File.delete("#{path}-shm") if File.file?("#{path}-shm")
+    end
+  end if DB.adapter_scheme == :sqlite
+end if DB.adapter_scheme == :sqlite || DB.adapter_scheme == :amalgalite

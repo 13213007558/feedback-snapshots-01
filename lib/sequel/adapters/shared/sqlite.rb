@@ -20,13 +20,15 @@ module Sequel
     
     # No matter how you connect to SQLite, the following Database options
     # can be used to set PRAGMAs on connections in a thread-safe manner:
-    # :auto_vacuum, :foreign_keys, :synchronous, and :temp_store.
+    # :auto_vacuum, :foreign_keys, :synchronous, :journal_mode,
+    # :wal_autocheckpoint, and :temp_store.
     module DatabaseMethods
       include UnmodifiedIdentifiers::DatabaseMethods
 
       AUTO_VACUUM = [:none, :full, :incremental].freeze
       SYNCHRONOUS = [:off, :normal, :full].freeze
       TEMP_STORE = [:default, :file, :memory].freeze
+      JOURNAL_MODE = [:delete, :truncate, :persist, :memory, :wal, :off].freeze
       TRANSACTION_MODE = {
         :deferred => "BEGIN DEFERRED TRANSACTION".freeze,
         :immediate => "BEGIN IMMEDIATE TRANSACTION".freeze,
@@ -124,6 +126,26 @@ module Sequel
           0
         end
       end
+
+      # Checkpoint the write-ahead log (WAL), merging frames from the -wal
+      # file into the main database file.  Only meaningful when the database
+      # is using WAL journaling mode.  The mode is one of:
+      #
+      # :passive :: Checkpoint as many frames as possible without waiting
+      #             for any database readers or writers to finish (default).
+      # :full :: Wait for readers and checkpoint all frames.
+      # :restart :: Like :full, but also block readers until the WAL is
+      #             restarted from the beginning.
+      # :truncate :: Like :restart, but also truncate the WAL file to zero
+      #              bytes after the checkpoint.
+      #
+      # Returns the result row of PRAGMA wal_checkpoint, a hash with
+      # :busy, :log, and :checkpointed entries.
+      def wal_checkpoint(mode=:passive)
+        mode = mode.to_s.upcase
+        raise Error, "Invalid WAL checkpoint mode: #{mode.inspect}" unless %w'PASSIVE FULL RESTART TRUNCATE'.include?(mode)
+        metadata_dataset.with_sql("PRAGMA wal_checkpoint(#{mode})").single_record!
+      end
       
       # SQLite supports CREATE TABLE IF NOT EXISTS syntax since 3.3.0.
       def supports_create_table_if_not_exists?
@@ -140,9 +162,19 @@ module Sequel
         sqlite_version >= 30800
       end
 
-      # SQLite 3.6.8+ supports savepoints. 
+      # SQLite 3.6.8+ supports savepoints.
       def supports_savepoints?
         sqlite_version >= 30608
+      end
+
+      # DDL statements in SQLite are transactional, so schema changes and
+      # the migration bookkeeping for a single migration can be committed
+      # atomically.  This keeps the stored migration version in sync with
+      # the actual schema and data after a crash, instead of leaving the
+      # version advanced while the migration's changes were rolled back
+      # (or vice versa).
+      def supports_transactional_ddl?
+        true
       end
 
       # SQLite 3.8.2+ supports the without rowid table constraint
@@ -367,6 +399,17 @@ module Sequel
             raise(Error, "Value for PRAGMA #{prag} not supported, should be one of #{con.join(', ')}") unless v = con.index(v.to_sym)
             ps << "PRAGMA #{prag} = #{v}"
           end
+        end
+        if v = opts[:journal_mode]
+          v = v.to_sym
+          raise(Error, "Value for PRAGMA journal_mode not supported, should be one of #{JOURNAL_MODE.join(', ')}") unless JOURNAL_MODE.include?(v)
+          # journal_mode is a persistent database property in SQLite, not a
+          # per-connection setting, but issuing it on every connection keeps
+          # the mode pinned when the database file is recreated.
+          ps << "PRAGMA journal_mode = #{v}"
+        end
+        if opts.has_key?(:wal_autocheckpoint)
+          ps << "PRAGMA wal_autocheckpoint = #{typecast_value_integer(opts[:wal_autocheckpoint])}"
         end
         ps
       end

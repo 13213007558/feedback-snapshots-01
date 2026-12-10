@@ -1,5 +1,9 @@
 === master
 
+* Support transactional DDL in the SQLite adapters, so migrations commit schema changes, data writes, and the migration version atomically and stay consistent after a crash or un-checkpointed WAL exit
+
+* Add :journal_mode and :wal_autocheckpoint database options and Database#wal_checkpoint for SQLite write-ahead logging control
+
 * Add Database#repack on PostgreSQL 19+ (jeremyevans)
 
 * Treat BigDecimal input with too large exponent as invalid when typecasting to integer (jeremyevans)
