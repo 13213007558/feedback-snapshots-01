@@ -196,11 +196,24 @@ class BitStructTest(unittest.TestCase):
         with self.assertRaises(Error) as cm:
             unpack('u9', b'\x00')
 
-        # partial unpacking of truncated data
+        # Partial unpacking of truncated data. The incomplete last
+        # value is returned with its missing least significant bits
+        # zero filled instead of being dropped.
         unpacked = unpack('u4u5', b'\x5f', allow_truncated=True)
-        self.assertEqual(unpacked, (5, ))
+        self.assertEqual(unpacked, (5, 30))
         unpacked = unpack('p8u4u5', b'\x00\x5f', allow_truncated=True)
-        self.assertEqual(unpacked, (5, ))
+        self.assertEqual(unpacked, (5, 30))
+
+        # A truncated signed value is zero filled as well.
+        unpacked = unpack('s5', b'\xa0', allow_truncated=True)
+        self.assertEqual(unpacked, (-12, ))
+
+        # Without the flag the missing bits are reported instead.
+        with self.assertRaises(Error) as truncated_cm:
+            unpack('u4u5', b'\x5f')
+
+        self.assertEqual(str(truncated_cm.exception),
+                         'unpack requires at least 9 bits to unpack (got 8)')
 
         self.assertEqual(str(cm.exception),
                          'unpack requires at least 9 bits to unpack (got 8)')
@@ -560,6 +573,73 @@ class BitStructTest(unittest.TestCase):
         self.assertEqual(str(cm.exception),
                          'unpack requires at least 24 bits to unpack '
                          '(got 23)')
+
+    def test_little_endian_unaligned_round_trip(self):
+        """Little endian values round trip at non byte aligned offsets.
+
+        """
+
+        for size in (1, 3, 5, 8, 12, 16, 17, 24, 32):
+            for offset in (1, 3, 7):
+                number_of_bytes = (offset + size + 7) // 8
+
+                for value in (0, 1, (1 << size) - 1):
+                    packed = bytearray(number_of_bytes)
+                    pack_into('u{}<'.format(size), packed, offset, value)
+                    unpacked = unpack_from(
+                        'u{}<'.format(size), bytes(packed), offset)
+                    self.assertEqual(unpacked, (value, ))
+
+        # Signed values and mixed endianness must round trip as well.
+        for size in (5, 8, 16, 24):
+            for offset in (1, 3, 7):
+                number_of_bytes = (offset + size + 7) // 8
+
+                for value in (-(1 << (size - 1)), -1, 0,
+                              (1 << (size - 1)) - 1):
+                    packed = bytearray(number_of_bytes)
+                    pack_into('s{}<'.format(size), packed, offset, value)
+                    unpacked = unpack_from(
+                        's{}<'.format(size), bytes(packed), offset)
+                    self.assertEqual(unpacked, (value, ))
+
+        data = pack('>u16<u16', 0x1234, 0x5678)
+        self.assertEqual(unpack_from('>u16<u16', data, 0),
+                         (0x1234, 0x5678))
+        self.assertEqual(unpack_from('>u16<u16', data, 0),
+                         unpack_from('>u16<u16', data, 0))
+
+    def test_unpack_is_deterministic(self):
+        """Repeated and interleaved reads return stable values.
+
+        """
+
+        data = b'\x34\x12\xab\xcd\x55\x66'
+        first = unpack_from('u16<', data, 0)
+        truncated = unpack_from('u16<', data, 30, allow_truncated=True)
+        second = unpack_from('u16<', data, 0)
+
+        self.assertEqual(first, second)
+        self.assertEqual(first, (4660, ))
+        self.assertEqual(unpack_from('u16<', data, 16),
+                         unpack_from('u16<', data, 16))
+
+        # The truncated read has its own position and does not disturb
+        # neighboring complete records.
+        self.assertEqual(len(truncated), 1)
+
+    def test_pack_raw_does_not_mutate_input(self):
+        """Packing a short raw bytearray leaves the caller's data intact.
+
+        """
+
+        raw = bytearray(b'\xab')
+        original = bytes(raw)
+        self.assertEqual(pack('r16', raw), b'\xab\x00')
+        self.assertEqual(bytes(raw), original)
+
+        packed_twice = (pack('r16', raw), pack('r16', raw))
+        self.assertEqual(packed_twice, (b'\xab\x00', b'\xab\x00'))
 
     def test_pack_integers_value_checks(self):
         """Pack integer values range checks.

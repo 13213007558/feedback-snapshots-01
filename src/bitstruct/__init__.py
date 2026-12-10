@@ -115,7 +115,7 @@ class _Raw(_Info):
 
     def pack(self, arg):
         number_of_padding_bytes = ((self.size - 8 * len(arg)) // 8)
-        arg += (number_of_padding_bytes * b'\x00')
+        arg = bytes(arg) + (number_of_padding_bytes * b'\x00')
 
         return bin(int(b'01' + binascii.hexlify(arg), 16))[3:self.size + 3]
 
@@ -241,6 +241,65 @@ def _unpack_bytearray(size, bits):
     return binascii.unhexlify(hex(int('10000000' + bits, 2))[4:].rstrip('L'))
 
 
+def _reverse_bits(value, size):
+    result = 0
+
+    for _ in range(size):
+        result = (result << 1) | (value & 1)
+        value >>= 1
+
+    return result
+
+
+class _BitReader:
+    """Streaming MSB-first bit reader over a bytes-like buffer.
+
+    Only the byte range reached by the read is turned into an integer,
+    which keeps both time and memory linear in the consumed region.
+
+    """
+
+    def __init__(self, data, bit_offset, available_bits):
+        self._buffer = data
+        self._byte_position = bit_offset // 8
+        bit_within_byte = bit_offset % 8
+        self.absolute_position = bit_offset
+        self._available = available_bits
+        self._cache = 0
+        self._cached_bits = 0
+
+        if bit_within_byte:
+            # Load the first byte and drop the leading bits before the
+            # offset so the next read returns the bits at the offset.
+            self._refill()
+            self._cached_bits -= bit_within_byte
+            self._cache &= (1 << self._cached_bits) - 1
+
+    def _refill(self):
+        if self._byte_position < len(self._buffer):
+            self._cache = (self._cache << 8) | self._buffer[self._byte_position]
+            self._cached_bits += 8
+            self._byte_position += 1
+
+    def read(self, number_of_bits):
+        while self._cached_bits < number_of_bits:
+            self._refill()
+
+        value = self._cache >> (self._cached_bits - number_of_bits)
+        self._cached_bits -= number_of_bits
+        self._cache &= (1 << self._cached_bits) - 1
+        self.absolute_position += number_of_bits
+        self._available -= number_of_bits
+
+        return value
+
+    def skip(self, number_of_bits):
+        available = max(min(number_of_bits, self._available), 0)
+        self.read(available)
+        self.absolute_position += number_of_bits - available
+        self._available -= number_of_bits - available
+
+
 class _CompiledFormat:
 
     def __init__(self,
@@ -264,7 +323,14 @@ class _CompiledFormat:
         if self._byte_order == ">" or isinstance(info, (_Raw, _Text)):
             bits += value_bits
         else:
-            aligned_offset = len(value_bits) - (8 - (len(bits) % 8))
+            # Byte slots are anchored to absolute byte boundaries. The
+            # head group of the value reaches up to the first byte
+            # boundary after its (possibly unaligned) start, and the
+            # remaining groups are whole bytes emitted least significant
+            # first. At a byte aligned start this is identical to using
+            # the stream length as the anchor.
+            head_size = 8 - (len(bits) % 8)
+            aligned_offset = len(value_bits) - head_size
 
             while aligned_offset > 0:
                 bits += value_bits[aligned_offset:]
@@ -293,51 +359,131 @@ class _CompiledFormat:
         return bytes(_unpack_bytearray(len(bits), bits))
 
     def unpack_from_any(self, data, offset, allow_truncated):
-        bits = bin(int(b'01' + binascii.hexlify(data), 16))[3 + offset:]
+        available_bits = 8 * len(data) - offset
 
         # Sanity check.
-        if not allow_truncated and self._number_of_bits_to_unpack > len(bits):
+        if not allow_truncated and self._number_of_bits_to_unpack > available_bits:
             raise Error(
                 "unpack requires at least {} bits to unpack (got {})".format(
                     self._number_of_bits_to_unpack,
-                    len(bits)))
+                    available_bits))
 
-        offset = 0
+        # Only the bytes reached by this read are converted to an
+        # integer, so a short read never reprocesses the whole archive.
+        reader = _BitReader(data, offset, available_bits)
+        position = 0
 
         for info in self._infos:
-            if offset + info.size > len(bits):
-                # Stop unpacking if we ran out of bytes to
-                # unpack. Note that this condition will never trigger
-                # if `allow_truncated` is not `True` because of the
-                # sanity check above.
-                return
+            size = info.size
 
             if isinstance(info, _Padding):
-                pass
+                reader.skip(size)
+                position += size
+                continue
+
+            present = min(size, available_bits - position)
+
+            if present < size and not allow_truncated:
+                raise Error(
+                    "unpack requires at least {} bits to unpack (got {})".format(
+                        self._number_of_bits_to_unpack,
+                        available_bits))
+
+            if self._byte_order == "<" and not isinstance(
+                    info, (_Raw, _Text)):
+                value = self._unpack_little_endian(
+                    info, reader, size, present, offset + position)
             else:
-                # Reverse bytes order for least significant byte
-                # first.
-                if self._byte_order == ">" or isinstance(info, (_Raw, _Text)):
-                    value_bits = bits[offset:offset + info.size]
-                else:
-                    value_bits_tmp = bits[offset:offset + info.size]
-                    aligned_offset = (info.size - ((offset + info.size) % 8))
-                    value_bits = ''
+                raw_value = reader.read(present)
 
-                    while aligned_offset > 0:
-                        value_bits += value_bits_tmp[aligned_offset:aligned_offset + 8]
-                        value_bits_tmp = value_bits_tmp[:aligned_offset]
-                        aligned_offset -= 8
+                if present < size:
+                    # Zero fill the missing least significant tail bits.
+                    raw_value <<= size - present
 
-                    value_bits += value_bits_tmp
+                value = self._unpack_value(info, raw_value, size)
 
-                # Reverse the bit order in little endian values.
-                if info.endianness == "<":
-                    value_bits = value_bits[::-1]
+            yield info, value
+            position += size
 
-                yield info, info.unpack(value_bits)
+    def _unpack_little_endian(self, info, reader, size, present,
+                              absolute_start):
+        stored = reader.read(present)
 
-            offset += info.size
+        # Byte slots are anchored to absolute byte boundaries, matching
+        # the packing side, so values survive reads at unaligned bit
+        # offsets. At a byte aligned start this is identical to the
+        # historical behavior.
+        aligned_offset = size - (8 - (absolute_start % 8))
+        slots = []
+        slot_length = size
+        current = aligned_offset
+
+        while current > 0:
+            group_length = slot_length - current
+            slots.append(group_length)
+            slot_length = current
+            current -= 8
+
+        slots.append(slot_length)
+
+        # Slots are in storage order; concatenating them in reverse
+        # rebuilds the logical value. Missing tail bits are zero filled.
+        logical = 0
+        field_start = size
+
+        for slot_length in reversed(slots):
+            field_start -= slot_length
+            take = min(slot_length, max(present - field_start, 0))
+
+            if take:
+                high = present - 1 - field_start
+                low = high - take + 1
+                group = (stored >> low) & ((1 << take) - 1)
+                logical = (logical << take) | group
+
+        if present < size:
+            logical <<= size - present
+
+        # Bit order reversal happens after the byte order rebuild.
+        if info.endianness == "<":
+            logical = _reverse_bits(logical, size)
+
+        return self._unpack_value(info, logical, size, skip_bit_endian=True)
+
+    def _unpack_value(self, info, raw_value, size, skip_bit_endian=False):
+        if isinstance(info, (_Raw, _Text)):
+            if not skip_bit_endian and info.endianness == "<":
+                raw_value = _reverse_bits(raw_value, size)
+
+            rest = size % 8
+
+            if rest:
+                # Left align the field bits and zero pad up to the next
+                # byte boundary.
+                raw_value <<= 8 - rest
+
+            byte_size = (size + 7) // 8
+            packed = raw_value.to_bytes(byte_size, 'big')
+
+            if isinstance(info, _Raw):
+                return packed
+
+            return packed.decode(info.encoding, info.errors)
+
+        if not skip_bit_endian and info.endianness == "<":
+            raw_value = _reverse_bits(raw_value, size)
+
+        if isinstance(info, _SignedInteger):
+            if raw_value & (1 << (size - 1)):
+                raw_value -= 1 << size
+
+        if isinstance(info, _Boolean):
+            return bool(raw_value)
+
+        if isinstance(info, _Float):
+            return info.unpack(format(raw_value, '0{}b'.format(size)))
+
+        return raw_value
 
     def pack_into_any(self, buf, offset, data, **kwargs):
         fill_padding = kwargs.get('fill_padding', True)
