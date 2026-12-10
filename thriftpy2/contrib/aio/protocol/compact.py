@@ -4,7 +4,10 @@ from struct import unpack
 from typing import TYPE_CHECKING, Any, cast
 
 from thriftpy2.protocol.exc import TProtocolException
-from thriftpy2.thrift import TException, TPayload, TType
+from thriftpy2.thrift import (
+    TException, TPayload, TType, annotate_decoded_error,
+    annotate_struct_error, commit_fields, restore_fields, snapshot_fields,
+    struct_field_names)
 from thriftpy2.protocol.compact import (
     from_zig_zag,
     CompactType,
@@ -145,34 +148,50 @@ class TAsyncCompactProtocol(_TCompactProtocolBase, TAsyncProtocolBase):
         return (await self._read_byte()) == CompactType.TRUE
 
     async def read_struct(self, obj: TPayload) -> None:
+        """Read a struct into ``obj`` without exposing a partial result.
+
+        Values are collected first and published only after the struct
+        terminator has been read; on failure the object keeps its previous
+        state and the original exception propagates. Fields absent from
+        the wire reset to their IDL default so values from an earlier
+        record cannot leak into a later read.
+        """
+        spec = obj.thrift_spec
+        field_names = struct_field_names(spec)
+        previous = snapshot_fields(obj, field_names)
+        values = {}
         self._read_struct_begin()
-        while True:
-            fname, ftype, fid = await self._read_field_begin()
-            if ftype == TType.STOP:
-                break
+        try:
+            while True:
+                fname, ftype, fid = await self._read_field_begin()
+                if ftype == TType.STOP:
+                    break
 
-            if fid not in obj.thrift_spec:
-                await self.skip(ftype)
-                continue
-
-            try:
-                field = obj.thrift_spec[fid]
-            except IndexError:
-                await self.skip(ftype)
-                raise
-            else:
-                if field is not None and \
-                        (ftype == field[0]
-                         or (ftype in BIN_TYPES
-                             and field[0] in BIN_TYPES)):
+                field = spec.get(fid)
+                if field is None:
+                    await self.skip(ftype)
+                elif (ftype == field[0]
+                      or (ftype in BIN_TYPES
+                          and field[0] in BIN_TYPES)):
                     fname = field[1]
-                    fspec = field[2]
-                    val = await self._read_val(field[0], fspec)
-                    setattr(obj, fname, val)
+                    fspec = field[2] if len(field) > 3 else None
+                    try:
+                        values[fname] = await self._read_val(
+                            field[0], fspec)
+                    except Exception as exc:
+                        annotate_decoded_error(
+                            exc, obj.__class__.__name__, fid, fname)
+                        raise
                 else:
                     await self.skip(ftype)
-            self._read_field_end()
-        self._read_struct_end()
+                self._read_field_end()
+            self._read_struct_end()
+        except Exception as exc:
+            annotate_struct_error(exc, obj.__class__.__name__)
+            restore_fields(obj, previous)
+            raise
+
+        commit_fields(obj, field_names, values)
 
     async def _read_val(self, ttype: int, spec: Any = None) -> Any:
         if ttype == TType.BOOL:

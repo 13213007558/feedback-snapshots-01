@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import copy
 import functools
 import linecache
 import types
@@ -27,6 +28,7 @@ DefaultSpec: TypeAlias = list[tuple[str, Any]]
 ProcessInResult: TypeAlias = tuple[str, int, Any, Callable | None]
 
 
+
 def args_to_kwargs(thrift_spec: ThriftSpec, *args: Any,
                    **kwargs: Any) -> dict[str, Any]:
     # Positional arguments follow the IDL declaration order (the order of
@@ -39,6 +41,121 @@ def args_to_kwargs(thrift_spec: ThriftSpec, *args: Any,
         if required and arg_name not in kwargs:
             raise ValueError(arg_name)
     return kwargs
+
+
+def _is_immutable(value: Any) -> bool:
+    return value is None or isinstance(
+        value, (bool, int, float, str, bytes, tuple, frozenset))
+
+
+def _copy_default(value: Any) -> Any:
+    """Return a per-instance copy of a mutable default."""
+    return value if _is_immutable(value) else copy.deepcopy(value)
+
+
+def default_for(cls_spec: DefaultSpec | None, name: str,
+                fallback: Any = None) -> Any:
+    """Return a fresh copy of the declared default of a field.
+
+    ``fallback`` is returned when the field has no ``default_spec`` entry.
+    Mutable defaults are copied so assigning one to a decoded struct does
+    not share a container with the class or with other instances.
+    """
+    if cls_spec:
+        for field_name, value in cls_spec:
+            if field_name == name:
+                return _copy_default(value)
+    return fallback
+
+
+_MISSING = object()
+
+
+def struct_field_names(thrift_spec: ThriftSpec) -> set[str]:
+    """Names of every field declared by a payload class."""
+    return {entry[1] for entry in thrift_spec.values()}
+
+
+def snapshot_fields(obj: Any, names: set[str]) -> dict[str, Any]:
+    """Capture the current value of each named field.
+
+    Fields that are not set are recorded as ``_MISSING`` so a rollback can
+    remove an attribute the failed read would otherwise have left behind.
+    """
+    values = obj.__dict__
+    return {name: values.get(name, _MISSING) for name in names}
+
+
+def restore_fields(obj: Any, previous: dict[str, Any]) -> None:
+    """Restore a struct to the state captured by `snapshot_fields`.
+
+    Errors raised while restoring are ignored: the caller is already
+    propagating the failure that triggered the rollback.
+    """
+    values = obj.__dict__
+    for name, value in previous.items():
+        try:
+            if value is _MISSING:
+                values.pop(name, None)
+            else:
+                values[name] = value
+        except Exception:
+            pass
+
+
+def commit_fields(obj: Any, names: set[str],
+                  values: dict[str, Any]) -> None:
+    """Publish the result of a successful read.
+
+    Fields reported on the wire take their new values; fields absent from
+    the wire fall back to their IDL default (``None`` for optional fields
+    declared without a value). Readers therefore never observe a struct
+    populated by an earlier record, and a struct whose fields are all
+    absent resets entirely instead of keeping stale values.
+    """
+    fields = obj.__dict__
+    defaults = getattr(obj, 'default_spec', None)
+    if defaults is None:
+        # Classes without a declared default_spec (for example hand-written
+        # payloads) have nothing to reset absent fields to.
+        for name, value in values.items():
+            fields[name] = value
+        return
+    for name in names:
+        if name in values:
+            fields[name] = values[name]
+        else:
+            fields[name] = default_for(defaults, name)
+
+
+def annotate_struct_error(exc: BaseException, cls_name: str) -> None:
+    """Record the struct whose payload could not be decoded when the
+    failure happened outside a specific field (for example while reading
+    the next field header)."""
+    if not hasattr(exc, 'struct_name'):
+        try:
+            exc.struct_name = cls_name
+        except Exception:
+            pass
+
+
+def annotate_decoded_error(exc: BaseException, cls_name: str, fid: int,
+                           field_name: str) -> None:
+    """Attach the failing struct member to an exception raised while
+    decoding it, without hiding its original type or message.
+
+    The innermost member wins: once a failure is attributed to a field,
+    the enclosing structs keep that attribution, so diagnostics point at
+    the actual member that could not be decoded.
+    """
+    if hasattr(exc, 'struct_name'):
+        return
+    for attr, value in (('struct_name', cls_name), ('fid', fid),
+                        ('field', field_name)):
+        try:
+            setattr(exc, attr, value)
+        except Exception:
+            pass
 
 
 def parse_spec(ttype: int, spec: Any = None) -> str | None:
@@ -72,6 +189,9 @@ def init_func_generator(cls: type,
         def __init__(self, name='Alice', number=None):
             self.name = name
             self.number = number
+
+    Mutable defaults declared in the IDL (lists, sets, maps, structs) are
+    copied per instance, so two objects never share the same container.
     """
     if not spec:
         def __init__(self):
@@ -80,9 +200,18 @@ def init_func_generator(cls: type,
 
     varnames, defaults = zip(*spec, strict=True)
 
-    args = ', '.join(map('{0[0]}={0[1]!r}'.format, spec))
-    init = f"def __init__(self, {args}):\n"
-    init += "\n".join(map('    self.{0} = {0}'.format, varnames))
+    args = ', '.join(
+        f'{name}=_defaults[{index}]'
+        for index, name in enumerate(varnames))
+    assign = []
+    for index, name in enumerate(varnames):
+        if _is_immutable(defaults[index]):
+            assign.append(f'    self.{name} = {name}')
+        else:
+            assign.append(
+                f'    self.{name} = _copy_default(_defaults[{index}])'
+                f' if {name} is _defaults[{index}] else {name}')
+    init = f"def __init__(self, {args}):\n" + "\n".join(assign)
 
     name = f'<generated {cls.__name__}.__init__>'
     code = compile(init, name, 'exec')
@@ -92,7 +221,9 @@ def init_func_generator(cls: type,
     # better understand our generated code.
     linecache.cache[name] = (len(init), None, init.splitlines(True), name)
 
-    return types.FunctionType(func, {}, argdefs=defaults)
+    return types.FunctionType(
+        func, {'_defaults': defaults, '_copy_default': copy.deepcopy},
+        argdefs=defaults)
 
 
 class TType:
@@ -154,7 +285,7 @@ class TPayloadMeta(type):
     def __new__(cls, name: str, bases: tuple[type, ...],
                 attrs: dict[str, Any]) -> TPayloadMeta:
         if "default_spec" in attrs:
-            spec = attrs.pop("default_spec")
+            spec = attrs["default_spec"]
             attrs["__init__"] = init_func_generator(cls, spec)
         return super().__new__(cls, name, bases, attrs)
 
@@ -165,6 +296,7 @@ def gen_init(cls: type, thrift_spec: ThriftSpec | None = None,
         cls.thrift_spec = thrift_spec
 
     if default_spec is not None:
+        cls.default_spec = default_spec
         cls.__init__ = init_func_generator(cls, default_spec)
     return cls
 

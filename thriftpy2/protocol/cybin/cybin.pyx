@@ -7,7 +7,9 @@ from libc.stdint cimport int16_t, int32_t, int64_t
 from libc.string cimport memcpy
 from cpython cimport bool, PyObject_GetBuffer, PyBuffer_Release, PyBUF_ANY_CONTIGUOUS, PyBUF_SIMPLE
 
-from thriftpy2.thrift import TDecodeException
+from thriftpy2.thrift import (
+    TDecodeException, annotate_decoded_error, annotate_struct_error,
+    commit_fields, restore_fields, snapshot_fields, struct_field_names)
 from thriftpy2.transport.cybase cimport CyTransportBase, STACK_STRING_LEN
 
 # How deep structs and containers may nest, the outermost struct included,
@@ -197,39 +199,59 @@ cdef inline write_dict(CyTransportBase buf, object val, spec, int budget):
 
 cdef inline read_struct(CyTransportBase buf, obj, decode_response,
                         strict_decode, int budget):
+    """Decode a struct into a temporary dict, then publish it at once.
+
+    A failure restores the object's prior field values so a partially
+    decoded record never becomes visible to later readers. Fields absent
+    from the wire reset to their IDL default.
+    """
     cdef dict field_specs = obj.thrift_spec
     cdef int fid
     cdef TType field_type, ttype
     cdef tuple field_spec
     cdef str name
-
+    cdef set field_names = struct_field_names(field_specs)
+    cdef dict previous = snapshot_fields(obj, field_names)
+    cdef dict values = {}
     check_depth(budget, " while reading a Thrift struct")
     budget -= 1
-    while True:
-        field_type = <TType>read_i08(buf)
-        if field_type == T_STOP:
-            break
+    try:
+        while True:
+            field_type = <TType>read_i08(buf)
+            if field_type == T_STOP:
+                break
 
-        fid = read_i16(buf)
-        if fid not in field_specs:
-            c_skip(buf, field_type, budget)
-            continue
+            fid = read_i16(buf)
+            field_spec = field_specs.get(fid)
+            if field_spec is None:
+                c_skip(buf, field_type, budget)
+                continue
 
-        field_spec = field_specs[fid]
-        ttype = field_spec[0]
-        if field_type != ttype and not (ttype in BIN_TYPES and field_type in BIN_TYPES):
-            c_skip(buf, field_type, budget)
-            continue
+            ttype = field_spec[0]
+            if field_type != ttype and not (ttype in BIN_TYPES and field_type in BIN_TYPES):
+                c_skip(buf, field_type, budget)
+                continue
 
-        name = field_spec[1]
-        if len(field_spec) <= 3:
-            spec = None
-        else:
-            spec = field_spec[2]
+            name = field_spec[1]
+            if len(field_spec) <= 3:
+                container_spec = None
+            else:
+                container_spec = field_spec[2]
 
-        setattr(obj, name, c_read_val(buf, ttype, spec, decode_response,
-                                      strict_decode, budget))
+            try:
+                values[name] = c_read_val(
+                    buf, ttype, container_spec, decode_response,
+                    strict_decode, budget)
+            except Exception as exc:
+                annotate_decoded_error(
+                    exc, obj.__class__.__name__, fid, name)
+                raise
+    except Exception as exc:
+        annotate_struct_error(exc, obj.__class__.__name__)
+        restore_fields(obj, previous)
+        raise
 
+    commit_fields(obj, field_names, values)
     return obj
 
 

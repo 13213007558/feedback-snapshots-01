@@ -1,7 +1,9 @@
 import struct
 from typing import Any
 
-from ..thrift import TType
+from ..thrift import (
+    TType, annotate_decoded_error, annotate_struct_error, commit_fields,
+    restore_fields, snapshot_fields, struct_field_names)
 
 from .exc import TProtocolException
 from .base import TProtocolBase
@@ -332,35 +334,62 @@ def read_val(inbuf, ttype, spec: Any = None, decode_response=True,
 
 def read_struct(inbuf, obj, decode_response=True, strict_decode=False,
                 budget=DEFAULT_MAX_DEPTH):
+    """Read a struct into ``obj`` without leaving it half-populated.
+
+    The wire fields are decoded into a temporary dict first. Only when the
+    whole payload has been consumed does the object get the new values;
+    fields absent from the wire are reset to their IDL defaults. If any
+    part fails, the object is restored to its previous state and the
+    original exception is raised, so a later read never inherits values
+    from the failed record.
+    """
     check_depth(budget, " while reading a Thrift struct")
     budget -= 1
-    while True:
-        f_type, fid = read_field_begin(inbuf)
-        if f_type == TType.STOP:
-            break
+    spec = obj.thrift_spec
+    field_names = struct_field_names(spec)
+    previous = snapshot_fields(obj, field_names)
+    values: dict[str, Any] = {}
+    try:
+        while True:
+            f_type, fid = read_field_begin(inbuf)
+            if f_type == TType.STOP:
+                break
 
-        if fid not in obj.thrift_spec:
-            skip(inbuf, f_type, budget)
-            continue
-
-        if len(obj.thrift_spec[fid]) == 3:
-            sf_type, f_name, f_req = obj.thrift_spec[fid]
-            f_container_spec = None
-        else:
-            sf_type, f_name, f_container_spec, f_req = obj.thrift_spec[fid]
-
-        # STRING and BINARY are interchangeable on the wire, anything else
-        # that does not match the spec is skipped.
-        if f_type != sf_type:
-            if f_type in BIN_TYPES and sf_type in BIN_TYPES:
-                f_type = sf_type
-            else:
+            entry = spec.get(fid)
+            if entry is None:
                 skip(inbuf, f_type, budget)
                 continue
 
-        setattr(obj, f_name,
-                read_val(inbuf, f_type, f_container_spec, decode_response,
-                         strict_decode, budget))
+            if len(entry) == 3:
+                sf_type, f_name, f_req = entry
+                f_container_spec = None
+            else:
+                sf_type, f_name, f_container_spec, f_req = entry
+
+            # STRING and BINARY are interchangeable on the wire, anything
+            # else that does not match the spec is skipped.
+            if f_type != sf_type:
+                if f_type in BIN_TYPES and sf_type in BIN_TYPES:
+                    f_type = sf_type
+                else:
+                    skip(inbuf, f_type, budget)
+                    continue
+
+            try:
+                values[f_name] = read_val(
+                    inbuf, f_type, f_container_spec, decode_response,
+                    strict_decode, budget)
+            except Exception as exc:
+                annotate_decoded_error(
+                    exc, obj.__class__.__name__, fid, f_name)
+                raise
+    except Exception as exc:
+        annotate_struct_error(exc, obj.__class__.__name__)
+        restore_fields(obj, previous)
+        raise
+
+    commit_fields(obj, field_names, values)
+    return obj
 
 
 def skip(inbuf, ftype, budget=DEFAULT_MAX_DEPTH):
