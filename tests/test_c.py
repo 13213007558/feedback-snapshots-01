@@ -547,6 +547,125 @@ class CTest(unittest.TestCase):
             self.assertEqual(unpacked_2, decoded)
             self.assertEqual(unpacked_3, decoded)
 
+    def test_trailing_padding_missing(self):
+        """Missing declared padding is an error, not a valid last value.
+
+        """
+
+        if not is_cpython_3():
+            return
+
+        fmt = 'u8p8'
+        data = b'\x12'
+        names = ['a']
+        cf = bitstruct.c.compile(fmt)
+        cf_dict = bitstruct.c.compile(fmt, names)
+
+        for unpack in [lambda: bitstruct.c.unpack(fmt, data),
+                       lambda: cf.unpack(data),
+                       lambda: bitstruct.c.unpack_from(fmt, data, 0),
+                       lambda: cf.unpack_from(data, 0),
+                       lambda: bitstruct.c.unpack_dict(fmt, names, data),
+                       lambda: cf_dict.unpack(data),
+                       lambda: bitstruct.c.unpack_from_dict(
+                           fmt, names, data, 0),
+                       lambda: cf_dict.unpack_from(data, 0)]:
+            with self.assertRaises(ValueError):
+                unpack()
+
+        # With truncation allowed, only complete fields are returned.
+        self.assertEqual(bitstruct.c.unpack(fmt, data, allow_truncated=True),
+                         (0x12, ))
+        self.assertEqual(cf.unpack(data, allow_truncated=True), (0x12, ))
+        self.assertEqual(cf.unpack_from(data, 8, allow_truncated=True), ())
+        self.assertEqual(cf_dict.unpack_from(data, 8, allow_truncated=True),
+                         {})
+        self.assertEqual(bitstruct.c.unpack_from_dict(
+            fmt, names, data, 8, allow_truncated=True), {})
+
+    def test_padding_at_offset(self):
+        """Padding must be counted from the given bit offset.
+
+        """
+
+        if not is_cpython_3():
+            return
+
+        # The value fits at offset 4, but the declared padding does not.
+        with self.assertRaises(ValueError):
+            bitstruct.c.unpack_from('u8p8', b'\x00', 4)
+
+        # The value itself is cut off at offset 8.
+        with self.assertRaises(ValueError):
+            bitstruct.c.unpack_from('u8p8', b'\x00', 8)
+
+        self.assertEqual(
+            bitstruct.c.compile('u8p8').unpack_from(
+                b'\x00', 8, allow_truncated=True),
+            ())
+
+        # A complete record at a non-byte aligned offset.
+        self.assertEqual(
+            bitstruct.c.compile('u4p4u8p8').unpack_from(
+                b'\x00\x12\x34\x00', 4),
+            (0, 35))
+
+    def test_compiled_dict_unpack_from_arguments(self):
+        """The compiled dict entry accepts offset and allow_truncated.
+
+        """
+
+        if not is_cpython_3():
+            return
+
+        cf = bitstruct.c.compile('u4u4', ['a', 'b'])
+        self.assertEqual(cf.unpack_from(b'\x12\x34', 4), {'a': 2, 'b': 3})
+        self.assertEqual(cf.unpack_from(b'\x12\x34', offset=4),
+                         {'a': 2, 'b': 3})
+        self.assertEqual(cf.unpack_from(b'\x12\x34', offset=8,
+                                        allow_truncated=True), {'a': 3, 'b': 4})
+        self.assertEqual(cf.unpack_from(b'\x12\x34', 8, True), {'a': 3, 'b': 4})
+
+        with self.assertRaises(ValueError):
+            cf.unpack_from(b'\x12\x34', 9)
+
+    def test_compiled_dict_pack_into_arguments(self):
+        """The compiled dict pack_into accepts offset as the second argument.
+
+        """
+
+        if not is_cpython_3():
+            return
+
+        cf = bitstruct.c.compile('u4u4', ['a', 'b'])
+        data = {'a': 1, 'b': 2}
+
+        actual = bytearray(b'\xff\xff')
+        cf.pack_into(actual, 4, data)
+        self.assertEqual(actual, b'\xf1/')
+
+        actual = bytearray(b'\xff\xff')
+        cf.pack_into(actual, offset=4, data=data)
+        self.assertEqual(actual, b'\xf1/')
+
+        actual = bytearray(b'\xff\xff')
+        cf.pack_into(offset=4, data=data, buf=actual)
+        self.assertEqual(actual, b'\xf1/')
+
+    def test_text_decode_error(self):
+        """Text decoding errors are raised from the C extension.
+
+        """
+
+        if not is_cpython_3():
+            return
+
+        with self.assertRaises(UnicodeDecodeError):
+            bitstruct.c.unpack('t8', b'\xff')
+
+        with self.assertRaises(UnicodeDecodeError):
+            bitstruct.c.compile('t8').unpack(b'\xff')
+
     def test_compile_formats(self):
         if not is_cpython_3():
             return

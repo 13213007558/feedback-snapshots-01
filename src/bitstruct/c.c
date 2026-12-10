@@ -559,7 +559,9 @@ static PyObject *unpack_text(struct bitstream_reader_t *self_p,
     }
 
     bitstream_reader_read_bytes(self_p, buf_p, number_of_bytes);
-    value_p = PyUnicode_FromStringAndSize((const char *)buf_p, number_of_bytes);
+    value_p = PyUnicode_DecodeUTF8((const char *)buf_p,
+                                   number_of_bytes,
+                                   "strict");
     PyMem_RawFree(buf_p);
 
     return (value_p);
@@ -1048,28 +1050,40 @@ static PyObject *unpack(struct info_t *info_p,
     PyObject *value_p;
     Py_buffer view = {NULL, NULL};
     int i;
-    int tmp;
     int produced_args;
     int res;
     int allow_truncated;
     int num_result_fields;
+    long long number_of_bits_left;
+    long long field_bits_left;
 
     res = PyObject_GetBuffer(data_p, &view, PyBUF_C_CONTIGUOUS);
     if (res == -1) {
         return (NULL);
     }
 
+    number_of_bits_left = ((long long)view.len * 8) - offset;
+
+    if (number_of_bits_left < 0) {
+        number_of_bits_left = 0;
+    }
+
     allow_truncated = PyObject_IsTrue(allow_truncated_p);
+
+    if (allow_truncated < 0) {
+        goto exit;
+    }
 
     if (allow_truncated) {
         num_result_fields = 0;
-        tmp = 0;
+        field_bits_left = number_of_bits_left;
+
         for (i = 0; i < info_p->number_of_fields; i++) {
-            if (view.len*8 < tmp + info_p->fields[i].number_of_bits) {
+            if (field_bits_left < info_p->fields[i].number_of_bits) {
                 break;
             }
 
-            tmp += info_p->fields[i].number_of_bits;
+            field_bits_left -= info_p->fields[i].number_of_bits;
 
             if (!info_p->fields[i].is_padding) {
                 ++num_result_fields;
@@ -1079,7 +1093,7 @@ static PyObject *unpack(struct info_t *info_p,
     else {
         num_result_fields = info_p->number_of_non_padding_fields;
 
-        if (view.len < ((info_p->number_of_bits + offset + 7) / 8)) {
+        if (number_of_bits_left < info_p->number_of_bits) {
             PyErr_SetString(PyExc_ValueError, "Short data.");
             goto exit;
         }
@@ -1100,21 +1114,31 @@ static PyObject *unpack(struct info_t *info_p,
             break;
         }
 
+        if (number_of_bits_left < info_p->fields[i].number_of_bits) {
+            break;
+        }
+
+        number_of_bits_left -= info_p->fields[i].number_of_bits;
         value_p = info_p->fields[i].unpack(&reader, &info_p->fields[i]);
 
-        if (value_p != NULL) {
-            PyTuple_SET_ITEM(unpacked_p, produced_args, value_p);
-            produced_args++;
+        if (value_p == NULL) {
+            if (PyErr_Occurred() != NULL) {
+                break;
+            }
+
+            /* Padding has no value. */
+            continue;
         }
+
+        PyTuple_SET_ITEM(unpacked_p, produced_args, value_p);
+        produced_args++;
     }
 
-    /*
- out1:
     if (PyErr_Occurred() != NULL) {
         Py_DECREF(unpacked_p);
         unpacked_p = NULL;
     }
-    */
+
 exit:
     PyBuffer_Release(&view);
     return (unpacked_p);
@@ -1477,6 +1501,7 @@ static PyObject *unpack_dict(struct info_t *info_p,
     int res;
     int produced_args;
     int allow_truncated;
+    long long number_of_bits_left;
 
     if (PyList_GET_SIZE(names_p) < info_p->number_of_non_padding_fields) {
         PyErr_SetString(PyExc_ValueError, "Too few names.");
@@ -1496,9 +1521,19 @@ static PyObject *unpack_dict(struct info_t *info_p,
         goto out1;
     }
 
+    number_of_bits_left = ((long long)view.len * 8) - offset;
+
+    if (number_of_bits_left < 0) {
+        number_of_bits_left = 0;
+    }
+
     allow_truncated = PyObject_IsTrue(allow_truncated_p);
 
-    if (!allow_truncated && view.len < ((info_p->number_of_bits + offset + 7) / 8)) {
+    if (allow_truncated < 0) {
+        goto out1;
+    }
+
+    if (!allow_truncated && number_of_bits_left < info_p->number_of_bits) {
         PyErr_SetString(PyExc_ValueError, "Short data.");
 
         goto out1;
@@ -1509,12 +1544,19 @@ static PyObject *unpack_dict(struct info_t *info_p,
     produced_args = 0;
 
     for (i = 0; i < info_p->number_of_fields; i++) {
-        if (view.len*8 < reader.bit_offset + info_p->fields[i].number_of_bits)
+        if (number_of_bits_left < info_p->fields[i].number_of_bits) {
             break;
+        }
 
+        number_of_bits_left -= info_p->fields[i].number_of_bits;
         value_p = info_p->fields[i].unpack(&reader, &info_p->fields[i]);
 
         if (value_p != NULL) {
+            if (PyErr_Occurred() != NULL) {
+                Py_DECREF(value_p);
+                break;
+            }
+
             PyDict_SetItem(unpacked_p,
                            PyList_GET_ITEM(names_p, produced_args),
                            value_p);
@@ -2294,8 +2336,8 @@ static PyObject *m_compiled_format_dict_pack_into(
     int res;
     static char *keywords[] = {
         "buf",
-        "data",
         "offset",
+        "data",
         NULL
     };
 
@@ -2304,8 +2346,8 @@ static PyObject *m_compiled_format_dict_pack_into(
                                       "OOO",
                                       &keywords[0],
                                       &buf_p,
-                                      &data_p,
-                                      &offset_p);
+                                      &offset_p,
+                                      &data_p);
 
     if (res == 0) {
         return (NULL);
@@ -2314,8 +2356,8 @@ static PyObject *m_compiled_format_dict_pack_into(
     return (pack_into_dict(self_p->info_p,
                            self_p->names_p,
                            buf_p,
-                           data_p,
-                           offset_p));
+                           offset_p,
+                           data_p));
 }
 
 static PyObject *m_compiled_format_dict_unpack_from(
@@ -2330,6 +2372,7 @@ static PyObject *m_compiled_format_dict_unpack_from(
     static char *keywords[] = {
         "data",
         "offset",
+        "allow_truncated",
         NULL
     };
 
