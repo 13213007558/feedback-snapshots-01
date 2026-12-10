@@ -182,7 +182,8 @@ class WOFF2Reader(SFNTReader):
 
     def __getitem__(self, tag):
         """Fetch the raw table data. Reconstruct transformed tables."""
-        entry = self.tables[Tag(tag)]
+        tag = Tag(tag)
+        entry = self.tables[tag]
         if not hasattr(entry, "data"):
             if entry.transformed:
                 entry.data = self.reconstructTable(tag)
@@ -206,10 +207,24 @@ class WOFF2Reader(SFNTReader):
             raise TTLibError("transform for table '%s' is unknown" % tag)
         return data
 
+    def _prepareGlyfFont(self):
+        """Load tables that determine glyph count and names into ``ttFont``."""
+        for name in ("maxp", "MAXP", "head", "post"):
+            if name in self.tables and not self.ttFont.isLoaded(name):
+                try:
+                    self._decompileTable(name)
+                except Exception:
+                    log.debug("could not load '%s' before decoding 'glyf'", name)
+        try:
+            self.ttFont.getGlyphOrder()
+        except Exception:
+            log.debug("could not resolve glyph names before decoding 'glyf'")
+
     def _reconstructGlyf(self, data, padding=None):
         """Return recostructed glyf table data, and set the corresponding loca's
         locations. Optionally pad glyph offsets to the specified number of bytes.
         """
+        self._prepareGlyfFont()
         self.ttFont["loca"] = WOFF2LocaTable()
         glyfTable = self.ttFont["glyf"] = WOFF2GlyfTable()
         glyfTable.reconstruct(data, self.ttFont)
@@ -218,12 +233,120 @@ class WOFF2Reader(SFNTReader):
         data = glyfTable.compile(self.ttFont)
         return data
 
+    def _getGlyfTable(self, tag="glyf"):
+        """Decode the transformed 'glyf' table once and return the table object.
+
+        This does not require every glyph to be complete: healthy glyphs are
+        available through the returned mapping and damaged ones are described
+        in ``glyfTable.errors``.  Callers that need complete table bytes must
+        go through ``reconstructTable``/``__getitem__``, which refuse to emit a
+        partial table.
+        """
+        tag = Tag(tag)
+        glyfTable = self.ttFont.get(tag)
+        if (
+            glyfTable is None
+            or not isinstance(glyfTable, WOFF2GlyfTable)
+            or not hasattr(glyfTable, "glyphs")
+        ):
+            # Load the tables that describe glyph count and names first, so
+            # glyphs are reported under their real names rather than the
+            # synthetic glyph000NN fallback.  Failures here are non-fatal:
+            # decoding can still proceed with generated names.
+            self._prepareGlyfFont()
+            locaTag = "LOCA" if tag == "GLYF" and "LOCA" in self.tables else "loca"
+            self.ttFont[locaTag] = WOFF2LocaTable()
+            glyfTable = self.ttFont[tag] = WOFF2GlyfTable()
+            entry = self.tables[tag]
+            glyfTable.reconstruct(
+                entry.loadData(self.transformBuffer), self.ttFont
+            )
+        return glyfTable
+
+    def getTableObject(self, tag):
+        """Return a decoded table object for partial/table-level access.
+
+        Only ``glyf`` has an object representation that can be exposed while
+        some glyphs are incomplete.  Other tags return ``None`` and follow the
+        normal byte-reconstruction path.
+        """
+        tag = Tag(tag)
+        if tag in ("glyf", "GLYF") and tag in self.tables:
+            if self.tables[tag].transformed:
+                return self._getGlyfTable(tag)
+        return None
+
+    def getGlyphNames(self):
+        """Return all glyph names encoded in the transformed 'glyf' table.
+
+        Only the glyph count from the transformed header is needed, so this
+        does not decode any outline.  Damaged glyphs are still listed; use
+        :meth:`getGlyphPreview` for their status.
+        """
+        entry = self.tables[Tag("glyf")]
+        data = entry.loadData(self.transformBuffer)
+        if len(data) < woff2GlyfTableFormatSize:
+            raise TTLibError("not enough 'glyf' data")
+        header = sstruct.unpack(woff2GlyfTableFormat, data[:woff2GlyfTableFormatSize])
+        numGlyphs = header["numGlyphs"]
+        # Load name sources (post/cmap/maxp) without decoding outlines.
+        self._prepareGlyfFont()
+        try:
+            glyphOrder = self.ttFont.getGlyphOrder()
+        except Exception:
+            glyphOrder = None
+        if glyphOrder is None or len(glyphOrder) != numGlyphs:
+            glyphOrder = [".notdef"]
+            glyphOrder.extend(
+                "glyph%.5d" % i for i in range(1, numGlyphs)
+            )
+        return list(glyphOrder)
+
+    def getGlyphPreview(self):
+        """Return one status entry per glyph, including damaged glyphs.
+
+        Each entry has ``glyphID``, ``glyphName`` and ``status`` (``"ok"``,
+        ``"empty"`` or ``"incomplete"``).  Incomplete entries also carry the
+        ``stream`` and the ``start``/``end`` byte range describing where the
+        glyph's data stops being fully available.  The result does not depend
+        on glyph access order.
+        """
+        return self._getGlyfTable().preview()
+
+    def getGlyphErrors(self):
+        """Return the per-glyph decode errors keyed by glyph name."""
+        return dict(self._getGlyfTable().errors)
+
+    def rebuildGlyph(self, glyphName):
+        """Rebuild a single glyph's outline and return the ``Glyph`` object.
+
+        Unlike a full 'glyf' rebuild this does not require other glyphs to be
+        complete.  If the requested glyph itself is damaged, the stored
+        :class:`WOFF2GlyfDecodeError` is raised so the caller sees exactly
+        which glyph and byte range are affected.  The returned object is the
+        same one used by the glyph set, so repeated calls (in any order) yield
+        stable outlines.
+        """
+        glyfTable = self._getGlyfTable()
+        if glyphName not in glyfTable.glyphs:
+            error = glyfTable.errors.get(glyphName)
+            if error is not None:
+                raise error
+            raise KeyError(glyphName)
+        return glyfTable.glyphs[glyphName]
+
     def _reconstructLoca(self):
         """Return reconstructed loca table data."""
-        if "loca" not in self.ttFont:
-            # make sure glyf is reconstructed first
+        locaTable = self.ttFont.get("loca")
+        if (
+            locaTable is None
+            or not hasattr(locaTable, "locations")
+            or "glyf" not in self.ttFont
+        ):
+            # Make sure glyf is reconstructed (and compiled, which fills in
+            # loca locations) before compiling loca.
             self.tables["glyf"].data = self.reconstructTable("glyf")
-        locaTable = self.ttFont["loca"]
+            locaTable = self.ttFont["loca"]
         data = locaTable.compile(self.ttFont)
         if len(data) != self.tables["loca"].origLength:
             raise TTLibError(
@@ -725,6 +848,115 @@ bboxFormat = """
 woff2OverlapSimpleBitmapFlag = 0x0001
 
 
+class _WOFF2GlyfStreamError(TTLibError):
+    """Internal: a transformed sub-stream ended before a glyph was complete."""
+
+    def __init__(self, message, *, stream, offset, needed=0):
+        super().__init__(message)
+        self.stream = stream
+        self.offset = offset
+        self.needed = needed
+
+
+class WOFF2GlyfDecodeError(TTLibError):
+    """A glyph's transformed data is incomplete or malformed.
+
+    The error is scoped to a single glyph so that one damaged glyph does not
+    prevent its neighbours from being decoded.
+
+    Attributes:
+        glyphID, glyphName: the damaged glyph and its id.
+        stream: the transformed sub-stream ('compositeStream', 'glyphStream',
+            etc.) in which decoding stopped.
+        start, end: the byte range of this glyph that is missing (relative to
+            the start of ``stream``).  ``start == end`` means the glyph ran
+            past the end of the stream.
+        glyphStart, glyphEnd: the byte range this glyph owns in that stream,
+            from where it started consuming to where decoding stopped.  When
+            the glyph's data is entirely missing this equals the missing
+            range.
+    """
+
+    def __init__(
+        self,
+        message,
+        *,
+        glyphID,
+        glyphName,
+        stream,
+        glyphStart,
+        glyphEnd,
+        missingStart,
+        missingEnd,
+    ):
+        super().__init__(message)
+        self.glyphID = glyphID
+        self.glyphName = glyphName
+        self.stream = stream
+        self.glyphStart = glyphStart
+        self.glyphEnd = glyphEnd
+        self.missingStart = missingStart
+        self.missingEnd = missingEnd
+
+    @property
+    def start(self):
+        return self.missingStart
+
+    @property
+    def end(self):
+        return self.missingEnd
+
+    @property
+    def glyphRange(self):
+        return (self.glyphID, self.glyphID)
+
+    def asDict(self):
+        return {
+            "glyphID": self.glyphID,
+            "glyphName": self.glyphName,
+            "stream": self.stream,
+            "start": self.start,
+            "end": self.end,
+            "glyphStart": self.glyphStart,
+            "glyphEnd": self.glyphEnd,
+        }
+
+
+class WOFF2GlyfIncompleteError(TTLibError):
+    """One or more glyphs could not be decoded from the transformed 'glyf' table.
+
+    Attributes ``errors`` maps glyph names to :class:`WOFF2GlyfDecodeError`
+    instances.  The message is stable and lists each affected glyph, so that a
+    partially decodable table is never mistaken for a complete one.
+    """
+
+    def __init__(self, errors, *, tableState="glyf"):
+        self.errors = dict(errors)
+        self.tableState = tableState
+        details = []
+        for glyphName, error in self.errors.items():
+            if error.stream is not None:
+                details.append(
+                    "%s (glyph %d, %s[%d:%d])"
+                    % (
+                        glyphName,
+                        error.glyphID,
+                        error.stream,
+                        error.start,
+                        error.end,
+                    )
+                )
+            else:
+                details.append("%s (glyph %d)" % (glyphName, error.glyphID))
+        message = "cannot rebuild %s: %d glyph%s incomplete: %s" % (
+            tableState,
+            len(self.errors),
+            "" if len(self.errors) == 1 else "s",
+            ", ".join(details),
+        )
+        super().__init__(message)
+
+
 def getKnownTagIndex(tag):
     """Return index of 'tag' in woff2KnownTags list. Return 63 if not found."""
     try:
@@ -846,7 +1078,13 @@ class WOFF2LocaTable(getTableClass("loca")):
 
 
 class WOFF2GlyfTable(getTableClass("glyf")):
-    """Decoder/Encoder for WOFF2 'glyf' table transform."""
+    """Decoder/Encoder for WOFF2 'glyf' table transform.
+
+    Each transformed sub-stream is consumed independently per glyph.  A glyph
+    whose bytes are truncated raises :class:`WOFF2GlyfDecodeError`; the decoder
+    records that error and continues with the remaining glyphs, so healthy
+    glyphs keep the exact outline they would have had in a complete font.
+    """
 
     subStreams = (
         "nContourStream",
@@ -860,6 +1098,7 @@ class WOFF2GlyfTable(getTableClass("glyf")):
 
     def __init__(self, tag=None):
         self.tableTag = Tag(tag or "glyf")
+        self.errors = {}
 
     def reconstruct(self, data, ttFont):
         """Decompile transformed 'glyf' data."""
@@ -867,20 +1106,45 @@ class WOFF2GlyfTable(getTableClass("glyf")):
 
         if inputDataSize < woff2GlyfTableFormatSize:
             raise TTLibError("not enough 'glyf' data")
-        dummy, data = sstruct.unpack2(woff2GlyfTableFormat, data, self)
+        # Keep the caller's buffer as a read-only view: header parsing only
+        # needs a view, and sub-stream slices below share this buffer instead
+        # of copying each remaining tail.
+        data = memoryview(data)
+        header = sstruct.unpack(
+            woff2GlyfTableFormat, data[:woff2GlyfTableFormatSize]
+        )
+        for name, value in header.items():
+            setattr(self, name, value)
+        data = data[woff2GlyfTableFormatSize:]
         offset = woff2GlyfTableFormatSize
-
-        for stream in self.subStreams:
-            size = getattr(self, stream + "Size")
-            setattr(self, stream, data[:size])
-            data = data[size:]
-            offset += size
+        streamSizes = [getattr(self, stream + "Size") for stream in self.subStreams]
+        totalStreamSize = sum(streamSizes)
+        if woff2GlyfTableFormatSize + totalStreamSize > inputDataSize:
+            raise TTLibError(
+                "incorrect size of transformed 'glyf' table: expected %d, received %d bytes"
+                % (woff2GlyfTableFormatSize + totalStreamSize, inputDataSize)
+            )
+        # Slice all sub-streams out of one read-only view.  Slicing the bytes
+        # object in a loop would copy the shrinking remainder once per stream;
+        # with a view each sub-stream costs only its own length.
+        view = data
+        streamStart = 0
+        for stream, size in zip(self.subStreams, streamSizes):
+            setattr(self, stream, view[streamStart : streamStart + size])
+            streamStart += size
+        data = view[totalStreamSize:]
+        offset += totalStreamSize
 
         hasOverlapSimpleBitmap = self.optionFlags & woff2OverlapSimpleBitmapFlag
         self.overlapSimpleBitmap = None
         if hasOverlapSimpleBitmap:
             overlapSimpleBitmapSize = (self.numGlyphs + 7) >> 3
-            self.overlapSimpleBitmap = array.array("B", data[:overlapSimpleBitmapSize])
+            if overlapSimpleBitmapSize > len(data):
+                raise TTLibError("not enough 'glyf' overlap bitmap data")
+            self.overlapSimpleBitmap = array.array(
+                "B", data[:overlapSimpleBitmapSize]
+            )
+            data = data[overlapSimpleBitmapSize:]
             offset += overlapSimpleBitmapSize
 
         if offset != inputDataSize:
@@ -894,7 +1158,7 @@ class WOFF2GlyfTable(getTableClass("glyf")):
         self.bboxBitmap = array.array("B", bboxBitmap)
         self.bboxStream = self.bboxStream[bboxBitmapSize:]
 
-        self.nContourStream = array.array("h", self.nContourStream)
+        self.nContourStream = array.array("h", bytes(self.nContourStream))
         if sys.byteorder != "big":
             self.nContourStream.byteswap()
         assert len(self.nContourStream) == self.numGlyphs
@@ -915,10 +1179,188 @@ class WOFF2GlyfTable(getTableClass("glyf")):
                     % (len(self.glyphOrder), self.numGlyphs)
                 )
 
+        # Per-stream read cursors.  Keeping byte offsets instead of repeatedly
+        # slicing the (potentially large) remaining streams keeps decoding
+        # linear and bounds extra memory to the stream data already unpacked.
+        # The bbox bitmap was already split off above, so the bbox cursor starts
+        # at zero relative to the remaining box data.
+        self._positions = {stream: 0 for stream in self.subStreams}
+        self._streamLengths = {
+            stream: len(getattr(self, stream)) for stream in self._positions
+        }
+
         glyphs = self.glyphs = {}
+        self.errors = {}
+        self._failedStreams = set()
         for glyphID, glyphName in enumerate(self.glyphOrder):
-            glyph = self._decodeGlyph(glyphID)
+            # Reset the per-glyph marker before decoding; it records the
+            # stream/offset of the last read attempted for this glyph.
+            self._failedStream = (None, None)
+            self._glyphStart = dict(self._positions)
+            try:
+                glyph = self._decodeGlyph(glyphID)
+            except WOFF2GlyfDecodeError:
+                raise
+            except (TTLibError, struct.error, IndexError, AssertionError) as e:
+                error = self._makeGlyphError(glyphID, glyphName, e)
+                self.errors[glyphName] = error
+                if isinstance(e, _WOFF2GlyfStreamError):
+                    # Rewind the stream to where this glyph began consuming
+                    # it.  The remaining bytes there cannot be attributed
+                    # safely, so later glyphs must not consume them; they are
+                    # reported as incomplete instead of borrowing data.
+                    self._positions[e.stream] = self._glyphStart.get(
+                        e.stream, self._positions[e.stream]
+                    )
+                    self._failedStreams.add(e.stream)
+                # The bounding box is stored per glyph.  When the glyph's
+                # outline failed before its bbox was consumed, advance over
+                # that slot so the next healthy glyph does not inherit it.
+                if not getattr(self, "_bboxConsumed", False):
+                    try:
+                        hasBBox = self._hasBBoxFlag(glyphID)
+                    except _WOFF2GlyfStreamError:
+                        hasBBox = False
+                    if hasBBox:
+                        if "bboxStream" not in self._failedStreams:
+                            self._positions["bboxStream"] += 8
+                continue
             glyphs[glyphName] = glyph
+
+    @property
+    def isComplete(self):
+        """True when every glyph in the transformed table was decoded."""
+        return not self.errors
+
+    @property
+    def incompleteGlyphs(self):
+        """Mapping of glyph names to :class:`WOFF2GlyfDecodeError`."""
+        return self.errors
+
+    def __getitem__(self, glyphName):
+        error = self.errors.get(glyphName)
+        if error is not None:
+            raise error
+        return super().__getitem__(glyphName)
+
+    def preview(self):
+        """Return one entry per glyph, including damaged glyphs.
+
+        Each entry is a dict with ``glyphID``, ``glyphName``, ``status``
+        (``"ok"``, ``"incomplete"`` or ``"empty"``).  For damaged glyphs the
+        entry also carries the ``stream``, the glyph's own byte range
+        (``glyphStart``/``glyphEnd``) and the missing byte range
+        (``start``/``end``).  The result depends only on the transformed data,
+        not on which glyphs were accessed before.
+        """
+        entries = []
+        for glyphID, glyphName in enumerate(self.glyphOrder):
+            if glyphName in self.errors:
+                error = self.errors[glyphName]
+                entries.append(
+                    {
+                        "glyphID": glyphID,
+                        "glyphName": glyphName,
+                        "status": "incomplete",
+                        "stream": error.stream,
+                        "start": error.start,
+                        "end": error.end,
+                        "glyphStart": error.glyphStart,
+                        "glyphEnd": error.glyphEnd,
+                    }
+                )
+                continue
+            glyph = self.glyphs.get(glyphName)
+            entries.append(
+                {
+                    "glyphID": glyphID,
+                    "glyphName": glyphName,
+                    "status": "empty"
+                    if glyph is None or glyph.numberOfContours == 0
+                    else "ok",
+                }
+            )
+        return entries
+
+    def _checkStreamsAvailable(self, streams):
+        for stream in streams:
+            if stream in self._failedStreams:
+                raise _WOFF2GlyfStreamError(
+                    "not enough '%s' data after an earlier glyph failed" % stream,
+                    stream=stream,
+                    offset=self._positions[stream],
+                )
+
+    def _makeGlyphError(self, glyphID, glyphName, exception):
+        # `offset` is the first byte this glyph failed to read; `glyphStart`
+        # is where the glyph started consuming the same stream.  Reporting both
+        # keeps the damaged byte range distinct from the glyph's own range.
+        stream = getattr(exception, "stream", None)
+        offset = getattr(exception, "offset", None)
+        if stream is None or offset is None:
+            stream, offset = self._failedStream
+        if stream is None:
+            # Not a stream truncation (e.g. a composite without bbox values):
+            # keep the glyph attribution but do not invent a byte range.
+            glyphStart = glyphEnd = missingStart = missingEnd = 0
+            message = "%s: glyph '%s' (id %d) is invalid: %s" % (
+                self.tableTag,
+                glyphName,
+                glyphID,
+                exception,
+            )
+            return WOFF2GlyfDecodeError(
+                message,
+                glyphID=glyphID,
+                glyphName=glyphName,
+                stream=None,
+                glyphStart=glyphStart,
+                glyphEnd=glyphEnd,
+                missingStart=missingStart,
+                missingEnd=missingEnd,
+            )
+        glyphStart = getattr(
+            exception,
+            "glyphStart",
+            self._glyphStart.get(stream, offset),
+        )
+        glyphEnd = max(glyphStart, offset)
+        streamLength = self._streamLengths.get(stream, glyphEnd)
+        glyphEnd = min(glyphEnd, streamLength)
+        missingStart = offset
+        missingEnd = offset + max(
+            1, getattr(exception, "needed", 0) or (streamLength - offset)
+        )
+        message = (
+            "%s: glyph '%s' (id %d) incomplete in '%s': "
+            "glyph range [%d:%d], missing [%d:%d]: %s"
+            % (
+                self.tableTag,
+                glyphName,
+                glyphID,
+                stream,
+                glyphStart,
+                glyphEnd,
+                missingStart,
+                missingEnd,
+                exception,
+            )
+        )
+        return WOFF2GlyfDecodeError(
+            message,
+            glyphID=glyphID,
+            glyphName=glyphName,
+            stream=stream,
+            glyphStart=glyphStart,
+            glyphEnd=glyphEnd,
+            missingStart=missingStart,
+            missingEnd=missingEnd,
+        )
+
+    def compile(self, ttFont):
+        if self.errors:
+            raise WOFF2GlyfIncompleteError(self.errors)
+        return super().compile(ttFont)
 
     def transform(self, ttFont):
         """Return transformed 'glyf' data"""
@@ -957,42 +1399,121 @@ class WOFF2GlyfTable(getTableClass("glyf")):
     def _decodeGlyph(self, glyphID):
         glyph = getTableModule("glyf").Glyph()
         glyph.numberOfContours = self.nContourStream[glyphID]
+        self._bboxConsumed = False
         if glyph.numberOfContours == 0:
             return glyph
         elif glyph.isComposite():
-            self._decodeComponents(glyph)
+            self._decodeComponents(glyph, glyphID)
         else:
-            self._decodeCoordinates(glyph)
+            self._decodeCoordinates(glyph, glyphID)
             self._decodeOverlapSimpleFlag(glyph, glyphID)
         self._decodeBBox(glyphID, glyph)
         return glyph
 
-    def _decodeComponents(self, glyph):
-        data = self.compositeStream
+    def _readStream(self, stream, size):
+        """Consume `size` bytes from a transformed sub-stream.
+
+        Raises _WOFF2GlyfStreamError when the stream ends before the requested
+        bytes, naming the stream and the offset that could not be consumed.
+        Consuming through a cursor (rather than slicing a fresh copy of the
+        whole remaining stream) keeps decoding O(n).
+        """
+        pos = self._positions[stream]
+        end = pos + size
+        data = getattr(self, stream)
+        if end > len(data):
+            if stream != "bboxStream":
+                self._failedStream = (stream, pos)
+            raise _WOFF2GlyfStreamError(
+                "not enough '%s' data: need %d bytes at offset %d, only %d available"
+                % (stream, size, pos, max(0, len(data) - pos)),
+                stream=stream,
+                offset=pos,
+                needed=size,
+            )
+        self._positions[stream] = end
+        return bytes(data[pos:end])
+
+    def _decodeComponents(self, glyph, glyphID):
+        self._checkStreamsAvailable(("compositeStream",))
         glyph.components = []
         more = 1
         haveInstructions = 0
         while more:
             component = getTableModule("glyf").GlyphComponent()
-            more, haveInstr, data = component.decompile(data, self)
+            # Parse the fixed 4-byte prefix to learn the component record
+            # size, then consume the whole record in one step.  A truncated
+            # record is thereby attributed to this glyph and cannot consume
+            # bytes belonging to the next component glyph.
+            data = self._readStream("compositeStream", 4)
+            flags = struct.unpack(">H", data[:2])[0]
+            glyphIDSize = 2
+            if self.extended and flags & _g_l_y_f.GID_IS_24_BIT:
+                glyphIDSize = 3
+            argsSize = 4 if flags & _g_l_y_f.ARG_1_AND_2_ARE_WORDS else 2
+            transformSize = 0
+            if flags & _g_l_y_f.WE_HAVE_A_SCALE:
+                transformSize = 2
+            elif flags & _g_l_y_f.WE_HAVE_AN_X_AND_Y_SCALE:
+                transformSize = 4
+            elif flags & _g_l_y_f.WE_HAVE_A_TWO_BY_TWO:
+                transformSize = 8
+            bodySize = (glyphIDSize - 2) + argsSize + transformSize
+            body = self._readStream("compositeStream", bodySize)
+            more, haveInstr, _ = component.decompile(data + body, self)
             haveInstructions = haveInstructions | haveInstr
             glyph.components.append(component)
-        self.compositeStream = data
         if haveInstructions:
             self._decodeInstructions(glyph)
 
-    def _decodeCoordinates(self, glyph):
-        data = self.nPointsStream
+    def _decodeCoordinates(self, glyph, glyphID):
+        self._checkStreamsAvailable(("nPointsStream", "flagStream", "glyphStream"))
         endPtsOfContours = []
         endPoint = -1
         for i in range(glyph.numberOfContours):
-            ptsOfContour, data = unpack255UShort(data)
+            ptsOfContour, consumed = self._read255UShort("nPointsStream")
             endPoint += ptsOfContour
             endPtsOfContours.append(endPoint)
         glyph.endPtsOfContours = endPtsOfContours
-        self.nPointsStream = data
         self._decodeTriplets(glyph)
         self._decodeInstructions(glyph)
+
+    def _read255UShort(self, stream):
+        pos = self._positions[stream]
+        data = getattr(self, stream)
+        if pos >= len(data):
+            if stream != "bboxStream":
+                self._failedStream = (stream, pos)
+            raise _WOFF2GlyfStreamError(
+                "not enough '%s' data" % stream, stream=stream, offset=pos, needed=1
+            )
+        code = data[pos]
+        if code == 253:
+            if pos + 3 > len(data):
+                raise _WOFF2GlyfStreamError(
+                    "not enough '%s' data" % stream, stream=stream, offset=pos, needed=3
+                )
+            result = struct.unpack(">H", data[pos + 1 : pos + 3])[0]
+            consumed = 3
+        elif code == 254:
+            if pos + 2 > len(data):
+                raise _WOFF2GlyfStreamError(
+                    "not enough '%s' data" % stream, stream=stream, offset=pos, needed=2
+                )
+            result = data[pos + 1] + 506
+            consumed = 2
+        elif code == 255:
+            if pos + 2 > len(data):
+                raise _WOFF2GlyfStreamError(
+                    "not enough '%s' data" % stream, stream=stream, offset=pos, needed=2
+                )
+            result = data[pos + 1] + 253
+            consumed = 2
+        else:
+            result = code
+            consumed = 1
+        self._positions[stream] = pos + consumed
+        return result, consumed
 
     def _decodeOverlapSimpleFlag(self, glyph, glyphID):
         if self.overlapSimpleBitmap is None or glyph.numberOfContours <= 0:
@@ -1003,21 +1524,44 @@ class WOFF2GlyfTable(getTableClass("glyf")):
             glyph.flags[0] |= _g_l_y_f.flagOverlapSimple
 
     def _decodeInstructions(self, glyph):
-        glyphStream = self.glyphStream
-        instructionStream = self.instructionStream
-        instructionLength, glyphStream = unpack255UShort(glyphStream)
+        self._checkStreamsAvailable(("glyphStream", "instructionStream"))
+        instructionLength, _ = self._read255UShort("glyphStream")
+        try:
+            instructions = self._readStream("instructionStream", instructionLength)
+        except _WOFF2GlyfStreamError as e:
+            raise _WOFF2GlyfStreamError(
+                "not enough 'instructionStream' data: need %d bytes at offset %d"
+                % (instructionLength, self._positions["instructionStream"]),
+                stream="instructionStream",
+                offset=self._positions["instructionStream"],
+                needed=instructionLength,
+            ) from e
         glyph.program = ttProgram.Program()
-        glyph.program.fromBytecode(instructionStream[:instructionLength])
-        self.glyphStream = glyphStream
-        self.instructionStream = instructionStream[instructionLength:]
+        glyph.program.fromBytecode(instructions)
+
+    def _hasBBoxFlag(self, glyphID):
+        index = glyphID >> 3
+        if index >= len(self.bboxBitmap):
+            # The bbox bitmap itself is short.  This is treated like a missing
+            # per-glyph bbox, not as a reason to abort the whole table.
+            raise _WOFF2GlyfStreamError(
+                "not enough 'bboxStream' bitmap data for glyph %d" % glyphID,
+                stream="bboxStream",
+                offset=index,
+                needed=1,
+            )
+        return bool(self.bboxBitmap[index] & (0x80 >> (glyphID & 7)))
 
     def _decodeBBox(self, glyphID, glyph):
-        haveBBox = bool(self.bboxBitmap[glyphID >> 3] & (0x80 >> (glyphID & 7)))
+        haveBBox = self._hasBBoxFlag(glyphID)
         if glyph.isComposite() and not haveBBox:
             raise TTLibError("no bbox values for composite glyph %d" % glyphID)
         if haveBBox:
-            dummy, self.bboxStream = sstruct.unpack2(bboxFormat, self.bboxStream, glyph)
+            data = self._readStream("bboxStream", 8)
+            self._bboxConsumed = True
+            sstruct.unpack2(bboxFormat, data, glyph)
         else:
+            self._bboxConsumed = True
             glyph.recalcBounds(self)
 
     def _decodeTriplets(self, glyph):
@@ -1027,21 +1571,18 @@ class WOFF2GlyfTable(getTableClass("glyf")):
 
         nPoints = glyph.endPtsOfContours[-1] + 1
         flagSize = nPoints
-        if flagSize > len(self.flagStream):
-            raise TTLibError("not enough 'flagStream' data")
-        flagsData = self.flagStream[:flagSize]
-        self.flagStream = self.flagStream[flagSize:]
+        flagsData = self._readStream("flagStream", flagSize)
         flags = array.array("B", flagsData)
 
-        triplets = array.array("B", self.glyphStream)
-        nTriplets = len(triplets)
-        assert nPoints <= nTriplets
-
-        x = 0
-        y = 0
         glyph.coordinates = getTableModule("glyf").GlyphCoordinates.zeros(nPoints)
         glyph.flags = array.array("B")
         tripletIndex = 0
+        x = 0
+        y = 0
+        glyphStream = self.glyphStream
+        glyphPos = self._positions["glyphStream"]
+        glyphStart = glyphPos
+        glyphLen = len(glyphStream)
         for i in range(nPoints):
             flag = flags[i]
             onCurve = not bool(flag >> 7)
@@ -1054,45 +1595,57 @@ class WOFF2GlyfTable(getTableClass("glyf")):
                 nBytes = 3
             else:
                 nBytes = 4
-            assert (tripletIndex + nBytes) <= nTriplets
+            if glyphPos + nBytes > glyphLen:
+                error = _WOFF2GlyfStreamError(
+                    "not enough 'glyphStream' data: need %d bytes at offset %d, only %d available"
+                    % (nBytes, glyphPos, max(0, glyphLen - glyphPos)),
+                    stream="glyphStream",
+                    offset=glyphPos,
+                    needed=nBytes,
+                )
+                error.glyphStart = glyphStart
+                raise error
             if flag < 10:
                 dx = 0
-                dy = withSign(flag, ((flag & 14) << 7) + triplets[tripletIndex])
+                dy = withSign(flag, ((flag & 14) << 7) + glyphStream[glyphPos])
             elif flag < 20:
-                dx = withSign(flag, (((flag - 10) & 14) << 7) + triplets[tripletIndex])
+                dx = withSign(flag, (((flag - 10) & 14) << 7) + glyphStream[glyphPos])
                 dy = 0
             elif flag < 84:
                 b0 = flag - 20
-                b1 = triplets[tripletIndex]
+                b1 = glyphStream[glyphPos]
                 dx = withSign(flag, 1 + (b0 & 0x30) + (b1 >> 4))
                 dy = withSign(flag >> 1, 1 + ((b0 & 0x0C) << 2) + (b1 & 0x0F))
             elif flag < 120:
                 b0 = flag - 84
-                dx = withSign(flag, 1 + ((b0 // 12) << 8) + triplets[tripletIndex])
-                dy = withSign(
-                    flag >> 1, 1 + (((b0 % 12) >> 2) << 8) + triplets[tripletIndex + 1]
-                )
-            elif flag < 124:
-                b2 = triplets[tripletIndex + 1]
-                dx = withSign(flag, (triplets[tripletIndex] << 4) + (b2 >> 4))
-                dy = withSign(
-                    flag >> 1, ((b2 & 0x0F) << 8) + triplets[tripletIndex + 2]
-                )
-            else:
                 dx = withSign(
-                    flag, (triplets[tripletIndex] << 8) + triplets[tripletIndex + 1]
+                    flag, 1 + ((b0 // 12) << 8) + glyphStream[glyphPos]
                 )
                 dy = withSign(
                     flag >> 1,
-                    (triplets[tripletIndex + 2] << 8) + triplets[tripletIndex + 3],
+                    1 + (((b0 % 12) >> 2) << 8) + glyphStream[glyphPos + 1],
                 )
+            elif flag < 124:
+                b2 = glyphStream[glyphPos + 1]
+                dx = withSign(flag, (glyphStream[glyphPos] << 4) + (b2 >> 4))
+                dy = withSign(
+                    flag >> 1, ((b2 & 0x0F) << 8) + glyphStream[glyphPos + 2]
+                )
+            else:
+                dx = withSign(
+                    flag, (glyphStream[glyphPos] << 8) + glyphStream[glyphPos + 1]
+                )
+                dy = withSign(
+                    flag >> 1,
+                    (glyphStream[glyphPos + 2] << 8) + glyphStream[glyphPos + 3],
+                )
+            glyphPos += nBytes
             tripletIndex += nBytes
             x += dx
             y += dy
             glyph.coordinates[i] = (x, y)
             glyph.flags.append(int(onCurve))
-        bytesConsumed = tripletIndex
-        self.glyphStream = self.glyphStream[bytesConsumed:]
+        self._positions["glyphStream"] = glyphPos
 
     def _encodeGlyph(self, glyphID):
         glyphName = self.getGlyphName(glyphID)

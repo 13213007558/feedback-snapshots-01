@@ -16,6 +16,9 @@ from fontTools.ttLib.woff2 import (
     woff2UnknownTagIndex,
     WOFF2FlavorData,
     woff2TransformedTableTags,
+    woff2GlyfTableFormat,
+    woff2GlyfTableFormatSize,
+    woff2OverlapSimpleBitmapFlag,
     WOFF2GlyfTable,
     WOFF2LocaTable,
     WOFF2HmtxTable,
@@ -1786,6 +1789,264 @@ class WOFF2DecompressionBombTest(unittest.TestCase):
             self.assertLess(decompressor.bytes_out, bomb_size)
         finally:
             woff2.brotli = real_brotli
+
+
+class WOFF2GlyfTruncatedStreamTest(unittest.TestCase):
+    """Damaged glyph data must not spill into its neighbours."""
+
+    @classmethod
+    def setUpClass(cls):
+        font = ttLib.TTFont(recalcBBoxes=False, recalcTimestamp=False)
+        font.importXML(TTX)
+        cls.font = font
+        cls.glyphOrder = font.getGlyphOrder()
+        cls.transformed = cls._transformedGlyf(font)
+
+    @staticmethod
+    def _transformedGlyf(font):
+        from io import BytesIO
+
+        woff2Font = ttLib.TTFont(recalcBBoxes=False, recalcTimestamp=False)
+        woff2Font.importXML(TTX)
+        woff2Font.flavor = "woff2"
+        buf = BytesIO()
+        woff2Font.save(buf)
+        reader = WOFF2Reader(BytesIO(buf.getvalue()))
+        return reader.tables["glyf"].loadData(reader.transformBuffer)
+
+    @staticmethod
+    def _splitStreams(data):
+        header = sstruct.unpack(woff2GlyfTableFormat, data[:woff2GlyfTableFormatSize])
+        pos = woff2GlyfTableFormatSize
+        streams = {}
+        for name in WOFF2GlyfTable.subStreams:
+            size = header[name + "Size"]
+            streams[name] = data[pos : pos + size]
+            pos += size
+        return header, streams
+
+    @staticmethod
+    def _joinStreams(header, streams):
+        data = sstruct.pack(woff2GlyfTableFormat, header)
+        data += b"".join(streams[name] for name in WOFF2GlyfTable.subStreams)
+        if header["optionFlags"] & woff2OverlapSimpleBitmapFlag:
+            pass
+        return data
+
+    def _truncatedCompositeData(self):
+        header, streams = self._splitStreams(self.transformed)
+        # 'ellipsis' is the only composite glyph and the last glyph in
+        # TestTTF-Regular.  Removing the tail of the composite stream must be
+        # attributed to it, not to a later glyph.
+        streams["compositeStream"] = streams["compositeStream"][:-2]
+        header["compositeStreamSize"] = len(streams["compositeStream"])
+        return self._joinStreams(header, streams)
+
+    def _reconstruct(self, data):
+        font = ttLib.TTFont(recalcBBoxes=False, recalcTimestamp=False)
+        font.importXML(TTX)
+        glyfTable = WOFF2GlyfTable()
+        glyfTable.reconstruct(data, font)
+        return font, glyfTable
+
+    def _middleCompositeData(self):
+        """Truncate a composite glyph that precedes healthy simple glyphs.
+
+        The synthetic font below has the composite in the middle, so a naive
+        sequential decoder would consume the following glyph's component bytes
+        and shift every later outline.
+        """
+        fb = fontBuilder.FontBuilder(unitsPerEm=1000, isTTF=True)
+        order = [".notdef", "A", "acute", "Aacute", "B", "C"]
+        fb.setupGlyphOrder(order)
+        fb.setupCharacterMap(
+            {0x41: "A", 0x301: "acute", 0xC1: "Aacute", 0x42: "B", 0x43: "C"}
+        )
+        fb.setupHorizontalMetrics({name: (500, 0) for name in order})
+        fb.setupHorizontalHeader(ascent=1000, descent=-200)
+
+        class Rect:
+            def __init__(self, xMin, xMax):
+                self._bounds = (xMin, xMax)
+
+            def draw(self, pen):
+                xMin, xMax = self._bounds
+                pen.moveTo((xMin, 0))
+                pen.lineTo((xMin, 1000))
+                pen.lineTo((xMax, 1000))
+                pen.lineTo((xMax, 0))
+                pen.closePath()
+
+        class Composite:
+            def __init__(self, components):
+                self.components = components
+
+            def draw(self, pen):
+                for base, offset in self.components:
+                    pen.addComponent(base, (1, 0, 0, 1, *offset))
+
+        source = {
+            ".notdef": Rect(0, 100),
+            "A": Rect(10, 100),
+            "acute": Rect(-10, 10),
+            "Aacute": Composite([("A", (0, 0)), ("acute", (200, 0))]),
+            "B": Rect(20, 120),
+            "C": Rect(30, 130),
+        }
+        pen = TTGlyphPen(source)
+        glyphs = {}
+        for name in order:
+            source[name].draw(pen)
+            glyphs[name] = pen.glyph()
+        fb.setupGlyf(glyphs)
+        fb.setupNameTable({"familyName": "X", "styleName": "Regular"})
+        fb.setupOS2()
+        fb.setupPost()
+        font = fb.font
+        font.flavor = "woff2"
+        buf = BytesIO()
+        font.save(buf)
+
+        reader = WOFF2Reader(BytesIO(buf.getvalue()))
+        data = reader.tables["glyf"].loadData(reader.transformBuffer)
+        header, streams = self._splitStreams(data)
+        # Remove the last four bytes of the composite stream: the second
+        # component is cut inside its offset arguments.
+        streams["compositeStream"] = streams["compositeStream"][:-4]
+        header["compositeStreamSize"] = len(streams["compositeStream"])
+        broken = self._joinStreams(header, streams)
+        return broken, data, order
+
+    def test_middle_composite_does_not_shift_neighbours(self):
+        broken, healthy, order = self._middleCompositeData()
+
+        healthyFont = ttLib.TTFont(recalcBBoxes=False, recalcTimestamp=False)
+        healthyFont.setGlyphOrder(order)
+        healthyTable = WOFF2GlyfTable()
+        healthyTable.reconstruct(healthy, healthyFont)
+
+        brokenFont = ttLib.TTFont(recalcBBoxes=False, recalcTimestamp=False)
+        brokenFont.setGlyphOrder(order)
+        brokenTable = WOFF2GlyfTable()
+        brokenTable.reconstruct(broken, brokenFont)
+
+        self.assertEqual(set(brokenTable.errors), {"Aacute"})
+        self.assertEqual(brokenTable.glyphOrder, order)
+        for glyphName in ("B", "C", ".notdef", "A", "acute"):
+            expected = RecordingPen()
+            actual = RecordingPen()
+            healthyTable.glyphs[glyphName].draw(expected, healthyFont)
+            brokenTable.glyphs[glyphName].draw(actual, brokenFont)
+            self.assertEqual(actual.value, expected.value, glyphName)
+
+    def test_damaged_glyph_is_scoped(self):
+        font, glyfTable = self._reconstruct(self._truncatedCompositeData())
+        self.assertEqual(glyfTable.glyphOrder, self.glyphOrder)
+        self.assertEqual(set(glyfTable.errors), {"ellipsis"})
+        error = glyfTable.errors["ellipsis"]
+        self.assertEqual(error.glyphName, "ellipsis")
+        self.assertEqual(error.glyphID, self.glyphOrder.index("ellipsis"))
+        self.assertEqual(error.stream, "compositeStream")
+        self.assertEqual(error.glyphStart, 0)
+        self.assertEqual(error.glyphEnd, error.start)
+        self.assertEqual(error.start, 18)
+        self.assertEqual(glyfTable._streamLengths["compositeStream"], 20)
+        self.assertEqual(error.end, 22)
+        self.assertNotIn("ellipsis", glyfTable.glyphs)
+
+    def test_healthy_glyphs_keep_their_outlines(self):
+        font, glyfTable = self._reconstruct(self._truncatedCompositeData())
+        referenceFont, referenceTable = self._reconstruct(self.transformed)
+        self.assertFalse(referenceTable.errors)
+
+        for glyphName in self.glyphOrder:
+            if glyphName not in glyfTable.glyphs:
+                continue
+            expected = RecordingPen()
+            actual = RecordingPen()
+            referenceTable.glyphs[glyphName].draw(expected, referenceFont)
+            glyfTable.glyphs[glyphName].draw(actual, font)
+            self.assertEqual(
+                actual.value,
+                expected.value,
+                "outline for healthy glyph %r changed" % glyphName,
+            )
+
+    def test_preview_is_stable_regardless_of_access_order(self):
+        font, glyfTable = self._reconstruct(self._truncatedCompositeData())
+        first = glyfTable.preview()
+        # Touch healthy glyphs in a different order; the preview must not
+        # depend on what was decoded first.
+        for glyphName in reversed(self.glyphOrder):
+            glyphTable = getattr(glyfTable, "glyphs", {})
+            if glyphName in glyphTable:
+                glyphTable[glyphName].draw(RecordingPen(), font)
+        self.assertEqual(glyfTable.preview(), first)
+        self.assertEqual(
+            [entry["glyphName"] for entry in first], self.glyphOrder
+        )
+        incomplete = [entry for entry in first if entry["status"] == "incomplete"]
+        self.assertEqual([entry["glyphName"] for entry in incomplete], ["ellipsis"])
+
+    def test_compile_refuses_partial_rebuild(self):
+        font, glyfTable = self._reconstruct(self._truncatedCompositeData())
+        with self.assertRaisesRegex(
+            ttLib.TTLibError, r"cannot rebuild glyf: 1 glyph incomplete"
+        ):
+            glyfTable.compile(font)
+
+    def test_damaged_glyph_access_raises_its_own_error(self):
+        font, glyfTable = self._reconstruct(self._truncatedCompositeData())
+        with self.assertRaises(woff2.WOFF2GlyfDecodeError) as ctx:
+            glyfTable["ellipsis"]
+        self.assertEqual(ctx.exception.glyphName, "ellipsis")
+        self.assertEqual(ctx.exception.glyphID, self.glyphOrder.index("ellipsis"))
+        # A healthy glyph remains directly accessible.
+        self.assertIn("period", glyfTable.glyphs)
+
+    def test_reader_exposes_all_names_and_per_glyph_preview(self):
+        reader = WOFF2Reader(BytesIO(TT_WOFF2.getvalue()))
+        self.assertEqual(reader.getGlyphNames(), self.glyphOrder)
+        # Listing names needs only the transformed header, not any outlines.
+        self.assertFalse(reader.ttFont.isLoaded("glyf"))
+        preview = reader.getGlyphPreview()
+        self.assertEqual([entry["glyphName"] for entry in preview], self.glyphOrder)
+        self.assertEqual(
+            [entry["status"] for entry in preview],
+            ["ok", "empty", "empty", "empty", "ok", "ok"],
+        )
+
+        # The preview is cached with the decoded table, so listing names and
+        # previewing them does not decode twice.
+        glyfTable = reader._getGlyfTable()
+        self.assertIs(glyfTable, reader._getGlyfTable())
+        self.assertEqual(reader.getGlyphPreview()[0]["glyphName"], ".notdef")
+
+    def test_ttfont_import_lists_glyphs_and_refuses_save(self):
+        broken, healthy, order = self._middleCompositeData()
+
+        font = ttLib.TTFont(recalcBBoxes=False, recalcTimestamp=False)
+        font.setGlyphOrder(order)
+        font["head"] = ttLib.newTable("head")
+        font["maxp"] = ttLib.newTable("maxp")
+        font["maxp"].numGlyphs = len(order)
+        font["loca"] = WOFF2LocaTable()
+        font["glyf"] = WOFF2GlyfTable()
+        font["glyf"].reconstruct(broken, font)
+
+        self.assertEqual(font.getGlyphOrder(), order)
+        preview = font["glyf"].preview()
+        self.assertEqual([entry["glyphName"] for entry in preview], order)
+        self.assertEqual(
+            [entry["glyphName"] for entry in preview if entry["status"] != "ok"],
+            ["Aacute"],
+        )
+        # Healthy glyphs remain drawable.
+        pen = RecordingPen()
+        font["glyf"]["B"].draw(pen, font)
+        self.assertTrue(pen.value)
+        with self.assertRaises(woff2.WOFF2GlyfIncompleteError):
+            font["glyf"].compile(font)
 
 
 if __name__ == "__main__":

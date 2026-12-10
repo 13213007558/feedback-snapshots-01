@@ -852,6 +852,16 @@ class TTFont(object):
     def _readTable(self, tag: Tag) -> DefaultTable:
         log.debug("Reading '%s' table from disk", tag)
         assert self.reader is not None
+        # A WOFF2 reader can expose a partially decoded table object (e.g.
+        # 'glyf' with some damaged glyphs) even when complete table bytes
+        # cannot be produced.  Healthy parts remain usable; writing the table
+        # still fails through its compile() method.
+        getTableObject = getattr(self.reader, "getTableObject", None)
+        if getTableObject is not None:
+            table = getTableObject(tag)
+            if table is not None:
+                self.tables[tag] = table
+                return table
         data = self.reader[tag]
         if self._tableCache is not None:
             table = self._tableCache.get((tag, data))
