@@ -73,6 +73,28 @@ module BinData
 
     def initialize_instance
       @elements = nil
+      @read_status = nil
+      @truncated_bytes = nil
+    end
+
+    # The outcome of the most recent read.
+    #
+    #   :complete    - all elements were read
+    #   :eof         - the stream ended cleanly (read_until: :eof)
+    #   :truncated   - a trailing element was cut short and discarded
+    #   nil          - no successful read has completed yet
+    #
+    # A :truncated array keeps the elements that were fully read, in order,
+    # but is not a complete list.  Use #complete_list? to test this.
+    attr_reader :read_status
+
+    # The number of bytes of the discarded trailing element, or nil.
+    attr_reader :truncated_bytes
+
+    # Returns true if the last read reached a natural end and did not discard
+    # a partially received element.
+    def complete_list?
+      @read_status == :complete || @read_status == :eof
     end
 
     def clear?
@@ -285,9 +307,25 @@ module BinData
       def do_read(io)
         loop do
           element = append_new_element
-          element.do_read(io)
+          start_offset = io.offset
+          begin
+            element.do_read(io)
+          rescue EOFError, IOError
+            # The sentinel was never reached.  The partial element is not
+            # part of the list, but the elements before it are.  The list is
+            # marked truncated before the error propagates so a rescuing
+            # caller can still distinguish a cut list from a complete one.
+            elements.pop
+            @read_status = :truncated
+            @truncated_bytes = io.offset - start_offset
+            raise
+          end
+
           variables = { index: self.length - 1, element: self.last, array: self }
-          break if eval_parameter(:read_until, variables)
+          if eval_parameter(:read_until, variables)
+            @read_status = :complete
+            break
+          end
         end
       end
     end
@@ -297,10 +335,16 @@ module BinData
       def do_read(io)
         loop do
           element = append_new_element
+          start_offset = io.offset
           begin
             element.do_read(io)
           rescue EOFError, IOError
+            # The element is never kept.  If the stream had already yielded
+            # some of its bytes, the trailing element was truncated rather
+            # than the list simply ending.
             elements.pop
+            @truncated_bytes = io.offset - start_offset
+            @read_status = @truncated_bytes.zero? ? :eof : :truncated
             break
           end
         end
@@ -311,6 +355,7 @@ module BinData
     module InitialLengthPlugin
       def do_read(io)
         elements.each { |el| el.do_read(io) }
+        @read_status = :complete
       end
 
       def elements

@@ -1,5 +1,13 @@
 = BinData Changelog
 
+== Unreleased
+
+* Array now exposes +read_status+ and +complete_list?+ for arrays read with
+  +:read_until+.  A trailing element that was cut short is reported as
+  +:truncated+ and discarded, while a clean end of stream reports +:eof+.
+  Previously both cases were indistinguishable and looked like a complete
+  list.  See examples/legacy_list for a frame-bounded reader built on this.
+
 == Version 3.0.1 (2026-09-27)
 
 * Fixed regression with anon classes. Thanks to Babar Al-Amin.
