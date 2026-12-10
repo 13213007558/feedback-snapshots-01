@@ -9,6 +9,12 @@ from .framed import TFramedTransport, TFramedTransportFactory
 from .memory import TMemoryBuffer
 from .sasl import TSaslClientTransport, TSaslClientTransportFactory
 from .header import THeaderTransport, THeaderTransportFactory
+from .archive import (
+    TArchiveVerifier,
+    RecordResult,
+    RecordStatus,
+    encode_record,
+)
 
 if CYTHON:
     from .buffered import TCyBufferedTransport, TCyBufferedTransportFactory
@@ -45,4 +51,5 @@ __all__ = [
     "TSaslClientTransport", "TCySaslClientTransport",
     "TSaslClientTransportFactory", "TCySaslClientTransportFactory",
     "THeaderTransport", "THeaderTransportFactory",
+    "TArchiveVerifier", "RecordResult", "RecordStatus", "encode_record",
 ]
