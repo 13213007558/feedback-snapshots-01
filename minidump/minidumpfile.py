@@ -45,6 +45,8 @@ class MinidumpFile:
 
 		self.peb:PEB = None
 
+		self._thread_context_reports = None
+
 	@staticmethod
 	def parse(filename):
 		mf = MinidumpFile()
@@ -220,18 +222,57 @@ class MinidumpFile:
 	def __parse_thread_context(self):
 		if not self.sysinfo or not self.threads:
 			return
-		for thread in self.threads.threads:
-			rva = thread.ThreadContext.Rva
-			self.file_handle.seek(rva)
-			if self.sysinfo.ProcessorArchitecture == PROCESSOR_ARCHITECTURE.AMD64:
-				thread.ContextObject = CONTEXT.parse(self.file_handle)
-			elif self.sysinfo.ProcessorArchitecture == PROCESSOR_ARCHITECTURE.INTEL:
-				thread.ContextObject = WOW64_CONTEXT.parse(self.file_handle)
+		# Resolve every thread through the identity-bound, range-bounded
+		# layer.  A truncated context is recorded on its own thread together
+		# with its file range instead of silently becoming a zeroed context
+		# or aborting the remaining threads.
+		from minidump.threadcontext import resolve_all_thread_contexts_sync
+		reports = resolve_all_thread_contexts_sync(self)
+		for report in reports:
+			if not report.ok:
+				logging.warning(
+					'Thread context for ThreadId %s is not complete (%s): %s',
+					report.thread_id, report.status, report.error,
+				)
+
+	def resolve_thread_contexts(self):
+		"""Return :class:`~minidump.threadcontext.ThreadContextReport` for every thread.
+
+		The reports are produced during :meth:`parse`; calling this again after
+		parsing returns the same cached results so sync/async consumers and
+		repeated queries observe identical thread identity and context data.
+		"""
+		if self._thread_context_reports is None:
+			from minidump.threadcontext import resolve_all_thread_contexts_sync
+			resolve_all_thread_contexts_sync(self)
+		return list(self._thread_context_reports)
+
+	def get_thread_context(self, thread_id):
+		"""Return the context report for ``thread_id``.
+
+		A complete report has ``ok is True`` and ``context`` set to the parsed
+		``CONTEXT``/``WOW64_CONTEXT``.  An incomplete report carries the
+		original thread id and the advertised file range (``rva`` and
+		``declared_size``); it is never substituted with another thread's
+		context.  Raises ``KeyError`` when no thread with that id exists.
+		"""
+		from minidump.threadcontext import find_report
+		report = find_report(self.resolve_thread_contexts(), thread_id)
+		if report is None:
+			raise KeyError('No thread with ThreadId %r' % (thread_id,))
+		return report
+
+	def get_thread_contexts(self):
+		"""Alias for :meth:`resolve_thread_contexts`."""
+		return self.resolve_thread_contexts()
 
 	def __parse_peb(self):
-		if not self.sysinfo or not self.threads:
+		if not self.sysinfo or not self.threads or self.modules is None:
+			# PEB parsing needs the module/memory reader; minimal synthetic
+			# dumps that only carry system info and the thread list have no
+			# module stream and cannot provide a PEB.
 			return
-		
+
 		self.peb = PEB.from_minidump(self)
 		
 

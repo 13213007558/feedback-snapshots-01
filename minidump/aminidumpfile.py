@@ -9,6 +9,7 @@ import sys
 import enum
 import struct
 import logging
+import asyncio
 
 from minidump.header import MinidumpHeader
 from minidump.aminidumpreader import AMinidumpFileReader
@@ -32,6 +33,40 @@ class AsyncFile:
 	def tell(self):
 		return self.fhandle.tell()
 
+	def close(self):
+		try:
+			self.fhandle.close()
+		except Exception:
+			pass
+
+
+class AsyncBuffer:
+	"""Async read/seek adapter over a synchronous binary buffer (``io.BytesIO``).
+
+	This lets ``AMinidumpFile.parse_bytes``/``parse_buff`` use the exact same
+	async parsing and context-resolution path as ``AMinidumpFile.parse`` on a
+	file, so sync and async entry points cannot diverge on short reads.
+	"""
+
+	def __init__(self, buffer):
+		self.buffer = buffer
+
+	async def read(self, n = -1):
+		return self.buffer.read(n)
+
+	async def seek(self, n, beg = 0):
+		return self.buffer.seek(n, beg)
+
+	def tell(self):
+		return self.buffer.tell()
+
+	def close(self):
+		try:
+			self.buffer.close()
+		except Exception:
+			pass
+
+
 class AMinidumpFile:
 	def __init__(self):
 		self.filename = None
@@ -53,6 +88,8 @@ class AMinidumpFile:
 		self.misc_info = None
 		self.memory_info = None
 		self.thread_info = None
+
+		self._thread_context_reports = None
 
 	@staticmethod
 	async def parse(filename):
@@ -79,10 +116,16 @@ class AMinidumpFile:
 		return await AMinidumpFile.parse_buff(io.BytesIO(data))
 
 	@staticmethod
-	def parse_buff(buffer):
+	async def parse_buff(buffer):
 		mf = AMinidumpFile()
+		# A plain synchronous buffer (e.g. io.BytesIO) is adapted so the async
+		# parser can await read/seek uniformly.  Handles that already provide
+		# coroutine read/seek (see parse_external) are used as-is.
+		read_method = getattr(buffer, 'read', None)
+		if not asyncio.iscoroutinefunction(read_method):
+			buffer = AsyncBuffer(buffer)
 		mf.file_handle = buffer
-		mf._parse()
+		await mf._parse()
 		return mf
 
 	def get_reader(self):
@@ -91,6 +134,39 @@ class AMinidumpFile:
 	async def _parse(self):
 		await self.__parse_header()
 		await self.__parse_directories()
+		await self.__parse_thread_context()
+
+	async def __parse_thread_context(self):
+		if not self.sysinfo or not self.threads:
+			return
+		from minidump.threadcontext import resolve_all_thread_contexts_async
+		reports = await resolve_all_thread_contexts_async(self)
+		for report in reports:
+			if not report.ok:
+				logging.warning(
+					'Async thread context for ThreadId %s is not complete (%s): %s',
+					report.thread_id, report.status, report.error,
+				)
+
+	async def resolve_thread_contexts(self):
+		"""Async counterpart of :meth:`MinidumpFile.resolve_thread_contexts`."""
+		if self._thread_context_reports is None:
+			from minidump.threadcontext import resolve_all_thread_contexts_async
+			await resolve_all_thread_contexts_async(self)
+		return list(self._thread_context_reports)
+
+	async def get_thread_context(self, thread_id):
+		"""Async counterpart of :meth:`MinidumpFile.get_thread_context`."""
+		from minidump.threadcontext import find_report
+		reports = await self.resolve_thread_contexts()
+		report = find_report(reports, thread_id)
+		if report is None:
+			raise KeyError('No thread with ThreadId %r' % (thread_id,))
+		return report
+
+	async def get_thread_contexts(self):
+		"""Async alias for :meth:`resolve_thread_contexts`."""
+		return await self.resolve_thread_contexts()
 
 	async def __parse_header(self):
 		self.header = await MinidumpHeader.aparse(self.file_handle)

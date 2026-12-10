@@ -1,5 +1,38 @@
 #!/usr/bin/env python3
 
+import io
+
+from minidump.exceptions import MinidumpContextTruncatedException
+
+# Canonical sizes of the architecture specific CONTEXT structures as written
+# by the Windows minidump APIs.  A thread context location whose readable
+# bytes are shorter than these sizes is a truncated record, not a valid
+# context whose missing fields should silently become zero.
+CONTEXT_AMD64_SIZE = 1232   # 0x4D0, sizeof(CONTEXT) on x64
+CONTEXT_WOW64_SIZE = 716    # 0x2CC, sizeof(WOW64_CONTEXT) on x86
+
+def read_exact(buff, size):
+    """Read exactly ``size`` bytes from ``buff``.
+
+    Regular file objects and ``BytesIO`` may return fewer bytes than requested
+    at EOF (and some file-like objects return short reads for other reasons).
+    Such a short read is a truncation signal and must not be fed to
+    ``int.from_bytes`` as zero-filled data.
+    """
+    chunks = []
+    remaining = size
+    while remaining > 0:
+        chunk = buff.read(remaining)
+        if not chunk:
+            break
+        chunks.append(bytes(chunk))
+        remaining -= len(chunk)
+    data = b''.join(chunks)
+    if len(data) != size:
+        raise MinidumpContextTruncatedException(requested=size, received=len(data))
+    return data
+
+
 # https://www.vergiliusproject.com/kernels/x64/Windows%2010%20%7C%202016/1507%20Threshold%201/_M128A
 class M128A:
     def __init__(self):
@@ -207,6 +240,31 @@ class CTX_DUMMYUNIONNAME:
         ]
         return dun
 
+    @classmethod
+    def parse_union_blob(cls, union_blob):
+        """Decode the single 512 byte union at CONTEXT offset 0x100.
+
+        The members of ``DUMMYUNIONNAME`` are overlapping views of the same
+        bytes, not consecutive fields.  Each view is decoded from its own
+        bounded stream so the parser can never consume bytes that belong to
+        the ``VectorRegister`` array following the union.
+        """
+        dun = cls()
+        dun.FltSave = XMM_SAVE_AREA32.parse(io.BytesIO(union_blob))
+        dun.Q = NEON128.parse_array(io.BytesIO(union_blob), 16)
+        d_stream = io.BytesIO(union_blob)
+        dun.D = [
+            int.from_bytes(d_stream.read(8), byteorder = 'little', signed = False)
+            for i in range(32)
+        ]
+        dun.DUMMYSTRUCTNAME = CTX_DUMMYSTRUCTNAME.parse(io.BytesIO(union_blob))
+        s_stream = io.BytesIO(union_blob)
+        dun.S = [
+            int.from_bytes(s_stream.read(4), byteorder = 'little', signed = False)
+            for i in range(32)
+        ]
+        return dun
+
     def __str__(self):
         s = ""
         s += "%s: %s\n" % ("FltSave", self.FltSave)
@@ -278,6 +336,13 @@ class CONTEXT:
     def parse(cls, buff):
         ctx = cls()
 
+        # The location descriptor gives the exact context range; read the full
+        # canonical CONTEXT first so every field is decoded from a private
+        # bounded buffer.  A short read raises instead of zero-filling the
+        # missing tail, and parsing can never run past this thread's range
+        # into the next thread's context or another stream.
+        buff = io.BytesIO(read_exact(buff, CONTEXT_AMD64_SIZE))
+
         ctx.P1Home = int.from_bytes(buff.read(8), byteorder = 'little', signed = False)   # DWORD64
         ctx.P2Home = int.from_bytes(buff.read(8), byteorder = 'little', signed = False)   # DWORD64
         ctx.P3Home = int.from_bytes(buff.read(8), byteorder = 'little', signed = False)   # DWORD64
@@ -316,9 +381,20 @@ class CONTEXT:
         ctx.R14 = int.from_bytes(buff.read(8), byteorder = 'little', signed = False)   # DWORD64
         ctx.R15 = int.from_bytes(buff.read(8), byteorder = 'little', signed = False)   # DWORD64
         ctx.Rip = int.from_bytes(buff.read(8), byteorder = 'little', signed = False)   # DWORD64
-        ctx.DUMMYUNIONNAME = CTX_DUMMYUNIONNAME.parse(buff)
 
-        ctx.VectorRegister = M128A.parse_array(buff, 26)         # M128A   [26]
+        # Offset 0x100: DUMMYUNIONNAME is a single 512 byte union (its largest
+        # view is XMM_SAVE_AREA32), not a sequence of all member views.
+        union_blob = buff.read(512)
+        if len(union_blob) != 512:
+            raise MinidumpContextTruncatedException(requested = 512, received = len(union_blob))
+        ctx.DUMMYUNIONNAME = CTX_DUMMYUNIONNAME.parse_union_blob(union_blob)
+
+        # Offset 0x300: VectorRegister[26] (M128A), followed by the control
+        # and last-branch registers up to the end of the 1232 byte CONTEXT.
+        vector_blob = buff.read(26 * 16)
+        if len(vector_blob) != 26 * 16:
+            raise MinidumpContextTruncatedException(requested = 26 * 16, received = len(vector_blob))
+        ctx.VectorRegister = M128A.parse_array(io.BytesIO(vector_blob), 26)         # M128A   [26]
         ctx.VectorControl =  int.from_bytes(buff.read(8), byteorder = 'little', signed = False)       # DWORD64
         ctx.DebugControl = int.from_bytes(buff.read(8), byteorder = 'little', signed = False)         # DWORD64
         ctx.LastBranchToRip = int.from_bytes(buff.read(8), byteorder = 'little', signed = False)      # DWORD64
@@ -446,6 +522,8 @@ class WOW64_CONTEXT:
     @classmethod
     def parse(cls, buff):
         ctx = cls()
+
+        buff = io.BytesIO(read_exact(buff, CONTEXT_WOW64_SIZE))
 
         ctx.ContextFlags = int.from_bytes(buff.read(4), byteorder = 'little', signed = False)
         ctx.Dr0 = int.from_bytes(buff.read(4), byteorder = 'little', signed = False)

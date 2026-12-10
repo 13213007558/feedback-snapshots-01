@@ -50,7 +50,6 @@ def run():
 	else:
 
 		mf = MinidumpFile.parse(args.minidumpfile)
-		reader = mf.get_reader()
 
 		if args.all or args.threads:
 			if mf.threads is not None:
@@ -96,6 +95,7 @@ def run():
 				print(str(mf.peb))
 
 		if args.read_addr:
+			reader = mf.get_reader()
 			buff_reader = reader.get_buffered_reader()
 			buff_reader.move(args.read_addr)
 			data = buff_reader.peek(args.read_size)

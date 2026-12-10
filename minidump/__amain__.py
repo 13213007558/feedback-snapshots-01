@@ -41,7 +41,6 @@ async def run():
 
 
 	mf = await AMinidumpFile.parse(args.minidumpfile)
-	reader = mf.get_reader()
 
 	if args.all or args.threads:
 		if mf.threads is not None:
@@ -83,6 +82,7 @@ async def run():
 		print(str(mf.header))
 
 	if args.read_addr:
+		reader = mf.get_reader()
 		buff_reader = reader.get_buffered_reader()
 		await buff_reader.move(args.read_addr)
 		data = await buff_reader.peek(args.read_size)
