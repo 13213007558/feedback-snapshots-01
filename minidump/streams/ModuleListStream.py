@@ -4,7 +4,10 @@
 #  Tamas Jos (@skelsec)
 #
 import io
+import ntpath
 from minidump.common_structs import *
+from minidump.exceptions import MinidumpModuleNameUnavailableError
+from minidump.modulecatalog import ModuleCatalog
 
 class MinidumpModule:
 	def __init__(self):
@@ -17,37 +20,155 @@ class MinidumpModule:
 		self.checksum = None
 		self.timestamp = None
 
+		# identity / provenance of the source MINIDUMP_MODULE record
+		self.module_index = None
+		self.module_name_rva = None
+		self.record_rva = None
+		self.record_size = None
+		self.record_end_rva = None
+		self.errors = []
+
 	@staticmethod
-	def parse(mod, buff):
+	def _read_name(name_rva, buff):
+		"""
+		Resolves a module name RVA. Returns ``None`` when the RVA does not
+		point at a complete, decodable string so a single damaged module
+		record can never borrow another module's name.
+		"""
+		if name_rva is None or name_rva == 0:
+			return None
+		try:
+			pos = buff.tell()
+			buff.seek(0, io.SEEK_END)
+			file_size = buff.tell()
+			if name_rva + 4 > file_size:
+				buff.seek(pos, 0)
+				return None
+			buff.seek(name_rva, 0)
+			length = int.from_bytes(buff.read(4), byteorder = 'little', signed = False)
+			if length == 0 or name_rva + 4 + length > file_size:
+				buff.seek(pos, 0)
+				return None
+			raw = buff.read(length)
+			buff.seek(pos, 0)
+		except Exception:
+			return None
+		if len(raw) != length:
+			return None
+		try:
+			return raw.decode('utf-16-le')
+		except Exception:
+			return None
+
+	@staticmethod
+	async def _aread_name(name_rva, buff):
+		"""Async counterpart of :meth:`_read_name`."""
+		if name_rva is None or name_rva == 0:
+			return None
+		try:
+			pos = buff.tell()
+			await buff.seek(0, io.SEEK_END)
+			file_size = buff.tell()
+			if name_rva + 4 > file_size:
+				await buff.seek(pos, 0)
+				return None
+			await buff.seek(name_rva, 0)
+			length = int.from_bytes(await buff.read(4), byteorder = 'little', signed = False)
+			if length == 0 or name_rva + 4 + length > file_size:
+				await buff.seek(pos, 0)
+				return None
+			raw = await buff.read(length)
+			await buff.seek(pos, 0)
+		except Exception:
+			return None
+		if len(raw) != length:
+			return None
+		try:
+			return raw.decode('utf-16-le')
+		except Exception:
+			return None
+
+	@staticmethod
+	def parse(mod, buff, module_index = None, record_rva = None, record_size = None):
 		"""
 		mod: MINIDUMP_MODULE
 		buff: file handle
 		"""
 		mm = MinidumpModule()
+		mm.module_index = module_index
+		mm.module_name_rva = mod.ModuleNameRva
+		mm.record_rva = record_rva
+		mm.record_size = record_size
+		if record_rva is not None and record_size is not None:
+			mm.record_end_rva = record_rva + record_size
 		mm.baseaddress = mod.BaseOfImage
 		mm.size = mod.SizeOfImage
 		mm.checksum = mod.CheckSum
 		mm.timestamp = mod.TimeDateStamp
-		mm.name = MINIDUMP_STRING.get_from_rva(mod.ModuleNameRva, buff)
+		mm.name = MinidumpModule._read_name(mod.ModuleNameRva, buff)
+		if mm.name is None:
+			mm.errors.append(
+				MinidumpModuleNameUnavailableError(
+					'Module #%s name is unavailable (ModuleNameRva=0x%x)' % (
+						module_index, mod.ModuleNameRva or 0),
+					module_index = module_index,
+					name_rva = mod.ModuleNameRva,
+				)
+			)
 		mm.versioninfo = mod.VersionInfo
 		mm.endaddress = mm.baseaddress + mm.size
 		return mm
 
 	@staticmethod
-	async def aparse(mod, buff):
+	async def aparse(mod, buff, module_index = None, record_rva = None, record_size = None):
 		"""
 		mod: MINIDUMP_MODULE
 		buff: file handle
 		"""
 		mm = MinidumpModule()
+		mm.module_index = module_index
+		mm.module_name_rva = mod.ModuleNameRva
+		mm.record_rva = record_rva
+		mm.record_size = record_size
+		if record_rva is not None and record_size is not None:
+			mm.record_end_rva = record_rva + record_size
 		mm.baseaddress = mod.BaseOfImage
 		mm.size = mod.SizeOfImage
 		mm.checksum = mod.CheckSum
 		mm.timestamp = mod.TimeDateStamp
-		mm.name = await MINIDUMP_STRING.aget_from_rva(mod.ModuleNameRva, buff)
+		mm.name = await MinidumpModule._aread_name(mod.ModuleNameRva, buff)
+		if mm.name is None:
+			mm.errors.append(
+				MinidumpModuleNameUnavailableError(
+					'Module #%s name is unavailable (ModuleNameRva=0x%x)' % (
+						module_index, mod.ModuleNameRva or 0),
+					module_index = module_index,
+					name_rva = mod.ModuleNameRva,
+				)
+			)
 		mm.versioninfo = mod.VersionInfo
 		mm.endaddress = mm.baseaddress + mm.size
 		return mm
+
+	@property
+	def name_available(self):
+		return self.name is not None
+
+	@property
+	def key(self):
+		"""
+		Stable identity of the module. A module without a resolvable name is
+		keyed by its source record index so it can never collide with a named
+		module that happens to load at a similar address.
+		"""
+		if self.name_available:
+			return ('name', self.module_index, self.name)
+		return ('index', self.module_index, None)
+
+	def basename(self):
+		if not self.name_available:
+			return None
+		return ntpath.basename(self.name)
 
 	def inrange(self, memory_loc):
 		return self.baseaddress <= memory_loc < self.endaddress
@@ -220,6 +341,7 @@ class MINIDUMP_MODULE_LIST:
 class MinidumpModuleList:
 	def __init__(self):
 		self.modules = []
+		self._catalog = None
 
 	@staticmethod
 	def parse(dir, buff):
@@ -227,8 +349,14 @@ class MinidumpModuleList:
 		buff.seek(dir.Location.Rva)
 		chunk = io.BytesIO(buff.read(dir.Location.DataSize))
 		mtl = MINIDUMP_MODULE_LIST.parse(chunk)
-		for mod in mtl.Modules:
-			t.modules.append(MinidumpModule.parse(mod, buff))
+		record_size = MINIDUMP_MODULE().get_size()
+		# first MINIDUMP_MODULE starts right after the 4-byte NumberOfModules
+		first_record_rva = dir.Location.Rva + 4
+		for index, mod in enumerate(mtl.Modules):
+			record_rva = first_record_rva + index * record_size
+			t.modules.append(MinidumpModule.parse(
+				mod, buff, module_index = index,
+				record_rva = record_rva, record_size = record_size))
 		return t
 
 	@staticmethod
@@ -238,10 +366,22 @@ class MinidumpModuleList:
 		chunk_data = await buff.read(dir.Location.DataSize)
 		chunk = io.BytesIO(chunk_data)
 		mtl = MINIDUMP_MODULE_LIST.parse(chunk)
-		for mod in mtl.Modules:
-			x = await MinidumpModule.aparse(mod, buff)
+		record_size = MINIDUMP_MODULE().get_size()
+		first_record_rva = dir.Location.Rva + 4
+		for index, mod in enumerate(mtl.Modules):
+			record_rva = first_record_rva + index * record_size
+			x = await MinidumpModule.aparse(
+				mod, buff, module_index = index,
+				record_rva = record_rva, record_size = record_size)
 			t.modules.append(x)
 		return t
+
+	def get_catalog(self):
+		# Lazy: building the index costs nothing unless name/address lookups
+		# are actually used, which keeps plain module listings unchanged.
+		if self._catalog is None:
+			self._catalog = ModuleCatalog(self.modules)
+		return self._catalog
 
 	def to_table(self):
 		t = []

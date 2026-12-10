@@ -4,9 +4,13 @@
 #  Tamas Jos (@skelsec)
 #
 import struct
-import ntpath
 from .common_structs import *
 from .streams.SystemInfoStream import PROCESSOR_ARCHITECTURE
+from .modulecatalog import ModuleCatalog
+from .exceptions import (
+	MinidumpModuleNameNotFoundError,
+	MinidumpModuleNameUnavailableError,
+)
 
 class VirtualSegment:
 	def __init__(self, start, end, start_file_address):
@@ -279,6 +283,8 @@ class MinidumpFileReader:
 		if minidumpfile.unloaded_modules is not None:
 			self.unloaded_modules = minidumpfile.unloaded_modules.modules
 
+		self.catalog = ModuleCatalog(self.modules, self.unloaded_modules)
+
 		self.sysinfo = minidumpfile.sysinfo
 
 		if minidumpfile.memory_segments_64:
@@ -315,21 +321,27 @@ class MinidumpFileReader:
 		return MinidumpBufferedReader(self, segment_chunk_size = segment_chunk_size)
 
 	def get_module_by_name(self, module_name):
-		for mod in self.modules:
-			if ntpath.basename(mod.name).lower().find(module_name.lower()) != -1:
-				return mod
-		return None
+		# Backwards compatible: return None for "not found" but raise when the
+		# only candidate is a damaged record so callers cannot mistake it for a
+		# healthy similarly named module.
+		try:
+			return self.catalog.get_by_name(module_name)
+		except MinidumpModuleNameNotFoundError:
+			return None
+		except MinidumpModuleNameUnavailableError:
+			raise
+
+	def get_module_at_address(self, address):
+		return self.catalog.get_by_address(address)
 
 	def get_unloaded_by_name(self, module_name):
-		for mod in self.unloaded_modules:
-			if ntpath.basename(mod.name).find(module_name) != -1:
-				return mod
-		return None
+		return self.catalog.get_unloaded_by_name(module_name)
 
 	def search_module(self, module_name, pattern, find_first = False, reverse_order = False, chunksize = 10*1024):
-		mod = self.get_module_by_name(module_name)
-		if mod is None:
-			mod = self.get_unloaded_by_name(module_name)
+		try:
+			mod = self.catalog.get_by_name(module_name)
+		except MinidumpModuleNameNotFoundError:
+			mod = self.catalog.get_unloaded_by_name(module_name)
 			if mod is None:
 				raise Exception('Could not find module! %s' % module_name)
 
