@@ -4,8 +4,9 @@ import random
 import subprocess
 from io import BytesIO
 
-from tests import TestCase, DATA_DIR, get_temp_copy
-from mutagen.ogg import OggPage, error as OggError
+from tests import TestCase, DATA_DIR, get_temp_copy, get_temp_empty
+from mutagen.ogg import (
+    OggPage, OggCarrier, OggDamage, iter_pages, error as OggError)
 from mutagen._util import cdata
 from mutagen import _util
 
@@ -803,3 +804,293 @@ else:
     if get_oggz_validate_version() <= (0, 9, 9):
         have_oggz_validate_opus = False
         print("WARNING: Skipping oggz-validate reference tests for opus")
+
+
+# ---------------------------------------------------------------------------
+# Interleaved dual-logical-stream carriers with one damaged last page
+# ---------------------------------------------------------------------------
+
+DUAL_SERIAL_A = 0x11111111
+DUAL_SERIAL_B = 0x22222222
+
+
+def _dual_vorbis_id_packet(channels=2, sample_rate=44100):
+    return (b"\x01vorbis" + (0).to_bytes(4, "little") +
+            bytes([channels]) +
+            sample_rate.to_bytes(4, "little") +
+            (112000).to_bytes(4, "little", signed=True) * 3)
+
+
+def _dual_vorbis_comment_packet(gain):
+    from mutagen._vorbis import VCommentDict
+    comment = VCommentDict()
+    comment.vendor = "dual-recorder-test"
+    comment["REPLAYGAIN_TRACK_GAIN"] = [gain]
+    comment["REPLAYGAIN_TRACK_PEAK"] = ["0.987"]
+    return b"\x03vorbis" + comment.write()
+
+
+def _dual_logical_pages(serial, gain, audio_pages=4):
+    pages = []
+
+    header = OggPage()
+    header.serial = serial
+    header.sequence = 0
+    header.first = True
+    header.packets = [_dual_vorbis_id_packet()]
+    pages.append(header)
+
+    comment = OggPage()
+    comment.serial = serial
+    comment.sequence = 1
+    comment.packets = [_dual_vorbis_comment_packet(gain)]
+    pages.append(comment)
+
+    for index in range(audio_pages):
+        page = OggPage()
+        page.serial = serial
+        page.sequence = 2 + index
+        page.position = (index + 1) * 1024
+        page.packets = [b"dual-audio-%d-" % index + b"x" * 32]
+        if index == audio_pages - 1:
+            page.last = True
+            page.position = audio_pages * 1024
+        pages.append(page)
+
+    return pages
+
+
+def build_dual_ogg_carrier(order="roundrobin-a", damage=None,
+                           gain_a="-3.50 dB", gain_b="+1.25 dB"):
+    """Build bytes of two interleaved Vorbis logical streams.
+
+    ``order`` selects the physical page order. ``damage`` is ``None``
+    or ``(serial, mode)`` with mode ``"tail-cut"`` (the stream's final
+    page is shortened by a fixed amount) or ``"half"``.
+    """
+
+    pages_a = _dual_logical_pages(DUAL_SERIAL_A, gain_a)
+    pages_b = _dual_logical_pages(DUAL_SERIAL_B, gain_b)
+    blobs_a = [page.write() for page in pages_a]
+    blobs_b = [page.write() for page in pages_b]
+
+    if damage is not None:
+        damaged_serial, mode = damage
+        blobs = blobs_a if damaged_serial == DUAL_SERIAL_A else blobs_b
+        if mode == "half":
+            blobs[-1] = blobs[-1][:len(blobs[-1]) // 2]
+        else:
+            blobs[-1] = blobs[-1][:-25]
+
+    if order == "concat-a":
+        return b"".join(blobs_a + blobs_b)
+    if order == "concat-b":
+        return b"".join(blobs_b + blobs_a)
+
+    chunks = []
+    count = max(len(blobs_a), len(blobs_b))
+    for index in range(count):
+        if order == "roundrobin-a":
+            if index < len(blobs_a):
+                chunks.append(blobs_a[index])
+            if index < len(blobs_b):
+                chunks.append(blobs_b[index])
+        elif order == "roundrobin-b":
+            if index < len(blobs_b):
+                chunks.append(blobs_b[index])
+            if index < len(blobs_a):
+                chunks.append(blobs_a[index])
+        else:
+            raise ValueError(order)
+    return b"".join(chunks)
+
+
+class TOggCarrierMultiplex(TestCase):
+
+    def carrier(self, data):
+        return OggCarrier(BytesIO(data))
+
+    def test_healthy_dual_streams(self):
+        carrier = self.carrier(build_dual_ogg_carrier())
+        self.assertEqual(carrier.serials, [DUAL_SERIAL_A, DUAL_SERIAL_B])
+        self.assertEqual(carrier.damages, [])
+
+        for serial, gain in ((DUAL_SERIAL_A, "-3.50 dB"),
+                             (DUAL_SERIAL_B, "+1.25 dB")):
+            stream = carrier[serial]
+            self.assertEqual(stream.kind, "vorbis")
+            self.assertTrue(stream.bos)
+            self.assertTrue(stream.eos)
+            self.assertTrue(stream.complete)
+            self.assertEqual(stream.page_count, 6)
+            self.assertEqual(
+                stream.tags["REPLAYGAIN_TRACK_GAIN"], [gain])
+            self.assertAlmostEqual(
+                stream.info.length, 4 * 1024 / 44100.0, places=4)
+
+    def test_order_independent_results(self):
+        snapshots = {}
+        orders = ["roundrobin-a", "roundrobin-b", "concat-a", "concat-b"]
+        for order in orders:
+            carrier = self.carrier(build_dual_ogg_carrier(order=order))
+            for serial in (DUAL_SERIAL_A, DUAL_SERIAL_B):
+                stream = carrier[serial]
+                snapshots[(order, serial)] = (
+                    stream.tags["REPLAYGAIN_TRACK_GAIN"][0],
+                    stream.page_count, stream.eos, stream.bos,
+                    stream.max_position, stream.complete)
+
+        for serial, gain in ((DUAL_SERIAL_A, "-3.50 dB"),
+                             (DUAL_SERIAL_B, "+1.25 dB")):
+            expected = (gain, 6, True, True, 4 * 1024, True)
+            for order in orders:
+                self.assertEqual(
+                    snapshots[(order, serial)], expected, msg=order)
+
+    def test_truncated_tail_page_attributed(self):
+        # The damaged B page is physically last, after A's EOS page.
+        data = build_dual_ogg_carrier(
+            order="roundrobin-a",
+            damage=(DUAL_SERIAL_B, "tail-cut"))
+        carrier = self.carrier(data)
+
+        self.assertEqual(len(carrier.damages), 1)
+        damage = carrier.damages[0]
+        self.assertEqual(damage.serial, DUAL_SERIAL_B)
+        self.assertEqual(damage.sequence, 5)
+        self.assertIsNotNone(damage.offset)
+        self.assertEqual(carrier[DUAL_SERIAL_B].damages, [damage])
+
+        healthy = carrier[DUAL_SERIAL_A]
+        self.assertTrue(healthy.complete)
+        self.assertTrue(healthy.eos)
+        self.assertEqual(
+            healthy.tags["REPLAYGAIN_TRACK_GAIN"], ["-3.50 dB"])
+
+        damaged = carrier[DUAL_SERIAL_B]
+        self.assertFalse(damaged.complete)
+        self.assertFalse(damaged.eos)
+        self.assertEqual(damaged.page_count, 5)
+        # The completed head records and gain labels survive the tail loss.
+        self.assertEqual(
+            damaged.tags["REPLAYGAIN_TRACK_GAIN"], ["+1.25 dB"])
+
+    def test_damaged_page_followed_by_healthy_pages_resyncs(self):
+        # B's shortened final page sits immediately before A's EOS page;
+        # a strict loop would read past the truncation and desync.
+        data = build_dual_ogg_carrier(
+            order="roundrobin-b",
+            damage=(DUAL_SERIAL_B, "tail-cut"))
+        carrier = self.carrier(data)
+
+        self.assertEqual(len(carrier.damages), 1)
+        damage = carrier.damages[0]
+        self.assertEqual(damage.serial, DUAL_SERIAL_B)
+        self.assertEqual(damage.sequence, 5)
+        self.assertIsNotNone(damage.resume_offset)
+
+        healthy = carrier[DUAL_SERIAL_A]
+        self.assertTrue(healthy.complete)
+        self.assertTrue(healthy.eos)
+        self.assertEqual(healthy.page_count, 6)
+        self.assertEqual(
+            healthy.tags["REPLAYGAIN_TRACK_GAIN"], ["-3.50 dB"])
+
+        damaged = carrier[DUAL_SERIAL_B]
+        self.assertFalse(damaged.complete)
+        self.assertEqual(damaged.page_count, 5)
+        self.assertEqual(
+            damaged.tags["REPLAYGAIN_TRACK_GAIN"], ["+1.25 dB"])
+
+    def test_damage_attribution_swapped_stream_order(self):
+        data = build_dual_ogg_carrier(
+            order="roundrobin-b",
+            damage=(DUAL_SERIAL_A, "tail-cut"))
+        carrier = self.carrier(data)
+
+        damage = carrier.damages[0]
+        self.assertEqual(damage.serial, DUAL_SERIAL_A)
+        self.assertTrue(carrier[DUAL_SERIAL_B].complete)
+        self.assertEqual(
+            carrier[DUAL_SERIAL_B].tags["REPLAYGAIN_TRACK_GAIN"],
+            ["+1.25 dB"])
+        self.assertEqual(
+            carrier[DUAL_SERIAL_A].tags["REPLAYGAIN_TRACK_GAIN"],
+            ["-3.50 dB"])
+
+    def test_iter_pages_event_types(self):
+        events = list(iter_pages(BytesIO(build_dual_ogg_carrier())))
+        self.assertEqual(len(events), 12)
+        self.assertTrue(all(isinstance(event, OggPage) for event in events))
+
+        data = build_dual_ogg_carrier(
+            order="roundrobin-a", damage=(DUAL_SERIAL_B, "half"))
+        events = list(iter_pages(BytesIO(data)))
+        damages = [e for e in events if isinstance(e, OggDamage)]
+        pages = [e for e in events if isinstance(e, OggPage)]
+        self.assertEqual(len(damages), 1)
+        self.assertEqual(damages[0].serial, DUAL_SERIAL_B)
+        self.assertEqual(len(pages), 11)
+
+    def test_carrier_from_path(self):
+        filename = get_temp_empty(".ogg")
+        try:
+            with open(filename, "wb") as handle:
+                handle.write(build_dual_ogg_carrier())
+            carrier = OggCarrier(filename)
+            self.assertEqual(len(carrier), 2)
+            self.assertEqual(
+                carrier[DUAL_SERIAL_A].tags["REPLAYGAIN_TRACK_GAIN"],
+                ["-3.50 dB"])
+        finally:
+            os.unlink(filename)
+
+    def test_empty_and_zero_padding(self):
+        self.assertEqual(len(OggCarrier(BytesIO(b""))), 0)
+        carrier = OggCarrier(BytesIO(b"\x00" * 128))
+        self.assertEqual(len(carrier), 0)
+        self.assertEqual(carrier.damages, [])
+
+    def test_truncated_header_damage_is_unattributed(self):
+        data = build_dual_ogg_carrier() + b"OggS\x00\x00"
+        carrier = self.carrier(data)
+        self.assertEqual(len(carrier.streams), 2)
+        self.assertTrue(carrier.damages)
+        self.assertIsNone(carrier.damages[-1].serial)
+
+    def test_real_multiplexed_speex_sample(self):
+        # The repository ships a muxed Speex file with a second tiny
+        # serial that has no audio codec header; both stay visible.
+        carrier = OggCarrier(
+            os.path.join(DATA_DIR, "multiplexed.spx"))
+        self.assertIn(0x27f611ce, carrier)
+        self.assertIn(0x64, carrier)
+
+        speex = carrier[0x27f611ce]
+        self.assertEqual(speex.kind, "speex")
+        self.assertTrue(speex.eos)
+        self.assertEqual(len(speex.pages), 8)
+
+        dummy = carrier[0x64]
+        self.assertEqual(dummy.page_count, 1)
+        self.assertTrue(dummy.bos)
+        self.assertTrue(dummy.eos)
+
+    def test_find_last_survives_damaged_interleaved_page(self):
+        data = build_dual_ogg_carrier(
+            order="roundrobin-b",
+            damage=(DUAL_SERIAL_B, "tail-cut"))
+
+        healthy_last = OggPage.find_last(
+            BytesIO(data), DUAL_SERIAL_A, finishing=True)
+        self.assertIsNotNone(healthy_last)
+        self.assertTrue(healthy_last.last)
+        self.assertEqual(healthy_last.sequence, 5)
+        self.assertEqual(healthy_last.position, 4 * 1024)
+
+        damaged_last = OggPage.find_last(
+            BytesIO(data), DUAL_SERIAL_B, finishing=True)
+        self.assertIsNotNone(damaged_last)
+        self.assertFalse(damaged_last.last)
+        self.assertEqual(damaged_last.sequence, 4)
+        self.assertEqual(damaged_last.position, 3 * 1024)

@@ -10,3 +10,5 @@ Ogg Vorbis
 .. autoclass:: mutagen.oggvorbis.OggVorbisInfo
     :show-inheritance:
     :members:
+
+.. autofunction:: mutagen.oggvorbis.open_all

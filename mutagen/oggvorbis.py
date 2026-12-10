@@ -22,7 +22,7 @@ from mutagen import StreamInfo
 from mutagen._vorbis import VCommentDict
 from mutagen._util import get_size, loadfile, convert_error
 from mutagen._tags import PaddingInfo
-from mutagen.ogg import OggPage, OggFileType, error as OggError
+from mutagen.ogg import OggPage, OggCarrier, OggFileType, error as OggError
 
 
 class error(OggError):
@@ -51,13 +51,14 @@ class OggVorbisInfo(StreamInfo):
     bitrate = 0
     sample_rate = 0
 
-    def __init__(self, fileobj):
+    def __init__(self, fileobj, serial=None):
         """Raises ogg.error, IOError"""
 
         page = OggPage(fileobj)
         if not page.packets:
             raise OggVorbisHeaderError("page has not packets")
-        while not page.packets[0].startswith(b"\x01vorbis"):
+        while not page.packets[0].startswith(b"\x01vorbis") or (
+                serial is not None and page.serial != serial):
             page = OggPage(fileobj)
         if not page.first:
             raise OggVorbisHeaderError(
@@ -173,6 +174,41 @@ class OggVorbis(OggFileType):
 
 
 Open = OggVorbis
+
+
+def open_all(filething):
+    """Open every Vorbis logical stream in a physical Ogg carrier.
+
+    A single Ogg file can interleave several logical Vorbis streams,
+    for example the two channels of a dual-path recording. Unlike
+    :class:`OggVorbis` which uses the first Vorbis stream found, this
+    returns one :class:`OggVorbis` instance per Vorbis serial, ordered
+    by the offset of the stream's first page. Each instance keeps its
+    own ``info`` and ``tags`` (including ReplayGain gain labels).
+
+    A truncated/corrupt last page of one stream is attributed to that
+    serial and does not prevent the other complete streams from being
+    opened. Results do not depend on the physical interleaving order.
+
+    Args:
+        filething: a filename/path-like object or a binary file object
+            positioned at the start of the carrier
+
+    Returns:
+        list[OggVorbis]: one loaded stream per Vorbis serial
+    """
+
+    if hasattr(filething, "read"):
+        filething.seek(0)
+    carrier = OggCarrier(filething)
+    result = []
+    for stream in carrier.streams.values():
+        if stream.kind != "vorbis":
+            continue
+        if hasattr(filething, "read"):
+            filething.seek(0)
+        result.append(OggVorbis(filething, serial=stream.serial))
+    return result
 
 
 @convert_error(IOError, error)

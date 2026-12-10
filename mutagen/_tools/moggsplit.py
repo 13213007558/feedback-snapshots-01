@@ -19,7 +19,7 @@ _sig = SignalHandler()
 
 
 def main(argv):
-    from mutagen.ogg import OggPage
+    from mutagen.ogg import OggDamage, iter_pages
     parser = OptionParser(
         usage="%prog [options] filename.ogg ...",
         description="Split Ogg logical streams using Mutagen.",
@@ -51,12 +51,17 @@ def main(argv):
                     fileobjs["m3u"] = m3u
                 else:
                     m3u = None
-                while True:
-                    try:
-                        page = OggPage(fileobj)
-                    except EOFError:
-                        break
-                    else:
+                try:
+                    # A damaged/truncated page only affects its own
+                    # logical stream: iter_pages records the damage with
+                    # serial attribution and keeps walking the carrier,
+                    # so the other interleaved streams are still split.
+                    for event in iter_pages(fileobj):
+                        if isinstance(event, OggDamage):
+                            print("moggsplit: %s: %s" % (filename, event),
+                                  file=sys.stderr)
+                            continue
+                        page = event
                         format["stream"] = page.serial
                         if page.serial not in fileobjs:
                             new_filename = options.pattern % format
@@ -65,8 +70,9 @@ def main(argv):
                             if m3u:
                                 m3u.write(new_filename + "\r\n")
                         fileobjs[page.serial].write(page.write())
-                for f in fileobjs.values():
-                    f.close()
+                finally:
+                    for output in fileobjs.values():
+                        output.close()
 
 
 def entry_point():

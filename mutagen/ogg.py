@@ -34,6 +34,96 @@ class error(MutagenError):
     pass
 
 
+_SYNC = b"OggS"
+_SYNC_SIZE = len(_SYNC)
+_RESYNC_CHUNK = 65536
+
+
+class OggDamage(object):
+    """A damaged or truncated Ogg page region in a physical carrier.
+
+    Damage records are non-fatal events produced by :func:`iter_pages`
+    and collected by :class:`OggCarrier`. A page whose header can still
+    be read is attributed to its logical stream serial; pages whose
+    header is gone are recorded with ``serial=None`` and the exact
+    offset where parsing failed.
+
+    Attributes:
+        offset (int): byte offset where the damaged page/header started
+        serial (int or None): logical stream serial from the page header
+        sequence (int or None): page sequence number from the header
+        reason (str): short description of the failure
+        resume_offset (int or None): offset where scanning resumed
+        declared_size (int or None): page size declared by header/lacing
+    """
+
+    __slots__ = ("offset", "serial", "sequence", "reason",
+                 "resume_offset", "declared_size")
+
+    def __init__(self, offset, reason, serial=None, sequence=None,
+                 resume_offset=None, declared_size=None):
+        self.offset = offset
+        self.serial = serial
+        self.sequence = sequence
+        self.reason = reason
+        self.resume_offset = resume_offset
+        self.declared_size = declared_size
+
+    def __repr__(self):
+        return ("<OggDamage offset=0x%x serial=%r sequence=%r reason=%r "
+                "resume_offset=%r>" % (
+                    self.offset, self.serial, self.sequence,
+                    self.reason, self.resume_offset))
+
+    def __str__(self):
+        if self.serial is None:
+            who = "unattributed region"
+        else:
+            who = "serial 0x%08x" % (self.serial & 0xffffffff)
+        sequence = "" if self.sequence is None else " page %d" % \
+            self.sequence
+        return "damaged Ogg page at offset 0x%x (%s%s): %s" % (
+            self.offset, who, sequence, self.reason)
+
+
+def _find_sync(fileobj, start):
+    """Return the absolute offset of the next ``OggS`` marker at/after start.
+
+    The carrier is scanned in fixed-size chunks with a small overlap so
+    a sync word crossing a chunk boundary is still found and a large
+    file is never read into memory as a whole. Returns ``None`` if no
+    sync marker exists.
+    """
+
+    fileobj.seek(start)
+    carry = b""
+    chunk_start = start
+    while True:
+        chunk = fileobj.read(_RESYNC_CHUNK)
+        if not chunk:
+            return None
+        data = carry + chunk
+        index = data.find(_SYNC)
+        if index != -1:
+            return chunk_start - len(carry) + index
+        carry = data[-(_SYNC_SIZE - 1):]
+        chunk_start += len(chunk)
+
+
+def _header_identity(fileobj, offset):
+    """Best-effort extraction of (serial, sequence, segments) at offset."""
+
+    try:
+        fileobj.seek(offset)
+        header = fileobj.read(27)
+        if len(header) == 27 and header[:_SYNC_SIZE] == _SYNC:
+            fields = struct.unpack("<4sBBqIIiB", header)
+            return fields[4], fields[5], fields[7]
+    except (OSError, struct.error):
+        pass
+    return None, None, None
+
+
 class OggPage(object):
     """A single Ogg page (not necessarily a single encoded packet).
 
@@ -489,22 +579,486 @@ class OggPage(object):
             else:
                 best_page = None
 
-        # The stream is muxed, so use the slow way.
+        # The stream is muxed, so use the slow way. The resilient page
+        # walk skips damaged page regions and resynchronizes, so a bad
+        # page of another serial (or of this one) cannot hide the last
+        # valid page of the requested stream.
         fileobj.seek(0)
+        best_page = None
+        for event in iter_pages(fileobj):
+            if isinstance(event, OggDamage):
+                continue
+            page = event
+            if page.serial == serial:
+                if is_valid(page):
+                    best_page = page
+                if page.last:
+                    break
+        return best_page
+
+
+def iter_pages(fileobj):
+    """Iterate over every page of a physical Ogg carrier.
+
+    Yields :class:`OggPage` objects for pages that parse completely and
+    :class:`OggDamage` records for page regions that are truncated,
+    corrupt or out of framing. A damaged page is attributed to its
+    logical stream serial whenever its header is readable, and the
+    walk then resynchronizes at the next ``OggS`` marker.
+
+    Unlike a plain ``OggPage(fileobj)`` loop this never stops the whole
+    carrier because one logical stream has a bad last page or reaches
+    its end: pages of other interleaved logical streams are still
+    reached. The scan is streaming (only one page is held at a time),
+    so its memory use stays bounded regardless of carrier size.
+
+    A consumer that only wants valid pages can filter with
+    ``isinstance(event, OggPage)``.
+    """
+
+    # ``cursor`` tracks the offset of the next page header so the hot
+    # path does not need an extra tell() per page; the file object is
+    # always positioned at ``cursor`` at the top of the loop.
+    cursor = fileobj.tell()
+
+    while True:
+        start = cursor
+
         try:
             page = OggPage(fileobj)
-            while True:
-                if page.serial == serial:
-                    if is_valid(page):
-                        best_page = page
-                    if page.last:
-                        break
-                page = OggPage(fileobj)
-            return best_page
-        except error:
-            return best_page
         except EOFError:
-            return best_page
+            # Clean end of file, possibly after zero padding.
+            return
+        except error as exc:
+            serial, sequence, _segments = _header_identity(fileobj, start)
+            if serial is None:
+                # A run of NUL bytes is conventional padding (for
+                # example preallocated recording space), not a damaged
+                # page: skip it and resync at the next marker.
+                fileobj.seek(start)
+                prefix = fileobj.read(27)
+                if prefix and all(byte == 0 for byte in prefix):
+                    resume = _find_sync(fileobj, start + len(prefix))
+                    if resume is None:
+                        return
+                    fileobj.seek(resume)
+                    cursor = resume
+                    continue
+            damage = OggDamage(
+                start, str(exc), serial=serial, sequence=sequence)
+            resume = _find_sync(fileobj, start + _SYNC_SIZE)
+            damage.resume_offset = resume
+            yield damage
+            if resume is None:
+                return
+            fileobj.seek(resume)
+            cursor = resume
+            continue
+
+        # OggPage consumes exactly the wire length declared by the
+        # header/lacing and leaves the file object at the next page
+        # boundary. Peek at the next sync word by reading four bytes
+        # and moving back by exactly the amount read; this keeps the
+        # common healthy path down to a single extra read/seek pair.
+        # A mismatch means this page is truncated and its declared
+        # length ran into following bytes (a common result of cutting
+        # one stream's last page out of an interleaved carrier).
+        probe = fileobj.read(_SYNC_SIZE)
+        if probe:
+            fileobj.seek(-len(probe), 1)
+        cursor = page.offset + page.size
+
+        if probe == _SYNC or len(probe) == 0:
+            yield page
+            continue
+
+        if len(probe) < _SYNC_SIZE and (
+                _SYNC.startswith(probe) or not probe.strip(b"\x00")):
+            # A partial sync or NUL padding at EOF; the next loop
+            # iteration handles the truncated header / clean padding.
+            yield page
+            continue
+
+        end = fileobj.tell()
+        resume = _find_sync(fileobj, start + _SYNC_SIZE)
+        if resume is not None and resume < end:
+            # A sync marker occurs inside the parsed page's declared
+            # span: the parsed page swallowed the real next page. It is
+            # the damaged page itself; attribute it to its header serial
+            # and resume at the inner sync so the following stream's
+            # pages are not lost.
+            damage = OggDamage(
+                start,
+                "page length overruns the next OggS boundary; the page "
+                "is truncated or corrupt",
+                serial=page.serial, sequence=page.sequence,
+                resume_offset=resume, declared_size=end - start)
+            yield damage
+            fileobj.seek(resume)
+            cursor = resume
+            continue
+
+        # The parsed page is well formed; the bytes between its end and
+        # the next sync (or EOF) are a damaged/garbage region.
+        yield page
+        if resume is None:
+            yield OggDamage(
+                end, "trailing data is not a valid Ogg page")
+            return
+        yield OggDamage(
+            end, "invalid Ogg page framing; resynchronized at next OggS",
+            resume_offset=resume)
+        fileobj.seek(resume)
+        cursor = resume
+
+
+class OggStreamRecord(StreamInfo):
+    """Summary information for one logical stream in an Ogg carrier.
+
+    Attributes:
+        kind (str or None): container/codec family detected from the
+            identification packet, e.g. ``"vorbis"``, ``"oggflac"``,
+            ``"opus"``, ``"speex"`` or ``"theora"``
+        serial (int): logical stream serial number
+        sample_rate (int): sample rate in Hz when known
+        channels (int): channel count when known
+        length (float): length in seconds when derivable
+        bitrate (int): nominal bitrate in bits per second when known
+    """
+
+    length = 0.0
+    channels = 0
+    bitrate = 0
+    sample_rate = 0
+
+    def __init__(self, kind, serial, sample_rate=0, channels=0,
+                 length=0.0, bitrate=0):
+        self.kind = kind
+        self.serial = serial
+        self.sample_rate = sample_rate
+        self.channels = channels
+        self.length = length
+        self.bitrate = bitrate
+
+    def pprint(self):
+        kind = self.kind or "ogg"
+        parts = [u"Ogg %s stream serial 0x%08x" % (
+            kind, self.serial & 0xffffffff)]
+        if self.length:
+            parts.append(u"%.2f seconds" % self.length)
+        if self.sample_rate:
+            parts.append(u"%d Hz" % self.sample_rate)
+        if self.channels:
+            parts.append(u"%d channel(s)" % self.channels)
+        if self.bitrate:
+            parts.append(u"%d bps" % self.bitrate)
+        return u", ".join(parts)
+
+
+class OggLogicalStream(object):
+    """One logical Ogg bitstream (identified by its serial) in a carrier.
+
+    The record keeps every successfully parsed page belonging to the
+    serial (so packet data and tags can be reassembled), a summary of
+    its framing state and the damage records attributed to it. Results
+    are keyed by serial and therefore independent of the physical page
+    order or the order in which streams are inspected.
+
+    Attributes:
+        serial (int): logical stream serial
+        pages (list[OggPage]): valid pages of this serial in physical order
+        damages (list[OggDamage]): damage records attributed to this serial
+        tags: parsed Vorbis-style comment dict (with gain tags) or None
+        info (OggStreamRecord or None): stream summary when identifiable
+        kind (str or None): detected stream family
+        bos (bool): a BOS (first) page was seen
+        eos (bool): an EOS (last) page was seen on a valid page
+        complete (bool): the stream looks complete (EOS and no attributed
+            damage or sequence gap)
+        page_count (int): number of valid pages
+        sequence_gaps (int): number of sequence discontinuities among pages
+        max_position (int): largest non--1 granule position seen
+        first_offset (int or None): offset of the first valid page
+        last_offset (int or None): offset of the last valid page
+        metadata_error (str or None): error while parsing header/tags
+    """
+
+    def __init__(self, serial):
+        self.serial = serial
+        self.pages = []
+        self.damages = []
+        self.tags = None
+        self.info = None
+        self.kind = None
+        self.bos = False
+        self.eos = False
+        self.complete = False
+        self.page_count = 0
+        self.sequence_gaps = 0
+        self.sequence_start = None
+        self.max_position = -1
+        self.first_offset = None
+        self.last_offset = None
+        self.metadata_error = None
+        self._next_sequence = None
+
+    def __iter__(self):
+        return iter(self.pages)
+
+    def packets(self, strict=False):
+        """Return the reassembled packets of this stream's valid pages."""
+
+        return OggPage.to_packets(self.pages, strict=strict)
+
+    def pprint(self):
+        lines = [self.info.pprint() if self.info is not None
+                 else u"Ogg stream serial 0x%08x" % (self.serial & 0xffffffff)]
+        if self.tags is not None:
+            tag_text = self.tags.pprint()
+            if tag_text:
+                lines.append(tag_text)
+        for damage in self.damages:
+            lines.append(u"! " + str(damage))
+        return u"\n".join(lines)
+
+
+def _collect_comment_pages(pages):
+    """Collect the header/comment page group after the identification page.
+
+    Mirrors the completion rule used by the Ogg Vorbis/FLAC/Opus/Speex
+    tag readers: keep serial pages until one is complete or carries
+    multiple packets.
+    """
+
+    group = []
+    for page in pages[1:]:
+        group.append(page)
+        if page.complete or len(page.packets) > 1:
+            break
+    return group
+
+
+def _parse_stream_metadata(stream):
+    """Best-effort parsing of identification and comment packets.
+
+    Metadata lives in the first pages of each logical stream, before any
+    tail damage, so a truncated last page never prevents tag recovery.
+    Failures are recorded on the stream instead of aborting the carrier.
+    """
+
+    pages = stream.pages
+    if not pages or not pages[0].packets:
+        return
+
+    first_packet = pages[0].packets[0]
+
+    try:
+        if first_packet.startswith(b"\x01vorbis") and len(first_packet) >= 28:
+            stream.kind = "vorbis"
+            channels, sample_rate, _max_br, nominal_br, _min_br = \
+                struct.unpack("<BI3i", first_packet[11:28])
+            rate = sample_rate or 0
+            length = (stream.max_position / float(rate)) if rate and \
+                stream.max_position >= 0 else 0.0
+            stream.info = OggStreamRecord(
+                "Vorbis", stream.serial, sample_rate, channels, length,
+                max(0, nominal_br))
+            comment_pages = _collect_comment_pages(pages)
+            if comment_pages:
+                data = OggPage.to_packets(comment_pages)[0]
+                if data.startswith(b"\x03vorbis"):
+                    from mutagen._vorbis import VCommentDict
+                    stream.tags = VCommentDict(data[7:])
+
+        elif first_packet.startswith(b"\x7FFLAC") and len(first_packet) >= 17:
+            stream.kind = "oggflac"
+            major, minor, _header_len, flac_marker = struct.unpack(
+                ">BBH4s", first_packet[5:13])
+            sample_rate = channels = total_samples = 0
+            if flac_marker == b"fLaC" and (major, minor) == (1, 0):
+                try:
+                    from mutagen.flac import StreamInfo as FLACStreamInfo
+                    flac_info = FLACStreamInfo(BytesIO(first_packet[17:]))
+                    sample_rate = flac_info.sample_rate
+                    channels = flac_info.channels
+                    total_samples = flac_info.total_samples
+                except Exception:
+                    pass
+            if total_samples:
+                length = total_samples / float(sample_rate) if sample_rate else 0.0
+            elif sample_rate and stream.max_position >= 0:
+                length = stream.max_position / float(sample_rate)
+            else:
+                length = 0.0
+            stream.info = OggStreamRecord(
+                "Ogg FLAC", stream.serial, sample_rate, channels, length)
+            comment_pages = _collect_comment_pages(pages)
+            if comment_pages:
+                data = OggPage.to_packets(comment_pages)[0]
+                if len(data) > 4:
+                    from mutagen._vorbis import VCommentDict
+                    stream.tags = VCommentDict(
+                        BytesIO(data[4:]), framing=False)
+
+        elif first_packet.startswith(b"OpusHead") and len(first_packet) >= 19:
+            stream.kind = "opus"
+            version, channels, pre_skip, sample_rate, _gain, _map = \
+                struct.unpack("<BBHIhB", first_packet[8:19])
+            rate = 48000
+            if stream.max_position >= pre_skip:
+                length = (stream.max_position - pre_skip) / float(rate)
+            else:
+                length = 0.0
+            stream.info = OggStreamRecord(
+                "Opus", stream.serial, sample_rate or rate, channels, length)
+            for index, page in enumerate(pages[1:], start=1):
+                if page.packets and page.packets[0].startswith(b"OpusTags"):
+                    group = [page]
+                    for later in pages[index + 1:]:
+                        group.append(later)
+                        if later.complete or len(later.packets) > 1:
+                            break
+                    data = OggPage.to_packets(group)[0]
+                    from mutagen._vorbis import VCommentDict
+                    stream.tags = VCommentDict(data[8:], framing=False)
+                    break
+
+        elif first_packet.startswith(b"Speex   "):
+            stream.kind = "speex"
+            sample_rate = cdata.uint_le(first_packet[36:40])
+            channels = cdata.uint_le(first_packet[48:52])
+            length = (stream.max_position / float(sample_rate)) \
+                if sample_rate and stream.max_position >= 0 else 0.0
+            stream.info = OggStreamRecord(
+                "Speex", stream.serial, sample_rate, channels, length)
+            comment_pages = _collect_comment_pages(pages)
+            if comment_pages:
+                data = OggPage.to_packets(comment_pages)[0]
+                from mutagen._vorbis import VCommentDict
+                stream.tags = VCommentDict(data, framing=False)
+
+        elif first_packet.startswith(b"\x80theora"):
+            stream.kind = "theora"
+            stream.info = OggStreamRecord("Theora", stream.serial)
+            comment_pages = _collect_comment_pages(pages)
+            if comment_pages:
+                data = OggPage.to_packets(comment_pages)[0]
+                if data.startswith(b"\x81theora"):
+                    from mutagen._vorbis import VCommentDict
+                    stream.tags = VCommentDict(data[7:], framing=False)
+    except (MutagenError, ValueError, struct.error, IndexError) as exc:
+        stream.metadata_error = str(exc)
+        stream.tags = None
+
+    stream.complete = bool(
+        stream.eos and not stream.damages and stream.sequence_gaps == 0)
+
+
+class OggCarrier(object):
+    """All logical streams multiplexed in one physical Ogg carrier.
+
+    Scan a file path or binary file object once. Pages are grouped by
+    serial into :class:`OggLogicalStream` records; every unreadable
+    page region becomes an :class:`OggDamage` with attribution and the
+    scan continues to the physical end. The result for each serial is
+    independent of interleaving order and of the order streams are
+    looked up.
+
+    Args:
+        filething: a file path, path-like object, or binary file object
+            positioned at the start of the carrier
+    """
+
+    def __init__(self, filething):
+        if hasattr(filething, "read"):
+            self._fileobj = filething
+            self._owns_fileobj = False
+        else:
+            self._fileobj = open(filething, "rb")
+            self._owns_fileobj = True
+
+        self.streams = {}
+        self.damages = []
+        try:
+            self._scan()
+        finally:
+            if self._owns_fileobj:
+                self._fileobj.close()
+
+    def _get_stream(self, serial):
+        stream = self.streams.get(serial)
+        if stream is None:
+            stream = OggLogicalStream(serial)
+            self.streams[serial] = stream
+        return stream
+
+    def _scan(self):
+        for event in iter_pages(self._fileobj):
+            if isinstance(event, OggDamage):
+                self.damages.append(event)
+                if event.serial is not None:
+                    self._get_stream(event.serial).damages.append(event)
+                continue
+
+            page = event
+            stream = self._get_stream(page.serial)
+            stream.pages.append(page)
+            stream.page_count += 1
+
+            if stream.first_offset is None:
+                stream.first_offset = page.offset
+                stream.sequence_start = page.sequence
+            stream.last_offset = page.offset
+
+            if stream._next_sequence is None:
+                stream._next_sequence = page.sequence + 1
+            elif page.sequence != stream._next_sequence:
+                stream.sequence_gaps += 1
+                stream._next_sequence = page.sequence + 1
+            else:
+                stream._next_sequence += 1
+
+            if page.first:
+                stream.bos = True
+            if page.last:
+                stream.eos = True
+            if page.position != -1 and page.position > stream.max_position:
+                stream.max_position = page.position
+
+        for stream in self.streams.values():
+            _parse_stream_metadata(stream)
+
+    @property
+    def serials(self):
+        """Serial numbers in order of first page appearance."""
+
+        return list(self.streams.keys())
+
+    def get(self, serial):
+        """Return the :class:`OggLogicalStream` for ``serial`` or None."""
+
+        return self.streams.get(serial)
+
+    def __getitem__(self, serial):
+        return self.streams[serial]
+
+    def __contains__(self, serial):
+        return serial in self.streams
+
+    def __iter__(self):
+        return iter(self.streams.values())
+
+    def __len__(self):
+        return len(self.streams)
+
+    def pprint(self):
+        blocks = []
+        for stream in self.streams.values():
+            blocks.append(stream.pprint())
+        for damage in self.damages:
+            if damage.serial is None:
+                blocks.append(u"! " + str(damage))
+        return u"\n\n".join(blocks)
 
 
 class OggFileType(FileType):
@@ -522,13 +1076,17 @@ class OggFileType(FileType):
     _mimes = ["application/ogg", "application/x-ogg"]
 
     @loadfile()
-    def load(self, filething):
+    def load(self, filething, serial=None):
         """load(filething)
 
         Load file information from a filename.
 
         Args:
             filething (filething)
+            serial (int or None): when given, select the logical stream
+                with this serial number in a multiplexed carrier instead
+                of the first stream of this format
+
         Raises:
             mutagen.MutagenError
         """
@@ -536,7 +1094,10 @@ class OggFileType(FileType):
         fileobj = filething.fileobj
 
         try:
-            self.info = self._Info(fileobj)
+            info_kwargs = {}
+            if serial is not None:
+                info_kwargs["serial"] = serial
+            self.info = self._Info(fileobj, **info_kwargs)
             self.tags = self._Tags(fileobj, self.info)
             self.info._post_tags(fileobj)
         except (error, IOError) as e:

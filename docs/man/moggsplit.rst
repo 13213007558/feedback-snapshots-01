@@ -22,6 +22,13 @@ DESCRIPTION
 example, it can separate an OGM into separate Ogg DivX and Ogg Vorbis
 streams, or a chained Ogg Vorbis file into two separate files.
 
+Pages that are truncated or corrupt are reported on standard error with
+the byte offset and the logical stream serial they belong to; splitting
+continues with the remaining pages and the other interleaved streams are
+still written. A damaged last page of one logical stream therefore does
+not prevent the complete streams in the same physical file from being
+split.
+
 
 OPTIONS
 =======

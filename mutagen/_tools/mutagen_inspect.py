@@ -15,6 +15,36 @@ from ._util import SignalHandler, OptionParser
 _sig = SignalHandler()
 
 
+def _print_ogg_carrier(filename):
+    """List every logical stream of a multiplexed/damaged Ogg carrier.
+
+    The generic ``File(filename)`` output only describes the first
+    detected stream. A physical Ogg file can interleave several serials,
+    and a truncated page of one stream must not hide the tags of the
+    others. This additive section reports all streams together with
+    damage attribution. It stays silent for ordinary single-stream Ogg
+    files and never affects the primary output.
+    """
+
+    try:
+        with open(filename, "rb") as handle:
+            if handle.read(4) != b"OggS":
+                return
+
+        from mutagen.ogg import OggCarrier
+        carrier = OggCarrier(filename)
+        if len(carrier.streams) <= 1 and not carrier.damages:
+            return
+
+        for stream in carrier.streams.values():
+            print(stream.pprint())
+        for damage in carrier.damages:
+            if damage.serial is None:
+                print(u"! " + str(damage))
+    except Exception as err:
+        print(u"- Ogg stream scan unavailable: %s" % err)
+
+
 def main(argv):
     from mutagen import File
 
@@ -35,6 +65,7 @@ def main(argv):
             print(u"- Unknown file type")
         except Exception as err:
             print(str(err))
+        _print_ogg_carrier(filename)
         print(u"")
 
 

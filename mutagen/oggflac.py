@@ -49,9 +49,10 @@ class OggFLACStreamInfo(StreamInfo):
     channels = 0
     sample_rate = 0
 
-    def __init__(self, fileobj):
+    def __init__(self, fileobj, serial=None):
         page = OggPage(fileobj)
-        while not page.packets or not page.packets[0].startswith(b"\x7FFLAC"):
+        while not page.packets or not page.packets[0].startswith(b"\x7FFLAC") or (
+                serial is not None and page.serial != serial):
             page = OggPage(fileobj)
         major, minor, self.packets, flac = struct.unpack(
             ">BBH4s", page.packets[0][5:13])

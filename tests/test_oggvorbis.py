@@ -4,10 +4,12 @@ import shutil
 from io import BytesIO
 
 from mutagen.ogg import OggPage
-from mutagen.oggvorbis import OggVorbis, OggVorbisInfo, delete, error
+from mutagen.oggvorbis import (
+    OggVorbis, OggVorbisInfo, open_all, delete, error)
 
-from tests import TestCase, DATA_DIR, get_temp_copy
-from tests.test_ogg import TOggFileTypeMixin
+from tests import TestCase, DATA_DIR, get_temp_copy, get_temp_empty
+from tests.test_ogg import TOggFileTypeMixin, build_dual_ogg_carrier, \
+    DUAL_SERIAL_A, DUAL_SERIAL_B
 
 
 class TOggVorbis(TestCase, TOggFileTypeMixin):
@@ -24,6 +26,33 @@ class TOggVorbis(TestCase, TOggFileTypeMixin):
         delete(self.filename)
         self.scan_file()
         self.failIf(OggVorbis(self.filename).tags)
+
+    def test_open_all_interleaved_damaged_second_stream(self):
+        filename = get_temp_empty(".ogg")
+        try:
+            with open(filename, "wb") as handle:
+                handle.write(build_dual_ogg_carrier(
+                    order="roundrobin-a",
+                    damage=(DUAL_SERIAL_B, "tail-cut")))
+
+            streams = open_all(filename)
+            by_serial = {audio.info.serial: audio for audio in streams}
+            self.assertEqual(
+                set(by_serial), {DUAL_SERIAL_A, DUAL_SERIAL_B})
+            self.assertEqual(
+                by_serial[DUAL_SERIAL_A]["REPLAYGAIN_TRACK_GAIN"],
+                ["-3.50 dB"])
+            self.assertEqual(
+                by_serial[DUAL_SERIAL_B]["REPLAYGAIN_TRACK_GAIN"],
+                ["+1.25 dB"])
+
+            # Selecting the healthy successor stream directly works too.
+            healthy = OggVorbis(filename, serial=DUAL_SERIAL_A)
+            self.assertEqual(healthy.info.serial, DUAL_SERIAL_A)
+            self.assertEqual(
+                healthy["REPLAYGAIN_TRACK_GAIN"], ["-3.50 dB"])
+        finally:
+            os.unlink(filename)
 
     def test_bitrate(self):
         self.failUnlessEqual(112000, self.audio.info.bitrate)
