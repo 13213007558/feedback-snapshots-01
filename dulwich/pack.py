@@ -60,6 +60,9 @@ __all__ = [
     "PackIndexEntry",
     "PackIndexer",
     "PackInflater",
+    "PackInspectionFault",
+    "PackInspectionReport",
+    "PackObjectRecord",
     "PackStreamCopier",
     "PackStreamReader",
     "PackedObjectContainer",
@@ -81,9 +84,14 @@ __all__ = [
     "deltify_pack_objects",
     "extend_pack",
     "find_reusable_deltas",
+    "format_pack_inspection_report",
     "full_unpacked_object",
     "generate_unpacked_objects",
     "has_mmap",
+    "inspect_pack",
+    "inspect_pack_bytes",
+    "inspect_pack_file",
+    "inspect_pack_stream",
     "iter_sha1",
     "load_pack_index",
     "load_pack_index_file",
@@ -92,6 +100,7 @@ __all__ = [
     "pack_object_chunks",
     "pack_object_header",
     "pack_objects_to_data",
+    "pack_type_name",
     "read_pack_header",
     "read_pack_header_at",
     "read_zlib_chunks",
@@ -117,6 +126,7 @@ __all__ = [
 import binascii
 from collections import defaultdict, deque
 from contextlib import suppress
+from dataclasses import dataclass, field
 from io import BytesIO, UnsupportedOperation
 
 try:
@@ -124,11 +134,13 @@ try:
 except ModuleNotFoundError:
     from difflib import SequenceMatcher
 
+import json
 import logging
 import os
 import struct
 import sys
 import threading
+import time
 import warnings
 import zlib
 from collections.abc import Callable, Iterable, Iterator, Sequence, Set
@@ -165,7 +177,7 @@ import mmap
 from .errors import ApplyDeltaError, ChecksumMismatch
 from .file import GitFile, _GitFile
 from .lru_cache import LRUSizeCache
-from .object_format import OBJECT_FORMAT_TYPE_NUMS, SHA1, ObjectFormat
+from .object_format import OBJECT_FORMAT_TYPE_NUMS, OBJECT_FORMATS, SHA1, ObjectFormat
 from .objects import (
     ObjectID,
     RawObjectID,
@@ -1966,13 +1978,45 @@ class PackStreamReader:
         return self._offset - self._buf_len()
 
     def read(self, size: int) -> bytes:
-        """Read, blocking until size bytes are read."""
-        buf_len = self._buf_len()
-        if buf_len >= size:
-            return self._rbuf.read(size)
-        buf_data = self._rbuf.read()
-        self._rbuf = BytesIO()
-        return buf_data + self._read(self.read_all, size - buf_len)
+        """Read exactly ``size`` bytes, assembling short reads.
+
+        ``read_all`` is documented as blocking until the requested number of
+        bytes is available, but sources such as a stream wrapper that limits
+        every call to one byte may return short chunks. Loop until ``size``
+        bytes have been assembled or the source reports EOF, so callers
+        parsing a header or a fixed-width field never observe a partial
+        prefix. Bytes a callback returns past the request are stashed in
+        the read buffer rather than dropped or re-read from the source.
+        """
+        if size <= 0:
+            return b""
+        parts: list[bytes] = []
+        remaining = size
+        buffered = self._buf_len()
+        if buffered:
+            piece = self._rbuf.read(min(remaining, buffered))
+            if piece:
+                parts.append(piece)
+                remaining -= len(piece)
+        while remaining > 0:
+            chunk = self._read(self.read_all, remaining)
+            if not chunk:
+                break
+            if len(chunk) > remaining:
+                parts.append(chunk[:remaining])
+                leftover = chunk[remaining:]
+                buffered_tail = self._rbuf.read()
+                buf = BytesIO()
+                buf.write(leftover)
+                if buffered_tail:
+                    buf.write(buffered_tail)
+                buf.seek(0)
+                self._rbuf = buf
+                remaining = 0
+            else:
+                parts.append(chunk)
+                remaining -= len(chunk)
+        return b"".join(parts)
 
     def recv(self, size: int) -> bytes:
         """Read up to size bytes, blocking until one byte is read."""
@@ -2096,6 +2140,805 @@ class PackStreamCopier(PackStreamReader):
                 progress(f"copying pack entries: {i}/{len(self)}\r".encode("ascii"))
         if progress is not None:
             progress(f"copied {i} pack entries\n".encode("ascii"))
+
+
+# ---------------------------------------------------------------------------
+# Bounded pack inspection with a diagnostic report
+# ---------------------------------------------------------------------------
+
+# Stable machine-readable fault kinds. The kind values are part of the
+# diagnostic contract exposed to downstream tooling and stay stable.
+PACK_FAULT_INVALID_MAGIC = "invalid_magic"
+PACK_FAULT_UNSUPPORTED_VERSION = "unsupported_version"
+PACK_FAULT_TRUNCATED_HEADER = "truncated_header"
+PACK_FAULT_HEADER_READ = "header_read_error"
+PACK_FAULT_TRUNCATED_OBJECT = "truncated_object"
+PACK_FAULT_INVALID_OBJECT_HEADER = "invalid_object_header"
+PACK_FAULT_DECOMPRESSION = "decompression_error"
+PACK_FAULT_INVALID_DELTA = "invalid_delta_reference"
+PACK_FAULT_OBJECT_READ = "object_read_error"
+PACK_FAULT_TRUNCATED_CHECKSUM = "truncated_checksum"
+PACK_FAULT_CHECKSUM_MISMATCH = "checksum_mismatch"
+PACK_FAULT_CHECKSUM_READ = "checksum_read_error"
+
+_PACK_TYPE_NAMES: dict[int, str] = {
+    1: "commit",
+    2: "tree",
+    3: "blob",
+    4: "tag",
+    OFS_DELTA: "ofs-delta",
+    REF_DELTA: "ref-delta",
+}
+
+
+def pack_type_name(type_num: int) -> str:
+    """Return the human-readable name of a pack object type number.
+
+    Args:
+        type_num: Numeric pack object type (including delta types).
+
+    Returns:
+        The canonical type name, or ``unknown-<n>`` for reserved values.
+    """
+    return _PACK_TYPE_NAMES.get(type_num, f"unknown-{type_num}")
+
+
+@dataclass
+class PackInspectionFault:
+    """A terminal failure localized to a byte range of an inspected pack.
+
+    Attributes:
+        kind: Stable machine-readable fault code (``PACK_FAULT_*``).
+        offset: Start offset of the affected region in pack coordinates.
+        message: Human-readable description of the failure.
+        end_offset: Furthest offset the scanner reached while failing.
+        object_index: Ordinal of the object being read when the fault hit.
+        expected: Number of bytes expected at the region, if known.
+        available: Number of bytes actually available, if known.
+        exception_type: Class name of the underlying exception, if any.
+    """
+
+    kind: str
+    offset: int
+    message: str
+    end_offset: int | None = None
+    object_index: int | None = None
+    expected: int | None = None
+    available: int | None = None
+    exception_type: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable representation of this fault."""
+        return {
+            "kind": self.kind,
+            "offset": self.offset,
+            "end_offset": self.end_offset,
+            "object_index": self.object_index,
+            "expected": self.expected,
+            "available": self.available,
+            "exception_type": self.exception_type,
+            "message": self.message,
+        }
+
+
+@dataclass
+class PackObjectRecord:
+    """One object that was fully framed and inflated in the inspected prefix.
+
+    A record describes only bytes the scanner actually consumed and
+    validated. A failure later in the pack never mutates or removes the
+    records already confirmed, so a healthy prefix stays distinguishable
+    from a damaged tail.
+
+    Attributes:
+        index: Zero-based ordinal of the object in header order.
+        offset: Offset of the object header within the pack.
+        pack_type_num: Pack type number (including delta types).
+        type_name: Human-readable pack type name.
+        decompressed_size: Declared decompressed size from the header.
+        object_id: Binary object ID for non-delta objects; ``None`` for
+            delta objects, whose ID requires resolving the delta base.
+        delta_base_offset: Resolved pack offset of the base for OFS_DELTA.
+        delta_base_id: Binary base object ID for REF_DELTA.
+        crc32: CRC32 of the compressed object bytes (when computed).
+    """
+
+    index: int
+    offset: int
+    pack_type_num: int
+    type_name: str
+    decompressed_size: int | None
+    object_id: bytes | None = None
+    delta_base_offset: int | None = None
+    delta_base_id: bytes | None = None
+    crc32: int | None = None
+
+    @property
+    def hex_object_id(self) -> str | None:
+        """Return the object ID as a hex string, or ``None`` for deltas."""
+        if self.object_id is None:
+            return None
+        return sha_to_hex(RawObjectID(self.object_id)).decode("ascii")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable representation of this record."""
+        return {
+            "index": self.index,
+            "offset": self.offset,
+            "pack_type_num": self.pack_type_num,
+            "type": self.type_name,
+            "decompressed_size": self.decompressed_size,
+            "object_id": self.hex_object_id,
+            "delta_base_offset": self.delta_base_offset,
+            "delta_base_id": (
+                sha_to_hex(RawObjectID(self.delta_base_id)).decode("ascii")
+                if self.delta_base_id is not None
+                else None
+            ),
+            "crc32": self.crc32,
+        }
+
+
+@dataclass
+class PackInspectionReport:
+    """Diagnostic result of a bounded, single-pass pack inspection.
+
+    Object enumeration, pack-checksum verification and tail corruption are
+    reported as independent facts. In particular, a pack whose objects are
+    all readable but whose trailer checksum is wrong has
+    ``objects_complete=True`` with ``checksum_verified=False``; a pack with
+    a damaged tail has the confirmed prefix in ``records`` plus a
+    :class:`PackInspectionFault` describing the error range.
+
+    Only lightweight per-object records are retained; decompressed payloads
+    are released as the scan advances, so incremental memory stays bounded
+    by the largest single object plus the read buffers rather than by the
+    whole archive.
+    """
+
+    source: str | None
+    hash_algo: str
+    hash_size: int
+    pack_version: int | None
+    declared_object_count: int | None
+    records: list[PackObjectRecord] = field(default_factory=list)
+    objects_complete: bool = False
+    checksum_checked: bool = False
+    checksum_verified: bool = False
+    fault: PackInspectionFault | None = None
+    elapsed_seconds: float = 0.0
+    source_size: int | None = None
+    bytes_read: int = 0
+    prefix_end_offset: int | None = None
+    stored_checksum: bytes | None = None
+    computed_checksum: bytes | None = None
+
+    @property
+    def object_count(self) -> int:
+        """Number of confirmed objects in the inspected prefix."""
+        return len(self.records)
+
+    @property
+    def all_objects_read(self) -> bool:
+        """Alias for :attr:`objects_complete`."""
+        return self.objects_complete
+
+    @property
+    def checksum_ok(self) -> bool:
+        """Alias for :attr:`checksum_verified`."""
+        return self.checksum_verified
+
+    @property
+    def valid(self) -> bool:
+        """Return True only when all objects and the pack checksum match."""
+        return (
+            self.fault is None
+            and self.objects_complete
+            and self.checksum_checked
+            and self.checksum_verified
+        )
+
+    ok = valid
+    is_valid = valid
+    healthy = valid
+
+    @property
+    def status(self) -> str:
+        """Return a short stable status code derived from the independent states."""
+        if self.fault is not None:
+            if self.fault.kind in (
+                PACK_FAULT_INVALID_MAGIC,
+                PACK_FAULT_UNSUPPORTED_VERSION,
+                PACK_FAULT_TRUNCATED_HEADER,
+                PACK_FAULT_HEADER_READ,
+            ):
+                return "invalid_header"
+            if self.fault.kind == PACK_FAULT_CHECKSUM_MISMATCH:
+                return "checksum_mismatch"
+            if self.fault.kind == PACK_FAULT_TRUNCATED_CHECKSUM:
+                return "truncated_checksum"
+            return "tail_corrupt"
+        if not self.objects_complete:
+            return "objects_incomplete"
+        if not self.checksum_checked:
+            return "checksum_unavailable"
+        if not self.checksum_verified:
+            return "checksum_mismatch"
+        return "complete"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable proof report."""
+        return {
+            "source": self.source,
+            "hash_algo": self.hash_algo,
+            "hash_size": self.hash_size,
+            "pack_version": self.pack_version,
+            "declared_object_count": self.declared_object_count,
+            "object_count": self.object_count,
+            "objects_complete": self.objects_complete,
+            "checksum_checked": self.checksum_checked,
+            "checksum_verified": self.checksum_verified,
+            "valid": self.valid,
+            "status": self.status,
+            "elapsed_seconds": round(self.elapsed_seconds, 6),
+            "source_size": self.source_size,
+            "bytes_read": self.bytes_read,
+            "prefix_end_offset": self.prefix_end_offset,
+            "verified_range": (
+                [0, self.prefix_end_offset]
+                if self.prefix_end_offset is not None
+                else None
+            ),
+            "stored_checksum": (
+                self.stored_checksum.hex() if self.stored_checksum is not None else None
+            ),
+            "computed_checksum": (
+                self.computed_checksum.hex()
+                if self.computed_checksum is not None
+                else None
+            ),
+            "fault": self.fault.to_dict() if self.fault is not None else None,
+            "objects": [record.to_dict() for record in self.records],
+        }
+
+    def to_json(self, indent: int | None = 2) -> str:
+        """Serialize the report as a JSON string.
+
+        Args:
+            indent: JSON indentation width, or ``None`` for compact output.
+
+        Returns:
+            The JSON encoding of :meth:`to_dict`.
+        """
+        return json.dumps(self.to_dict(), ensure_ascii=False, indent=indent)
+
+    def format_text(self, *, show_objects: bool = False) -> str:
+        """Render a human-readable terminal diagnostic.
+
+        The output always includes the verified byte range and elapsed
+        time; pass ``show_objects=True`` to list every confirmed object.
+
+        Args:
+            show_objects: Whether to append one line per object record.
+
+        Returns:
+            A multi-line diagnostic string.
+        """
+        lines = [
+            f"Pack inspection: {self.source or '<stream>'}",
+            f"  hash: {self.hash_algo} ({self.hash_size}-byte IDs), "
+            f"pack version: {self.pack_version if self.pack_version is not None else '?'}",
+            f"  declared objects: {self.declared_object_count if self.declared_object_count is not None else '?'}",
+            f"  confirmed objects: {self.object_count}",
+            f"  objects fully read: {'yes' if self.objects_complete else 'no'}",
+            f"  checksum checked: {'yes' if self.checksum_checked else 'no'}",
+            f"  checksum verified: {'yes' if self.checksum_verified else 'no'}",
+            f"  status: {self.status}",
+            f"  bytes read: {self.bytes_read}"
+            + (f" / {self.source_size}" if self.source_size is not None else ""),
+        ]
+        if self.prefix_end_offset is not None:
+            lines.append(f"  verified prefix range: [0, {self.prefix_end_offset})")
+        if self.stored_checksum is not None:
+            lines.append(f"  stored checksum: {self.stored_checksum.hex()}")
+        if self.computed_checksum is not None:
+            lines.append(f"  computed checksum: {self.computed_checksum.hex()}")
+        if self.fault is not None:
+            fault = self.fault
+            if fault.end_offset is not None:
+                range_text = f"[{fault.offset}, {fault.end_offset})"
+            else:
+                range_text = f"offset {fault.offset}"
+            object_text = (
+                f" (object #{fault.object_index})"
+                if fault.object_index is not None
+                else ""
+            )
+            lines.append(
+                f"  fault: {fault.kind} at {range_text}{object_text}: {fault.message}"
+            )
+        if show_objects:
+            for record in self.records:
+                object_id = record.hex_object_id or "-"
+                base_text = ""
+                if record.pack_type_num == OFS_DELTA:
+                    base_text = f" base_offset={record.delta_base_offset}"
+                elif (
+                    record.pack_type_num == REF_DELTA
+                    and record.delta_base_id is not None
+                ):
+                    base_text = f" base_id={record.delta_base_id.hex()}"
+                lines.append(
+                    f"    #{record.index} offset={record.offset} "
+                    f"type={record.type_name} size={record.decompressed_size} "
+                    f"id={object_id}{base_text}"
+                )
+        lines.append(f"  elapsed: {self.elapsed_seconds:.6f} s")
+        return "\n".join(lines)
+
+    def __str__(self) -> str:
+        """Return the terminal diagnostic rendering."""
+        return self.format_text()
+
+
+def inspect_pack_stream(
+    read_func: Callable[[int], bytes],
+    *,
+    hash_func: Callable[[], "HashObject"] | None = None,
+    hash_algo: str = "sha1",
+    read_some: Callable[[int], bytes] | None = None,
+    source: str | None = None,
+    source_size: int | None = None,
+    compute_object_ids: bool = False,
+) -> PackInspectionReport:
+    """Inspect a pack stream in one bounded pass and return a report.
+
+    Every fully parsed object is recorded with its pack offset, type and
+    declared size, and the trailing pack checksum is verified against the
+    bytes actually streamed. A failure at the header, inside an object or
+    at the trailer is captured as a :class:`PackInspectionFault` instead of
+    discarding the prefix already confirmed.
+
+    The default scan stays on the structural hot path (framing plus zlib
+    validation and the pack checksum), matching the throughput of
+    :class:`PackStreamReader`; pass ``compute_object_ids=True`` to also hash
+    the decompressed content and fill ``object_id`` for non-delta records.
+
+    The scan is deterministic and read-once: the same bytes produce the same
+    report whether the source returns full chunks or one byte per call. No
+    state is shared between calls, so inspecting a damaged archive never
+    affects a later healthy one.
+
+    Args:
+        read_func: Source read callback (like ``file.read``); may return
+            short chunks, including one byte per call. Returning ``b""``
+            signals EOF.
+        hash_func: Hash factory for the pack's object/checksum algorithm.
+            Defaults to the factory for ``hash_algo``.
+        hash_algo: Name of the hash algorithm (``sha1`` or ``sha256``).
+        read_some: Optional non-blocking-ish read callback used for zlib
+            feeding; defaults to ``read_func``.
+        source: Optional label (for example a file path) recorded in the
+            report.
+        source_size: Optional total source size in bytes, used to make
+            truncation ranges precise.
+        compute_object_ids: If True, hash decompressed content and fill
+            ``object_id`` for non-delta records. Off by default so the quick
+            structural scan keeps stream-reader throughput.
+
+    Returns:
+        A :class:`PackInspectionReport` with independent object, checksum
+        and fault states.
+    """
+    started = time.perf_counter()
+    if hash_func is None:
+        try:
+            object_format = OBJECT_FORMATS[hash_algo]
+        except KeyError:
+            raise ValueError(f"Unsupported hash algorithm: {hash_algo}") from None
+        hash_func = object_format.hash_func
+    hash_size = len(hash_func().digest())
+
+    reader = PackStreamReader(hash_func, read_func, read_some=read_some)
+    records: list[PackObjectRecord] = []
+    fault: PackInspectionFault | None = None
+    pack_version: int | None = None
+    declared_count: int | None = None
+    objects_complete = False
+    checksum_checked = False
+    checksum_verified = False
+    stored_checksum: bytes | None = None
+    computed_checksum: bytes | None = None
+    prefix_end_offset: int | None = None
+
+    def build_report() -> PackInspectionReport:
+        return PackInspectionReport(
+            source=source,
+            hash_algo=hash_algo,
+            hash_size=hash_size,
+            pack_version=pack_version,
+            declared_object_count=declared_count,
+            records=records,
+            objects_complete=objects_complete,
+            checksum_checked=checksum_checked,
+            checksum_verified=checksum_verified,
+            fault=fault,
+            elapsed_seconds=time.perf_counter() - started,
+            source_size=source_size,
+            bytes_read=reader._offset,
+            prefix_end_offset=prefix_end_offset,
+            stored_checksum=stored_checksum,
+            computed_checksum=computed_checksum,
+        )
+
+    try:
+        header = reader.read(12)
+    except Exception as exc:  # A failing source callback is a reported fault.
+        return PackInspectionReport(
+            source=source,
+            hash_algo=hash_algo,
+            hash_size=hash_size,
+            pack_version=None,
+            declared_object_count=None,
+            fault=PackInspectionFault(
+                PACK_FAULT_HEADER_READ,
+                0,
+                f"failed reading pack header: {type(exc).__name__}: {exc}",
+                exception_type=type(exc).__name__,
+            ),
+            elapsed_seconds=time.perf_counter() - started,
+            source_size=source_size,
+            bytes_read=reader._offset,
+        )
+
+    if len(header) < 12:
+        return PackInspectionReport(
+            source=source,
+            hash_algo=hash_algo,
+            hash_size=hash_size,
+            pack_version=None,
+            declared_object_count=None,
+            fault=PackInspectionFault(
+                PACK_FAULT_TRUNCATED_HEADER,
+                0,
+                f"pack header truncated: expected 12 bytes, got {len(header)}",
+                end_offset=reader._offset,
+                expected=12,
+                available=len(header),
+            ),
+            elapsed_seconds=time.perf_counter() - started,
+            source_size=source_size,
+            bytes_read=reader._offset,
+        )
+
+    if header[:4] != b"PACK":
+        return PackInspectionReport(
+            source=source,
+            hash_algo=hash_algo,
+            hash_size=hash_size,
+            pack_version=None,
+            declared_object_count=None,
+            fault=PackInspectionFault(
+                PACK_FAULT_INVALID_MAGIC,
+                0,
+                f"invalid pack magic {header[:4]!r}; expected b'PACK'",
+                end_offset=4,
+                expected=4,
+                available=len(header[:4]),
+            ),
+            elapsed_seconds=time.perf_counter() - started,
+            source_size=source_size,
+            bytes_read=reader._offset,
+        )
+
+    pack_version = unpack_from(">L", header, 4)[0]
+    declared_count = unpack_from(">L", header, 8)[0]
+    if pack_version not in (2, 3):
+        return PackInspectionReport(
+            source=source,
+            hash_algo=hash_algo,
+            hash_size=hash_size,
+            pack_version=pack_version,
+            declared_object_count=declared_count,
+            fault=PackInspectionFault(
+                PACK_FAULT_UNSUPPORTED_VERSION,
+                4,
+                f"unsupported pack version {pack_version}; expected 2 or 3",
+                end_offset=8,
+                expected=2,
+            ),
+            elapsed_seconds=time.perf_counter() - started,
+            source_size=source_size,
+            bytes_read=reader._offset,
+        )
+
+    prefix_end_offset = reader.offset
+
+    for index in range(declared_count):
+        object_start = reader.offset
+        try:
+            unpacked, unused = unpack_object(
+                reader.read,
+                hash_func,
+                read_some=reader.recv,
+                compute_crc32=False,
+            )
+        except zlib.error as exc:
+            fault = PackInspectionFault(
+                PACK_FAULT_DECOMPRESSION,
+                object_start,
+                f"zlib decompression failed for object #{index} at offset "
+                f"{object_start}: {exc}",
+                end_offset=reader.offset,
+                object_index=index,
+                exception_type="zlib.error",
+            )
+            break
+        except ApplyDeltaError as exc:
+            fault = PackInspectionFault(
+                PACK_FAULT_INVALID_DELTA,
+                object_start,
+                f"invalid delta reference for object #{index} at offset "
+                f"{object_start}: {exc}",
+                end_offset=reader.offset,
+                object_index=index,
+                exception_type=type(exc).__name__,
+            )
+            break
+        except Exception as exc:
+            kind = (
+                PACK_FAULT_INVALID_OBJECT_HEADER
+                if isinstance(exc, (AssertionError, ValueError, TypeError))
+                else PACK_FAULT_OBJECT_READ
+            )
+            fault = PackInspectionFault(
+                kind,
+                object_start,
+                f"could not parse object #{index} at offset {object_start}: "
+                f"{type(exc).__name__}: {exc}",
+                end_offset=reader.offset,
+                object_index=index,
+                exception_type=type(exc).__name__,
+            )
+            break
+
+        unpacked.offset = object_start
+        # Return bytes the zlib reader over-consumed to the stream buffer,
+        # exactly as PackStreamReader.read_objects does, so the next object
+        # starts at the precise next byte without re-reading the source.
+        buffered = BytesIO()
+        buffered.write(unused)
+        buffered.write(reader._rbuf.read())
+        buffered.seek(0)
+        reader._rbuf = buffered
+
+        object_id: bytes | None = None
+        if (
+            compute_object_ids
+            and unpacked.obj_type_num is not None
+            and unpacked.obj_chunks is not None
+        ):
+            object_id = unpacked.sha()
+
+        delta_base_offset: int | None = None
+        delta_base_id: bytes | None = None
+        if unpacked.pack_type_num == OFS_DELTA:
+            if isinstance(unpacked.delta_base, int):
+                delta_base_offset = object_start - unpacked.delta_base
+        elif unpacked.pack_type_num == REF_DELTA and isinstance(
+            unpacked.delta_base, bytes
+        ):
+            delta_base_id = unpacked.delta_base
+
+        records.append(
+            PackObjectRecord(
+                index=index,
+                offset=object_start,
+                pack_type_num=unpacked.pack_type_num,
+                type_name=pack_type_name(unpacked.pack_type_num),
+                decompressed_size=unpacked.decomp_len,
+                object_id=object_id,
+                delta_base_offset=delta_base_offset,
+                delta_base_id=delta_base_id,
+                crc32=unpacked.crc32,
+            )
+        )
+        prefix_end_offset = reader.offset
+    else:
+        # The declared count was fully consumed (this also covers the
+        # legitimate empty pack with zero objects).
+        objects_complete = True
+
+    if objects_complete and fault is None:
+        try:
+            trailer = reader.read(hash_size)
+        except Exception as exc:
+            fault = PackInspectionFault(
+                PACK_FAULT_CHECKSUM_READ,
+                reader.offset,
+                f"failed reading pack checksum trailer: {type(exc).__name__}: {exc}",
+                exception_type=type(exc).__name__,
+            )
+            return build_report()
+
+        trailer_start = prefix_end_offset
+        if len(trailer) < hash_size:
+            fault = PackInspectionFault(
+                PACK_FAULT_TRUNCATED_CHECKSUM,
+                trailer_start
+                if trailer_start is not None
+                else reader._offset - len(trailer),
+                f"pack checksum trailer truncated: expected {hash_size} bytes, "
+                f"got {len(trailer)} at trailer offset {trailer_start}",
+                end_offset=reader._offset,
+                expected=hash_size,
+                available=len(trailer),
+                exception_type=None,
+            )
+        else:
+            checksum_checked = True
+            stored_checksum = trailer
+            computed_checksum = reader.sha.digest()
+            if trailer != computed_checksum:
+                checksum_verified = False
+                fault = PackInspectionFault(
+                    PACK_FAULT_CHECKSUM_MISMATCH,
+                    trailer_start
+                    if trailer_start is not None
+                    else reader._offset - hash_size,
+                    f"pack checksum mismatch in trailer at offset "
+                    f"{trailer_start}: stored {trailer.hex()}, "
+                    f"computed {computed_checksum.hex()}",
+                    end_offset=reader._offset,
+                    expected=hash_size,
+                )
+            else:
+                checksum_verified = True
+
+    return build_report()
+
+
+def inspect_pack_file(
+    path: str | os.PathLike[str],
+    *,
+    hash_algo: str = "sha1",
+    hash_func: Callable[[], "HashObject"] | None = None,
+    compute_object_ids: bool = False,
+) -> PackInspectionReport:
+    """Inspect a local pack file identified by a filesystem path.
+
+    The file is opened read-only and streamed in bounded chunks; the whole
+    archive is never mapped or loaded into memory.
+
+    Args:
+        path: Path to the ``.pack`` file.
+        hash_algo: Hash algorithm (``sha1`` or ``sha256``).
+        hash_func: Optional explicit hash factory overriding ``hash_algo``.
+        compute_object_ids: Also hash content to fill object IDs for
+            non-delta records; off by default to preserve quick-check
+            throughput.
+
+    Returns:
+        The inspection report for the file.
+    """
+    path_text = os.fspath(path)
+    with open(path_text, "rb") as pack_file:
+        source_size = os.fstat(pack_file.fileno()).st_size
+        return inspect_pack_stream(
+            pack_file.read,
+            hash_func=hash_func,
+            hash_algo=hash_algo,
+            source=path_text,
+            source_size=source_size,
+            compute_object_ids=compute_object_ids,
+        )
+
+
+def inspect_pack_bytes(
+    data: bytes | bytearray | memoryview,
+    *,
+    hash_algo: str = "sha1",
+    hash_func: Callable[[], "HashObject"] | None = None,
+    source: str | None = "<pack-bytes>",
+    compute_object_ids: bool = False,
+) -> PackInspectionReport:
+    """Inspect pack bytes held in memory.
+
+    Args:
+        data: Complete pack bytes.
+        hash_algo: Hash algorithm (``sha1`` or ``sha256``).
+        hash_func: Optional explicit hash factory.
+        source: Label recorded in the report.
+        compute_object_ids: Also hash content to fill object IDs for
+            non-delta records; off by default to preserve quick-check
+            throughput.
+
+    Returns:
+        The inspection report.
+    """
+    return inspect_pack_stream(
+        BytesIO(bytes(data)).read,
+        hash_func=hash_func,
+        hash_algo=hash_algo,
+        source=source,
+        source_size=len(data),
+        compute_object_ids=compute_object_ids,
+    )
+
+
+def inspect_pack(
+    source: "str | os.PathLike[str] | IO[bytes] | Callable[[int], bytes] | bytes",
+    *,
+    hash_algo: str = "sha1",
+    hash_func: Callable[[], "HashObject"] | None = None,
+    compute_object_ids: bool = False,
+) -> PackInspectionReport:
+    """Inspect a pack from a path, file-like object, bytes or read callback.
+
+    This is the recommended entry point for the backup inspection flow:
+    it accepts the same source shapes the rest of Dulwich uses and always
+    returns a :class:`PackInspectionReport` rather than raising on a damaged
+    tail.
+
+    Args:
+        source: A filesystem path, binary file-like object with ``read``,
+            raw pack bytes, or a ``read(size)`` callback.
+        hash_algo: Hash algorithm (``sha1`` or ``sha256``).
+        hash_func: Optional explicit hash factory.
+        compute_object_ids: Also hash content to fill object IDs for
+            non-delta records; off by default to preserve quick-check
+            throughput.
+
+    Returns:
+        The inspection report.
+
+    Raises:
+        TypeError: If ``source`` is none of the supported shapes.
+    """
+    if isinstance(source, (str, os.PathLike)):
+        return inspect_pack_file(
+            source,
+            hash_algo=hash_algo,
+            hash_func=hash_func,
+            compute_object_ids=compute_object_ids,
+        )
+    if isinstance(source, (bytes, bytearray, memoryview)):
+        return inspect_pack_bytes(
+            source,
+            hash_algo=hash_algo,
+            hash_func=hash_func,
+            compute_object_ids=compute_object_ids,
+        )
+    if hasattr(source, "read"):
+        source_name = getattr(source, "name", None)
+        return inspect_pack_stream(
+            source.read,
+            hash_func=hash_func,
+            hash_algo=hash_algo,
+            source=source_name if isinstance(source_name, str) else None,
+            compute_object_ids=compute_object_ids,
+        )
+    if callable(source):
+        return inspect_pack_stream(
+            source,
+            hash_func=hash_func,
+            hash_algo=hash_algo,
+            compute_object_ids=compute_object_ids,
+        )
+    raise TypeError(f"unsupported pack source: {type(source).__name__}")
+
+
+def format_pack_inspection_report(report: PackInspectionReport) -> str:
+    """Return the terminal text rendering of an inspection report.
+
+    Args:
+        report: The report to render.
+
+    Returns:
+        Human-readable diagnostic text including the verified range and
+        elapsed time.
+    """
+    return report.format_text()
 
 
 def obj_sha(

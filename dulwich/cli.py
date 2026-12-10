@@ -1892,6 +1892,24 @@ class cmd_dump_pack(Command):
                 )
 
 
+class cmd_pack_inspect(Command):
+    """Run a bounded diagnostic inspection of a pack file."""
+
+    def run(self, args: Sequence[str]) -> int:
+        """Execute the pack-inspect command.
+
+        Args:
+            args: Command line arguments for ``dulwich.pack_inspect``.
+
+        Returns:
+            Exit code: 0 for a fully valid pack, 1 for a damaged or partial
+            pack, 2 for a usage or file-access error.
+        """
+        from .pack_inspect import main as pack_inspect_main
+
+        return pack_inspect_main(list(args))
+
+
 class cmd_dump_index(Command):
     """Show information about a pack index file."""
 
@@ -8129,6 +8147,7 @@ commands = {
     "merge-tree": cmd_merge_tree,
     "mktag": cmd_mktag,
     "notes": cmd_notes,
+    "pack-inspect": cmd_pack_inspect,
     "pack-objects": cmd_pack_objects,
     "pack-refs": cmd_pack_refs,
     "prune": cmd_prune,
