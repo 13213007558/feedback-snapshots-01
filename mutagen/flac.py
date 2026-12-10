@@ -22,6 +22,7 @@ http://flac.sourceforge.net/format.html
 __all__ = ["FLAC", "Open", "delete"]
 
 import struct
+from collections import namedtuple
 from io import BytesIO
 from ._vorbis import VCommentDict
 import mutagen
@@ -279,6 +280,9 @@ class SeekPoint(tuple):
         num_samples (`int`): number of samples in target frame
     """
 
+    PLACEHOLDER_FIRST_SAMPLE = 0xFFFFFFFFFFFFFFFF
+    """The first_sample value marking a placeholder point."""
+
     def __new__(cls, first_sample, byte_offset, num_samples):
         return super(SeekPoint, cls).__new__(
             cls, (first_sample, byte_offset, num_samples))
@@ -290,12 +294,80 @@ class SeekPoint(tuple):
     byte_offset = property(lambda self: self[1])
     num_samples = property(lambda self: self[2])
 
+    @property
+    def is_placeholder(self):
+        """If this is a placeholder point.
+
+        Placeholder points are legal but don't refer to a position in
+        the stream, so they must not be used as seek targets.
+        """
+        return self.first_sample == self.PLACEHOLDER_FIRST_SAMPLE
+
+    @property
+    def end_sample(self):
+        """Sample number one past the last sample this point covers,
+        or `None` for placeholder points.
+        """
+        if self.is_placeholder:
+            return None
+        return self.first_sample + self.num_samples
+
+    def in_range(self, total_samples):
+        """If this point maps to a real range of the stream.
+
+        Placeholder points and points covering samples at or beyond
+        the stream's total sample count are out of range and can't be
+        trusted as seek targets.
+        """
+        if self.is_placeholder:
+            return False
+        return (self.first_sample < total_samples and
+                self.first_sample + self.num_samples <= total_samples)
+
+
+class SeekPreview(namedtuple("SeekPreview", ["offset", "seekpoint",
+                                             "status"])):
+    """The trust status of one seek table entry, as returned by
+    `SeekTable.preview`.
+
+    Attributes:
+        offset (`int`): byte offset of the point within the seek table
+            block data
+        seekpoint (`SeekPoint`): the point itself, or `None` for a
+            truncated trailing point
+        status (`str`): one of `OK`, `PLACEHOLDER`, `OUT_OF_RANGE` or
+            `TRUNCATED`
+    """
+
+    OK = "ok"
+    """The point maps to a real range of the stream."""
+
+    PLACEHOLDER = "placeholder"
+    """The point is a legal placeholder, not a playback position."""
+
+    OUT_OF_RANGE = "out-of-range"
+    """The point covers samples outside the stream."""
+
+    TRUNCATED = "truncated"
+    """Only a partial point is left, only its offset is known."""
+
+    __slots__ = ()
+
+    @property
+    def playable(self):
+        """If the entry can be used as a playback position."""
+        return self.status == self.OK
+
 
 class SeekTable(MetadataBlock):
     """Read and write FLAC seek tables.
 
     Attributes:
         seekpoints: list of SeekPoint objects
+        trailing_data (`bytes`): raw data of an incomplete seek point
+            found at the end of the table. Since it doesn't make up a
+            full point it only tells where the table was cut off, not
+            where to seek to.
     """
 
     __SEEKPOINT_FORMAT = '>QQH'
@@ -305,11 +377,13 @@ class SeekTable(MetadataBlock):
 
     def __init__(self, data):
         self.seekpoints = []
+        self.trailing_data = b""
         super(SeekTable, self).__init__(data)
 
     def __eq__(self, other):
         try:
-            return (self.seekpoints == other.seekpoints)
+            return (self.seekpoints == other.seekpoints and
+                    self.trailing_data == other.trailing_data)
         except (AttributeError, TypeError):
             return False
 
@@ -322,6 +396,43 @@ class SeekTable(MetadataBlock):
             self.seekpoints.append(SeekPoint(
                 *struct.unpack(self.__SEEKPOINT_FORMAT, sp)))
             sp = data.tryread(self.__SEEKPOINT_SIZE)
+        self.trailing_data = sp
+
+    @property
+    def truncated_offset(self):
+        """Byte offset within the block data where an incomplete
+        trailing seek point starts, or `None` if the table is complete.
+        """
+        if not self.trailing_data:
+            return None
+        return len(self.seekpoints) * self.__SEEKPOINT_SIZE
+
+    def preview(self, total_samples):
+        """Classify the seek points for a stream of `total_samples`
+        samples.
+
+        Returns a list of `SeekPreview` entries, one per seek point,
+        plus one extra entry if the table ends with an incomplete
+        point. Placeholder points are listed but are never playable;
+        points covering samples outside the stream are marked
+        out-of-range; a truncated trailing point only carries the
+        offset where the table was cut off. One untrustworthy entry
+        doesn't affect the others.
+        """
+        entries = []
+        for index, point in enumerate(self.seekpoints):
+            offset = index * self.__SEEKPOINT_SIZE
+            if point.is_placeholder:
+                status = SeekPreview.PLACEHOLDER
+            elif point.in_range(total_samples):
+                status = SeekPreview.OK
+            else:
+                status = SeekPreview.OUT_OF_RANGE
+            entries.append(SeekPreview(offset, point, status))
+        if self.trailing_data:
+            entries.append(SeekPreview(
+                self.truncated_offset, None, SeekPreview.TRUNCATED))
+        return entries
 
     def write(self):
         f = BytesIO()
@@ -331,6 +442,7 @@ class SeekTable(MetadataBlock):
                 seekpoint.first_sample, seekpoint.byte_offset,
                 seekpoint.num_samples)
             f.write(packed)
+        f.write(self.trailing_data)
         return f.getvalue()
 
     def __repr__(self):

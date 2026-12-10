@@ -29,3 +29,9 @@ FLAC
 
 .. autoclass:: mutagen.flac.SeekTable
     :members:
+
+.. autoclass:: mutagen.flac.SeekPoint
+    :members:
+
+.. autoclass:: mutagen.flac.SeekPreview
+    :members:

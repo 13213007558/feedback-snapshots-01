@@ -1,5 +1,6 @@
 
 import os
+import struct
 import subprocess
 
 import pytest
@@ -7,7 +8,8 @@ import pytest
 from mutagen import MutagenError
 from mutagen.id3 import ID3, TIT2, ID3NoHeaderError
 from mutagen.flac import to_int_be, Padding, VCFLACDict, MetadataBlock, error
-from mutagen.flac import StreamInfo, SeekTable, CueSheet, FLAC, delete, Picture
+from mutagen.flac import StreamInfo, SeekPoint, SeekTable, CueSheet, FLAC, \
+    delete, Picture
 from mutagen._vorbis import VComment
 
 from tests import TestCase, DATA_DIR, get_temp_copy
@@ -142,6 +144,27 @@ class TStreamInfo(TestCase):
         self.failUnlessEqual(StreamInfo(self.i.write()), self.i)
 
 
+class TSeekPoint(TestCase):
+
+    def test_placeholder(self):
+        point = SeekPoint(0xFFFFFFFFFFFFFFFF, 0, 0)
+        self.failUnless(point.is_placeholder)
+        self.failUnlessEqual(point.end_sample, None)
+        self.failIf(point.in_range(162496))
+
+    def test_complete_point(self):
+        point = SeekPoint(105984, 30284, 4608)
+        self.failIf(point.is_placeholder)
+        self.failUnlessEqual(point.end_sample, 110592)
+        self.failUnless(point.in_range(162496))
+        self.failUnless(point.in_range(110592))
+        self.failIf(point.in_range(110591))
+
+    def test_out_of_range_point(self):
+        self.failIf(SeekPoint(162496, 0, 4608).in_range(162496))
+        self.failIf(SeekPoint(200000, 0, 4608).in_range(162496))
+
+
 class TSeekTable(TestCase):
     SAMPLE = os.path.join(DATA_DIR, "silence-44-s.flac")
 
@@ -169,6 +192,55 @@ class TSeekTable(TestCase):
 
     def test_roundtrip(self):
         self.failUnlessEqual(SeekTable(self.st.write()), self.st)
+
+    def test_no_trailing_data(self):
+        self.failUnlessEqual(self.st.trailing_data, b"")
+        self.failUnlessEqual(self.st.truncated_offset, None)
+
+    def test_preview(self):
+        entries = self.st.preview(self.flac.info.total_samples)
+        self.failUnlessEqual(len(entries), 6)
+        self.failUnlessEqual([e.status for e in entries],
+                             ["ok"] * 5 + ["placeholder"])
+        self.failUnlessEqual([e.playable for e in entries],
+                             [True] * 5 + [False])
+        self.failUnlessEqual([e.offset for e in entries],
+                             [0, 18, 36, 54, 72, 90])
+        self.failUnlessEqual(entries[0].seekpoint, (0, 0, 4608))
+
+    def test_preview_out_of_range(self):
+        st = SeekTable(struct.pack(">QQH", 200000, 0, 4608))
+        entries = st.preview(self.flac.info.total_samples)
+        self.failUnlessEqual(len(entries), 1)
+        self.failUnlessEqual(entries[0].status, "out-of-range")
+        self.failIf(entries[0].playable)
+
+
+class TSeekTableTruncated(TestCase):
+
+    def setUp(self):
+        point = struct.pack(">QQH", 0, 0, 4608)
+        self.st = SeekTable(point + b"\x00\x00\x00\x2a")
+
+    def test_truncated_point_not_parsed(self):
+        self.failUnlessEqual(self.st.seekpoints, [(0, 0, 4608)])
+        self.failUnlessEqual(self.st.trailing_data, b"\x00\x00\x00\x2a")
+        self.failUnlessEqual(self.st.truncated_offset, 18)
+
+    def test_preview(self):
+        entries = self.st.preview(162496)
+        self.failUnlessEqual(len(entries), 2)
+        self.failUnless(entries[0].playable)
+        self.failUnlessEqual(entries[1].status, "truncated")
+        self.failUnlessEqual(entries[1].seekpoint, None)
+        self.failUnlessEqual(entries[1].offset, 18)
+        self.failIf(entries[1].playable)
+
+    def test_roundtrip_consistent(self):
+        st = SeekTable(self.st.write())
+        self.failUnlessEqual(st, self.st)
+        self.failUnlessEqual(st.trailing_data, b"\x00\x00\x00\x2a")
+        self.failUnlessEqual(st.preview(162496), self.st.preview(162496))
 
 
 class TCueSheet(TestCase):
