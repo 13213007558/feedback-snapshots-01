@@ -159,6 +159,12 @@ module Sequel
     #              (useful for testing).
     # :server :: The server to use for the transaction. Set to :default, :read_only, or
     #            whatever symbol you used in the connect string when naming your servers.
+    #            All queries inside the transaction that would otherwise use the :default
+    #            or :read_only server use the transaction's server instead, so reads and
+    #            writes inside the transaction are never split between servers.  This
+    #            includes nested transactions, savepoints, and savepoints that are rolled
+    #            back while the outer transaction continues.  A nested transaction started
+    #            with a different explicit :server uses that server for all of its queries.
     # :savepoint :: Whether to create a new savepoint for this transaction,
     #               only respected if the database/adapter supports savepoints.  By
     #               default Sequel will reuse an existing transaction, so if you want to
@@ -217,7 +223,7 @@ module Sequel
 
           if already_in_transaction?(conn, opts)
             if opts[:rollback] == :always && !opts.has_key?(:savepoint)
-              if supports_savepoints? 
+              if supports_savepoints?
                 opts[:savepoint] = true
               else
                 raise Sequel::Error, "cannot set :rollback=>:always transaction option if already inside a transaction"
@@ -249,9 +255,12 @@ module Sequel
     # inside the block, the transaction is committed.
     def _transaction(conn, opts=OPTS)
       rollback = opts[:rollback]
+      current_transaction_server_added = false
       begin
         add_transaction(conn, opts)
         begin_transaction(conn, opts)
+        add_current_transaction_server(transaction_server(opts[:server] || :default))
+        current_transaction_server_added = true
         if rollback == :always
           begin
             ret = yield(conn)
@@ -286,6 +295,7 @@ module Sequel
           end
         ensure
           remove_transaction(conn, committed)
+          remove_current_transaction_server if current_transaction_server_added
         end
       end
     end
@@ -294,6 +304,66 @@ module Sequel
     # of options for the current transaction (if any)
     def _trans(conn)
       Sequel.synchronize{@transactions[conn]}
+    end
+
+    # Return the server to use for a query.  The :default and :read_only
+    # servers are logical default-server aliases.  If there is a transaction
+    # active in the current thread/fiber, such aliases resolve to the server
+    # the transaction was started on, so that all queries inside a transaction
+    # use the transaction's connection instead of being split between the
+    # :default and :read_only servers.  Otherwise, the given server is used.
+    #
+    # Explicitly requested non-default servers are returned unchanged, as
+    # querying another shard is a deliberate cross-server action.
+    def transaction_server(server)
+      return server unless default_server_alias?(server)
+      current_transaction_server || server || :default
+    end
+
+    # Whether the given server is an alias for the default server.
+    def default_server_alias?(server)
+      server.nil? || server == :default || server == :read_only
+    end
+
+    # The server of the innermost transaction active in the current thread/fiber
+    # for this database, or nil if no transaction is active.  The stack is keyed
+    # by Sequel.current, matching the concurrency primitive used by the connection
+    # pool, so the transaction and its queries resolve to the same connection.
+    def current_transaction_server
+      transaction_server_stack = @transaction_server_stack
+      return nil if transaction_server_stack.empty?
+
+      stack = Sequel.synchronize{transaction_server_stack[Sequel.current]}
+      unless stack
+        return nil
+      end
+
+      stack.reverse_each do |db, server|
+        return server if db.equal?(self)
+      end
+
+      nil
+    end
+
+    # Record the server of a transaction for the current thread/fiber.  This
+    # is a stack, allowing transactions on different servers to be nested.
+    def add_current_transaction_server(server)
+      current = Sequel.current
+      Sequel.synchronize do
+        (@transaction_server_stack[current] ||= []) << [self, server]
+      end
+      nil
+    end
+
+    # Remove the innermost transaction server for the current thread/fiber.
+    def remove_current_transaction_server
+      current = Sequel.current
+      Sequel.synchronize do
+        stack = @transaction_server_stack[current]
+        stack.pop
+        @transaction_server_stack.delete(current) if stack.empty?
+      end
+      nil
     end
 
     # Add the current thread to the list of active transactions

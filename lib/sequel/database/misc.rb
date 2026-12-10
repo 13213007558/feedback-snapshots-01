@@ -170,6 +170,7 @@ module Sequel
       @prepared_statements = {}
       @transactions = {}
       @transactions.compare_by_identity if typecast_value_boolean(@opts.fetch(:compare_connections_by_identity, true))
+      @transaction_server_stack = {}
       @symbol_literal_cache = {}
 
       @timezone = nil

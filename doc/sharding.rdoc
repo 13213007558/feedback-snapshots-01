@@ -53,6 +53,31 @@ the symbol name defined in the connect options. For example:
   # Force the DELETE to run on the read-only replica
   DB[:users].server(:read_only).delete
 
+=== Transactions and Server Routing
+
+When you start a transaction on a specific server, all queries inside the
+transaction use that server, even SELECT queries that would otherwise use
+the :read_only server, and other queries that would otherwise use the
+:default server:
+
+  DB.transaction(server: :shard1) do
+    DB[:users].insert(name: 'Foo') # Uses shard1
+    DB[:users].all                 # Uses shard1, not :read_only
+  end
+
+This is also true for nested transactions and savepoints, so that reads and
+writes inside a started transaction are never split between the :default and
+:read_only connections.  The :default and :read_only servers are treated as
+logical aliases while a transaction is active, and are resolved to the
+transaction's server.  This remains true if a savepoint is rolled back and
+the outer transaction continues.
+
+Explicitly using the .server method to select a different shard inside a
+transaction is still respected for non-default servers, but if a request
+starts a transaction on one server, that transaction's queries stay on that
+server by default.  A new transaction started on another server is
+independent and uses that server for all of its queries.
+
 === Single Primary, Multiple Replicas
 
 Let's say you have 4 replica servers with names replica_server0,

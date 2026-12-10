@@ -1242,7 +1242,9 @@ module Sequel
       nil
     end
 
-    # Set the server to use to :default unless it is already set in the passed opts
+    # Set the server to use to :default unless it is already set in the passed opts.
+    # The :default server resolves to the active transaction's server when inside
+    # a transaction, so writes stay on the transaction's server.
     def default_server_opts(opts)
       if @db.sharded? && !opts.has_key?(:server)
         opts = Hash[opts]
@@ -1252,7 +1254,9 @@ module Sequel
     end
 
     # Execute the given select SQL on the database using execute. Use the
-    # :read_only server unless a specific server is set.
+    # :read_only server unless a specific server is set.  The :read_only server
+    # resolves to the active transaction's server when inside a transaction,
+    # so reads stay on the transaction's server.
     def execute(sql, opts=OPTS, &block)
       db = @db
       if db.sharded? && !opts.has_key?(:server)

@@ -423,9 +423,9 @@ describe "Sequel Mock Adapter" do
   it "should correctly handle transactions when sharding" do
     db = Sequel.mock(:servers=>{:test=>{}, 'test'=>{}})
     db.transaction{db.transaction(:server=>:test){db[:a].all; db[:t].server(:test).all}}
-    db.sqls.must_equal ['BEGIN', 'BEGIN -- test', 'SELECT * FROM a', 'SELECT * FROM t -- test', 'COMMIT -- test', 'COMMIT']
+    db.sqls.must_equal ['BEGIN', 'BEGIN -- test', 'SELECT * FROM a -- test', 'SELECT * FROM t -- test', 'COMMIT -- test', 'COMMIT']
     db.transaction{db.transaction(:server=>'test'){db[:a].all; db[:t].server("test").all}}
-    db.sqls.must_equal ['BEGIN', 'BEGIN -- "test"', 'SELECT * FROM a', 'SELECT * FROM t -- "test"', 'COMMIT -- "test"', 'COMMIT']
+    db.sqls.must_equal ['BEGIN', 'BEGIN -- "test"', 'SELECT * FROM a -- "test"', 'SELECT * FROM t -- "test"', 'COMMIT -- "test"', 'COMMIT']
   end
 
   it "should correctly handle with_advisory_lock when sharding" do

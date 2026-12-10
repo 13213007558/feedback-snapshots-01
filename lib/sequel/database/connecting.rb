@@ -274,13 +274,16 @@ module Sequel
     # something Sequel does not natively support.
     #
     # If a server option is given, acquires a connection for that specific
-    # server, instead of the :default server.
+    # server, instead of the :default server.  A nil, :default, or :read_only
+    # server resolves to the server of the active transaction for the current
+    # thread, if any, so queries inside a transaction use the transaction's
+    # server instead of a separate default server.
     #
     #   DB.synchronize do |conn|
     #     # ...
     #   end
     def synchronize(server=nil, &block)
-      @pool.hold(server || :default, &block)
+      @pool.hold(transaction_server(server), &block)
     end
     
     # Attempts to acquire a database connection.  Returns true if successful.

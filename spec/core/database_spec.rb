@@ -1080,16 +1080,17 @@ database_transaction_specs = Module.new do
     c = []
     @db.transaction(:server=>:test){c << @db.in_transaction?}
     @db.transaction(:server=>:test){c << @db.in_transaction?(:server=>:test)}
-    c.must_equal [false, true]
+    @db.in_transaction?.must_equal false
+    c.must_equal [true, true]
   end
-  
+
   it "should have in_transaction? return false if not in a transaction" do
     @db.in_transaction?.must_equal false
   end
-  
+
   it "should have rollback_checker return a proc which returns whether the transaction was rolled back" do
     proc{@db.rollback_checker}.must_raise Sequel::Error
-    proc{@db.transaction(:server=>:test){@db.rollback_checker}}.must_raise Sequel::Error
+    proc{@db.transaction(:server=>:test){@db.rollback_checker(:server=>:other)}}.must_raise Sequel::Error
 
     rbc = nil
     @db.transaction do 
@@ -1111,6 +1112,9 @@ database_transaction_specs = Module.new do
       end
     end.must_raise RuntimeError
     rbc.call.must_equal true
+
+    @db.transaction(:server=>:test){rbc = @db.rollback_checker}
+    rbc.call.must_equal false
 
     @db.transaction(:server=>:test){rbc = @db.rollback_checker(:server=>:test)}
     rbc.call.must_equal false
@@ -1176,9 +1180,85 @@ database_transaction_specs = Module.new do
       @db.transaction(:server=>:test) do |c2|
         c1.wont_equal c2
         @db.execute 'DROP TABLE test;'
+        @db[:items].all
+      end
+      @db[:items].all
+      @db.execute 'DROP TABLE test;'
+    end
+    @db.sqls.must_equal ['BEGIN', 'BEGIN -- test', 'DROP TABLE test; -- test', 'SELECT * FROM items -- test', 'COMMIT -- test',
+      'SELECT * FROM items', 'DROP TABLE test;', 'COMMIT']
+  end
+
+  it "should use the transaction's server for read queries inside a transaction" do
+    @db.transaction(:server=>:test) do
+      @db[:items].insert
+      @db[:items].all
+    end
+    @db.sqls.must_equal ['BEGIN -- test', 'INSERT INTO items DEFAULT VALUES -- test', 'SELECT * FROM items -- test', 'COMMIT -- test']
+  end
+
+  it "should restore the previous transaction's server after a nested transaction with a separate shard" do
+    @db.add_servers(:other=>{})
+    @db.transaction(:server=>:test) do
+      @db[:items].insert
+      @db.transaction(:server=>:other) do
+        @db[:items].insert
+        @db[:items].all
+      end
+      @db[:items].insert
+      @db[:items].all
+    end
+    @db.sqls.must_equal ['BEGIN -- test', 'INSERT INTO items DEFAULT VALUES -- test', 'BEGIN -- other', 'INSERT INTO items DEFAULT VALUES -- other',
+      'SELECT * FROM items -- other', 'COMMIT -- other', 'INSERT INTO items DEFAULT VALUES -- test', 'SELECT * FROM items -- test', 'COMMIT -- test']
+  end
+
+  it "should use the transaction's server for :default and :read_only aliases even if explicitly requested" do
+    @db.transaction(:server=>:test) do
+      @db[:items].server(:default).all
+      @db[:items].server(:read_only).all
+    end
+    @db.sqls.must_equal ['BEGIN -- test', 'SELECT * FROM items -- test', 'SELECT * FROM items -- test', 'COMMIT -- test']
+  end
+
+  it "should use the transaction's server for in_transaction? and transaction hooks without a :server option" do
+    @db.transaction(:server=>:test) do
+      @db.in_transaction?.must_equal true
+      @db.after_commit{@db[:items].all}
+      @db.after_rollback{@db[:items].all}
+    end
+    @db.sqls.must_equal ['BEGIN -- test', 'COMMIT -- test', 'SELECT * FROM items -- test']
+  end
+
+  it "should not use a transaction server from another thread for read queries" do
+    q, q1 = Queue.new, Queue.new
+    conns = Queue.new
+    t = Thread.new do
+      @db.transaction(:server=>:test) do |conn|
+        conns.push conn
+        q.push nil
+        q1.pop
       end
     end
-    @db.sqls.must_equal ['BEGIN', 'BEGIN -- test', 'DROP TABLE test;', 'COMMIT -- test', 'COMMIT']
+    q.pop
+    @db[:items].all
+    @db.sqls.must_equal ['BEGIN -- test', 'SELECT * FROM items']
+    @db.synchronize{|conn| conn.wont_equal conns.pop}
+    q1.push nil
+    t.join
+    @db.sqls.must_equal ['COMMIT -- test']
+  end
+
+  it "should not use a transaction server after the transaction ends" do
+    @db.transaction(:server=>:test){}
+    @db[:items].all
+    @db.sqls.must_equal ['BEGIN -- test', 'COMMIT -- test', 'SELECT * FROM items']
+  end
+
+  it "should not use a transaction server for a query explicitly requested on a separate shard while inside a transaction" do
+    @db.transaction(:server=>:test) do
+      @db[:items].server(:test).all
+    end
+    @db.sqls.must_equal ['BEGIN -- test', 'SELECT * FROM items -- test', 'COMMIT -- test']
   end
   
   it "should handle Thread#kill for transactions inside threads" do
