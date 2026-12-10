@@ -95,6 +95,13 @@ Fixes
 * Fixed reading files truncated within the 32-bit length of an explicit VR data
   element raising :class:`struct.error`. These now follow the configured reading
   validation mode, raising :class:`EOFError` or issuing a warning (:pr:`2394`).
+* Fixed a defined-length text value that ends before its declared length (for
+  example a multi-byte character cut in half) being silently decoded with
+  replacement characters, so an incomplete value appeared complete. The shortfall
+  is now reported as a :class:`~pydicom.errors.BytesLengthException` with the
+  element tag and byte position, consistently for direct reads,
+  ``specific_tags`` reads and deferred reads, while each element uses the
+  character set of its own dataset (or the inherited one).
 * Fixed :mod:`~pydicom.util.codify` failing or producing invalid code for multi-valued
   **AT** and **PN** elements, empty multi-valued elements and empty **AT** elements, and
   failing for empty binary elements when excluding large values.

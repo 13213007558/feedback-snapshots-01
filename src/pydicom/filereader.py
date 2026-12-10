@@ -260,6 +260,11 @@ def data_element_generator(
                     if length > 0
                     else cast(bytes | None, empty_value_for_VR(vr, raw=True))
                 )
+                # A defined-length value that stops before the declared number
+                # of bytes means the source ended early. Flag it as a
+                # structural defect so text decoding doesn't replace the
+                # partial tail with (valid-looking) replacement characters.
+                is_truncated = length > 0 and value is not None and len(value) < length
                 if debugging:
                     dotdot = "..." if length > 20 else "   "
                     displayed_value = value[:20] if value else b""
@@ -284,6 +289,7 @@ def data_element_generator(
                 value_tell,
                 is_implicit_VR,
                 is_little_endian,
+                is_truncated=is_truncated,
             )
 
         # Second case: undefined length - must seek to delimiter,

@@ -29,7 +29,7 @@ from pydicom.filereader import (
     read_file_meta_info,
 )
 from pydicom.dataelem import DataElement, convert_raw_data_element
-from pydicom.errors import InvalidDicomError
+from pydicom.errors import InvalidDicomError, BytesLengthException
 from pydicom.filebase import DicomBytesIO
 from pydicom.filewriter import write_dataset, write_file_meta_info
 from pydicom.multival import MultiValue
@@ -1885,6 +1885,87 @@ class TestReadTruncatedFile:
         data = self._truncated_inside_element_length()
         with pytest.warns(UserWarning, match="Unexpected end of file"):
             dcmread(BytesIO(data), force=True)
+
+
+def _truncatable_text_file(tmp_path, implicit_vr=False):
+    """Return (path, truncated_path) for a dataset ending in multi-byte text.
+
+    The text uses UTF-8 so the final character is split by the truncation.
+    """
+    path = tmp_path / "trunc.dcm"
+    file_meta = FileMetaDataset()
+    file_meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+    file_meta.MediaStorageSOPInstanceUID = "1.2.3"
+    file_meta.TransferSyntaxUID = (
+        ImplicitVRLittleEndian if implicit_vr else ExplicitVRLittleEndian
+    )
+    file_meta.ImplementationClassUID = "1.2.3.4"
+    ds = FileDataset(path, {}, file_meta=file_meta, preamble=b"\0" * 128)
+    ds.SpecificCharacterSet = "ISO_IR 192"
+    ds.add_new(0x00081030, "LO", "short")
+    ds.PatientName = "日本語の長い名前" * 5
+    ds.save_as(path, enforce_file_format=True)
+
+    data = path.read_bytes()
+    truncated = tmp_path / "trunc_cut.dcm"
+    # Cut two bytes so the last UTF-8 character is left incomplete
+    truncated.write_bytes(data[:-2])
+    return path, truncated
+
+
+class TestTruncatedTextValue:
+    """A defined-length text value that ends before EOF is a structural defect.
+
+    The shortfall must not be masked by charset decoding rendering the partial
+    multi-byte character as replacement text.
+    """
+
+    @pytest.mark.parametrize("implicit_vr", [False, True])
+    def test_direct_read_reports_short_value(self, tmp_path, implicit_vr):
+        _, truncated = _truncatable_text_file(tmp_path, implicit_vr)
+        msg = (
+            r"End of file reached before the end of the value for element "
+            r"\(0010,0010\) - expected 120 bytes starting at position 0x"
+        )
+        ds = dcmread(truncated)
+        with pytest.raises(BytesLengthException, match=msg):
+            ds.PatientName
+
+    def test_specific_tags_reports_same_error(self, tmp_path):
+        """Listing tags first must not swallow the structural shortfall."""
+        _, truncated = _truncatable_text_file(tmp_path)
+        msg = r"End of file reached before the end of the value"
+        ds = dcmread(truncated, specific_tags=["PatientName"])
+        with pytest.raises(BytesLengthException, match=msg):
+            ds.PatientName
+
+    def test_deferred_reports_same_error(self, tmp_path):
+        """The deferred read must report the same structural shortfall."""
+        _, truncated = _truncatable_text_file(tmp_path)
+        msg = r"End of file reached before the end of the value"
+        ds = dcmread(truncated, defer_size=5)
+        with pytest.raises(BytesLengthException, match=msg):
+            ds.PatientName
+
+    def test_short_non_text_value_not_affected(self, tmp_path):
+        """A short binary value (non charset VR) is still loaded as-is."""
+        path = tmp_path / "bin.dcm"
+        file_meta = FileMetaDataset()
+        file_meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+        file_meta.MediaStorageSOPInstanceUID = "1.2.3"
+        file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+        file_meta.ImplementationClassUID = "1.2.3.4"
+        ds = FileDataset(path, {}, file_meta=file_meta, preamble=b"\0" * 128)
+        ds.SpecificCharacterSet = "ISO_IR 192"
+        ds.PatientName = "NAME"
+        ds.PixelData = b"\x00\x01\x02\x03" * 16
+        ds.save_as(path, enforce_file_format=True)
+
+        truncated = tmp_path / "bin_cut.dcm"
+        truncated.write_bytes(path.read_bytes()[:-3])
+        out = dcmread(truncated)
+        assert out.PatientName == "NAME"
+        assert len(out.PixelData) == 64 - 3
 
 
 class TestFileLike:

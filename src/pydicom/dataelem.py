@@ -860,6 +860,10 @@ class RawDataElement(NamedTuple):
     is_little_endian: bool
     is_raw: bool = True
     is_buffered: bool = False
+    # ``True`` when a defined-length value ended before the declared number of
+    # bytes while reading from a file or buffer. This is a structural defect
+    # and must not be masked by text decoding. Only set by the reader.
+    is_truncated: bool = False
 
 
 def convert_raw_data_element(

@@ -9,7 +9,7 @@ from pydicom.errors import BytesLengthException
 from pydicom.misc import warn_and_log
 from pydicom.multival import MultiValue
 from pydicom.tag import BaseTag, _LUT_DESCRIPTOR_TAGS
-from pydicom.valuerep import VR
+from pydicom.valuerep import VR, CUSTOMIZABLE_CHARSET_VR
 
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -248,6 +248,14 @@ def raw_element_value(
     except NotImplementedError as exc:
         raise NotImplementedError(f"{exc} in tag {raw.tag}")
     except BytesLengthException as exc:
+        # A structurally truncated text value is always an error - it must not
+        # be silently replaced with a warning or a 'UN' element, otherwise an
+        # incomplete value would appear to be complete.
+        if getattr(raw, "is_truncated", False) and vr in (
+            CUSTOMIZABLE_CHARSET_VR | {VR.PN}
+        ):
+            raise
+
         # Failed conversion, either raise or convert to a UN VR
         msg = (
             f"{exc} This occurred while trying to parse {raw.tag} according "

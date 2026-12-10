@@ -779,6 +779,21 @@ def convert_value(
     is_little_endian = raw_data_element.is_little_endian
     is_implicit_VR = raw_data_element.is_implicit_VR
 
+    # A defined-length value that ends before the declared number of bytes is
+    # a structural defect (the source was truncated), not a text encoding
+    # problem. Report it as such rather than letting character decoding turn
+    # a partial (multi-byte) character into a replacement character, which
+    # would make an incomplete value look like a complete one.
+    if getattr(raw_data_element, "is_truncated", False) and VR in (
+        CUSTOMIZABLE_CHARSET_VR | {VR_.PN}
+    ):
+        raise BytesLengthException(
+            f"End of file reached before the end of the value for element "
+            f"{raw_data_element.tag} - expected {raw_data_element.length} "
+            f"bytes starting at position 0x{raw_data_element.value_tell:x}, "
+            f"got {len(byte_string) if byte_string is not None else 0}"
+        )
+
     # Not only two cases. Also need extra info if is a raw sequence
     # Pass all encodings to the converter if needed
     try:

@@ -112,6 +112,54 @@ class TestCharset:
         assert ["shift_jis", "iso2022_jp"] == sequence._character_set
         assert "ﾔﾏﾀﾞ^ﾀﾛｳ=山田^太郎=やまだ^たろう" == sequence.PatientName
 
+    def test_sequence_items_use_their_own_character_set(self, tmp_path):
+        """Each sequence item is decoded with its own (or inherited) charset.
+
+        A file may mix items that inherit the outer encoding with items that
+        declare their own. The result must not depend on which file was read
+        before, nor on the read mode (direct, list-then-read or deferred).
+        """
+        from pydicom.dataset import Dataset, FileDataset, FileMetaDataset
+        from pydicom.sequence import Sequence
+        from pydicom.uid import ExplicitVRLittleEndian
+
+        def make(path, outer, declared):
+            file_meta = FileMetaDataset()
+            file_meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.2"
+            file_meta.MediaStorageSOPInstanceUID = "1.2.3"
+            file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+            file_meta.ImplementationClassUID = "1.2.3.4"
+            ds = FileDataset(path, {}, file_meta=file_meta, preamble=b"\0" * 128)
+            ds.SpecificCharacterSet = outer
+            ds.PatientName = "OUTER"
+            seq = Sequence()
+            item = Dataset()
+            if declared:
+                item.SpecificCharacterSet = declared
+            # UTF-8 text only decodes correctly if the item uses (or inherits)
+            # UTF-8; latin-1 would garble it.
+            item.PatientName = "王^小東"
+            seq.append(item)
+            ds.BeamSequence = seq
+            ds.save_as(path, enforce_file_format=True)
+            return path
+
+        # Own declaration (UTF-8) nested inside a latin-1 outer dataset
+        own = make(tmp_path / "own.dcm", "ISO_IR 100", "ISO_IR 192")
+        # No declaration: inherits the outer UTF-8 dataset
+        inherited = make(tmp_path / "inherited.dcm", "ISO_IR 192", None)
+
+        for path in (own, inherited):
+            for kwargs in ({}, {"specific_tags": ["BeamSequence"]}, {"defer_size": 1}):
+                ds = dcmread(path, **kwargs)
+                assert str(ds.BeamSequence[0].PatientName) == "王^小東"
+
+        # Reading one file must not change the encoding of another
+        a = dcmread(own)
+        b = dcmread(inherited)
+        assert str(a.BeamSequence[0].PatientName) == "王^小東"
+        assert str(b.BeamSequence[0].PatientName) == "王^小東"
+
     def test_standard_file(self):
         """charset: can read and decode standard file without special char.."""
         ds = dcmread(get_testdata_file("CT_small.dcm"))
