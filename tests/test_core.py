@@ -4,9 +4,13 @@ from __future__ import unicode_literals, division, absolute_import, print_functi
 import pickle
 import unittest
 import os
+import copy
+import threading
+import time
 from datetime import datetime, timedelta
 
 from asn1crypto import core, util
+from asn1crypto.parser import _parse
 
 from .unittest_data import data_decorator, data
 from ._unittest_compat import patch
@@ -165,6 +169,26 @@ class SetTestOldApi(core.Set):
 
 
 class SetOfTest(core.SetOf):
+    _child_spec = core.Integer
+
+
+class SameTagSet(core.Set):
+    # Two elements that share tag number 5, but differ in tagging (and thus in
+    # their complete DER encoding), exercising full-element DER ordering.
+    _fields = [
+        ('explicit_one', core.Integer, {'explicit': 5}),
+        ('implicit_two', core.Integer, {'implicit': 5}),
+    ]
+
+
+class PartialSet(core.Set):
+    _fields = [
+        ('one', core.Integer, {'implicit': 1}),
+        ('two', core.Integer, {'implicit': 2}),
+    ]
+
+
+class PartialSetOf(core.SetOf):
     _child_spec = core.Integer
 
 
@@ -1066,6 +1090,169 @@ class CoreTests(unittest.TestCase):
         value.append(1)
         self.assertEqual(b'1\x09\x02\x01\x01\x02\x01\x02\x02\x01\x03', value.dump())
         self.assertFalse(value._mutated)
+
+    def test_set_orders_by_full_der_encoding(self):
+        # DER section 11.6 requires sorting the complete encoded elements, not
+        # just the tag number. These elements share a tag number but the
+        # implicit (0x85) element must precede the explicit (0xa5) element.
+        value = SameTagSet({'explicit_one': 1, 'implicit_two': 2})
+        encoded = value.dump()
+        self.assertEqual(b'1\x08\x85\x01\x02\xa5\x03\x02\x01\x01', encoded)
+
+        contents = encoded[2:]
+        elements = []
+        pointer = 0
+        while pointer < len(contents):
+            _, next_pointer = _parse(contents, len(contents), pointer)
+            elements.append(contents[pointer:next_pointer])
+            pointer = next_pointer
+        self.assertEqual(sorted(elements), elements)
+
+    def test_set_edit_reloads_with_unchanged_uninvolved_member(self):
+        original = b'1\x06\x81\x01\x01\x82\x01\x02'
+        value = SetTest.load(original)
+        untouched_encoding = value['two'].dump()
+
+        value['one'] = 9
+        saved = value.dump()
+
+        reloaded = SetTest.load(saved)
+        self.assertEqual(9, reloaded['one'].native)
+        self.assertEqual(2, reloaded['two'].native)
+        self.assertEqual(untouched_encoding, reloaded['two'].dump())
+        self.assertEqual(b'1\x06\x81\x01\x09\x82\x01\x02', saved)
+
+    def test_partial_set_keeps_readable_records(self):
+        # Outer SET length is valid, but the second member is truncated: it
+        # claims two content bytes while only one is present.
+        original = b'1\x06\x81\x01\x01\x82\x02\x00'
+        value = PartialSet.load(original)
+
+        with self.assertRaises(ValueError):
+            value.native
+
+        # The record that was fully decoded stays readable and the parse
+        # failure is retained to keep the original bytes protected.
+        self.assertEqual(1, value['one'].native)
+        self.assertIsNotNone(value._parse_error)
+
+    def test_partial_set_edit_has_no_success_receipt_and_preserves_bytes(self):
+        original = b'1\x06\x81\x01\x01\x82\x02\x00'
+        value = PartialSet.load(original)
+
+        with self.assertRaises(ValueError):
+            value['one'] = 9
+
+        # A forced re-encode is rejected too, and the original bytes survive
+        with self.assertRaises(ValueError):
+            value.dump(force=True)
+        self.assertEqual(original, value.dump())
+        self.assertEqual(1, value['one'].native)
+
+    def test_partial_set_nested_in_sequence_stays_readable(self):
+        class Wrapper(core.Sequence):
+            _fields = [('inner', PartialSet)]
+
+        original_inner = b'1\x06\x81\x01\x01\x82\x02\x00'
+        wrapper = Wrapper.load(b'0\x08' + original_inner)
+        inner = wrapper['inner']
+
+        self.assertEqual(1, inner['one'].native)
+        with self.assertRaises(ValueError):
+            inner['one'] = 9
+        self.assertEqual(b'0\x08' + original_inner, wrapper.dump())
+
+    def test_partial_set_copy_and_pickle_preserve_bytes(self):
+        original = b'1\x06\x81\x01\x01\x82\x02\x00'
+        value = PartialSet.load(original)
+        with self.assertRaises(ValueError):
+            value.native
+
+        copied = copy.deepcopy(value)
+        self.assertEqual(original, copied.dump())
+        with self.assertRaises(ValueError):
+            copied['one'] = 9
+
+        pickled = pickle.loads(pickle.dumps(value))
+        self.assertEqual(original, pickled.dump())
+        self.assertEqual(1, pickled['one'].native)
+
+    def test_partial_setof_keeps_readable_records_and_rejects_edits(self):
+        # Two complete integers followed by a truncated third member.
+        original = b'1\x09\x02\x01\x01\x02\x01\x02\x02\x03\x00'
+        value = PartialSetOf.load(original)
+
+        with self.assertRaises(ValueError):
+            list(value)
+
+        self.assertEqual([1, 2], [value[i].native for i in range(len(value.children))])
+        self.assertIsNotNone(value._parse_error)
+        self.assertEqual(original, value.dump())
+
+        with self.assertRaises(ValueError):
+            value[0] = 9
+        with self.assertRaises(ValueError):
+            value.append(3)
+        with self.assertRaises(ValueError):
+            del value[0]
+        self.assertEqual(original, value.dump())
+
+    def test_set_handles_lazy_tuple_children_on_mutated_save(self):
+        # Accessing only one field leaves the other as a lazy tuple; saving a
+        # mutation must not raise AttributeError and must still be DER-sorted.
+        value = SetTest.load(b'1\x06\x81\x01\x01\x82\x01\x02')
+        value['one'] = 7
+        self.assertEqual(b'1\x06\x81\x01\x07\x82\x01\x02', value.dump())
+
+    def test_concurrent_partial_sets_attribute_their_own_errors(self):
+        data_a = b'1\x06\x81\x01\x01\x82\x02\x00'
+        data_b = b'1\x06\x81\x01\x07\x82\x04\x00'
+        errors = {'a': [], 'b': []}
+        barrier = threading.Barrier(2)
+
+        def worker(key, spec, data, readable_field, expected_native):
+            barrier.wait()
+            for _ in range(500):
+                value = spec.load(data)
+                try:
+                    value.native
+                except ValueError as e:
+                    errors[key].append(str(e))
+                self.assertEqual(expected_native, value[readable_field].native)
+                with self.assertRaises(ValueError):
+                    value[readable_field] = 99
+                self.assertEqual(data, value.dump())
+
+        thread_a = threading.Thread(
+            target=worker, args=('a', PartialSet, data_a, 'one', 1)
+        )
+        thread_b = threading.Thread(
+            target=worker, args=('b', PartialSet, data_b, 'one', 7)
+        )
+        thread_a.start()
+        thread_b.start()
+        thread_a.join()
+        thread_b.join()
+
+        self.assertEqual(500, len(errors['a']))
+        self.assertEqual(500, len(errors['b']))
+        self.assertTrue(all('PartialSet' in message for message in errors['a']))
+        self.assertTrue(all('PartialSet' in message for message in errors['b']))
+
+    def test_one_thousand_small_sets_process_within_four_seconds(self):
+        data = b'1\x06\x81\x01\x01\x82\x01\x02'
+        start = time.time()
+        for _ in range(1000):
+            value = SetTest.load(data)
+            self.assertEqual(data, value.dump())
+        self.assertLess(time.time() - start, 4)
+
+        start = time.time()
+        for _ in range(1000):
+            value = SetTest.load(data)
+            value['one'] = 7
+            value.dump()
+        self.assertLess(time.time() - start, 4)
 
     def test_force_dump_clears_mutation_state(self):
         value = SequenceOfInts([1, 2])

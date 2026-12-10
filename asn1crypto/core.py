@@ -4633,6 +4633,12 @@ class Set(Sequence):
     # as values that are the index of the field in _fields
     _field_ids = None
 
+    # When the encoded contents are truncated or otherwise unparseable, the
+    # error is retained here so that the records that could be read remain
+    # accessible while any attempt to save the incomplete data fails instead
+    # of silently dropping the unreadable members.
+    _parse_error = None
+
     def _setup(self):
         """
         Generates _field_map, _field_ids and _oid_nums for use in parsing
@@ -4659,6 +4665,43 @@ class Set(Sequence):
                 cls._precomputed_specs.append(None)
             else:
                 cls._precomputed_specs.append((field[0], field[1], field[1], field[2], None))
+
+    def _guard_complete(self, action):
+        """
+        Raises the retained parsing error when the encoded data could only be
+        partially read, preventing an edit from being saved over bytes that
+        represent members which were never fully decoded.
+
+        :param action:
+            A unicode string describing the operation that was attempted, used
+            to make the error message explain why it is rejected
+        """
+
+        if self._parse_error is not None:
+            raise ValueError(unwrap(
+                '''
+                Can not %s %s because the encoded data is incomplete - the
+                original bytes must be preserved: %s
+                ''',
+                action,
+                type_name(self),
+                self._parse_error
+            ))
+
+    def _ensure_children(self):
+        """
+        Ensures .children is populated, tolerating truncated or otherwise
+        invalid contents. Unlike ._parse_children(), this never raises for a
+        partially-read set - it retains the records that were decoded and
+        keeps the parse error marker so the original bytes stay protected.
+        """
+
+        if self.children is None:
+            try:
+                self._parse_children()
+            except (ValueError, TypeError):
+                # The error is retained on ._parse_error by _parse_children()
+                pass
 
     def _parse_children(self, recurse=False):
         """
@@ -4687,6 +4730,7 @@ class Set(Sequence):
             return
 
         try:
+            self._parse_error = None
             child_map = {}
             contents_length = len(self.contents)
             child_pointer = 0
@@ -4767,6 +4811,14 @@ class Set(Sequence):
                 self.children.append(child_map[index])
 
         except (ValueError, TypeError) as e:
+            # Keep the records that were fully decoded so they stay readable,
+            # but remember the failure so the incomplete set can not be saved
+            # over the original bytes. Any field that was not decoded is left
+            # as an empty slot.
+            self.children = []
+            for index in range(0, len(self._fields)):
+                self.children.append(child_map.get(index, VOID))
+            self._parse_error = e.args[0]
             args = e.args[1:]
             e.args = (e.args[0] + '\n    while parsing %s' % type_name(self),) + args
             raise e
@@ -4776,19 +4828,33 @@ class Set(Sequence):
         Encodes all child objects into the contents for this object.
 
         This method is overridden because a Set needs to be encoded by
-        removing defaulted fields and then sorting the fields by tag.
+        removing defaulted fields and then sorting the encoded elements
+        according to the DER tag order (X.690 section 11.6).
 
         :param force:
             Ensure all contents are in DER format instead of possibly using
             cached BER-encoded data
         """
 
-        if self.children is None:
-            self._parse_children()
+        self._ensure_children()
 
-        child_tag_encodings = []
+        # Refuse to re-encode a set that was only partially read, since doing
+        # so would silently drop the members that could not be decoded.
+        self._guard_complete('save')
+
+        child_encodings = []
         for index, child in enumerate(self.children):
-            child_encoding = child.dump(force=force)
+            if child is None:
+                child_encoding = b''
+            elif child.__class__ == tuple:
+                if force:
+                    child_encoding = self._lazy_child(index).dump(force=force)
+                else:
+                    # A lazily-parsed child is a tuple of
+                    # (class_, method, tag, header, contents, trailer)
+                    child_encoding = child[3] + child[4] + child[5]
+            else:
+                child_encoding = child.dump(force=force)
 
             # Skip encoding defaulted children
             name, spec, field_params = self._fields[index]
@@ -4796,14 +4862,69 @@ class Set(Sequence):
                 if spec(**field_params).dump() == child_encoding:
                     continue
 
-            child_tag_encodings.append((child.tag, child_encoding))
-        child_tag_encodings.sort(key=lambda ct: ct[0])
+            child_encodings.append(child_encoding)
 
-        self._contents = b''.join([ct[1] for ct in child_tag_encodings])
+        # DER requires the elements of a set to be ordered by comparing the
+        # complete encoded elements lexicographically. Sorting only by tag
+        # number is incorrect when elements share a tag but differ in class,
+        # method, length or content.
+        self._contents = b''.join(sorted(child_encodings))
         self._mutated = False
         self._header = None
         if self._trailer != b'':
             self._trailer = b''
+
+    def __getitem__(self, key):
+        """
+        Allows accessing fields by name or index, tolerating a partially-read
+        set so that the records that were decoded remain accessible.
+        """
+
+        self._ensure_children()
+        return super(Set, self).__getitem__(key)
+
+    def __setitem__(self, key, value):
+        """
+        Allows setting fields by name or index, but rejects edits to a set that
+        was only partially read so the original encoded bytes can not be
+        overwritten with data missing the unreadable members.
+        """
+
+        self._ensure_children()
+
+        self._guard_complete('edit')
+
+        super(Set, self).__setitem__(key, value)
+
+    def dump(self, force=False):
+        """
+        Encodes the value using DER, preserving the original bytes when the
+        set was only partially read and was not edited.
+        """
+
+        self._ensure_children()
+
+        # An unedited, partially-read set returns its original bytes verbatim
+        # instead of re-encoding the subset of members that were decoded. The
+        # header is regenerated when needed (e.g. after a copy) since it must
+        # match the retained contents. A forced re-encode is rejected rather
+        # than allowed to drop the unreadable members.
+        if self._parse_error is not None:
+            if force:
+                self._guard_complete('save')
+            if not self._mutated:
+                if self._header is None:
+                    self._header = _dump_header(self.class_, self.method, self.tag, self._contents)
+                return self._header + self._contents + self._trailer
+
+        return super(Set, self).dump(force=force)
+
+    def _copy(self, other, copy_func):
+        # Set the marker before calling the parent so its access to .contents
+        # returns the raw bytes instead of attempting a re-parse.
+        self._parse_error = other._parse_error
+        super(Set, self)._copy(other, copy_func)
+        self._parse_error = other._parse_error
 
 
 class SetOf(SequenceOf):
@@ -4813,6 +4934,94 @@ class SetOf(SequenceOf):
     """
 
     tag = 17
+
+    # When the encoded contents are truncated or otherwise unparseable, the
+    # error is retained here so that the records that could be read remain
+    # accessible while any attempt to save the incomplete data fails instead
+    # of silently dropping the unreadable members.
+    _parse_error = None
+
+    def _guard_complete(self, action):
+        """
+        Raises the retained parsing error when the encoded data could only be
+        partially read, preventing an edit from being saved over bytes that
+        represent members which were never fully decoded.
+
+        :param action:
+            A unicode string describing the operation that was attempted, used
+            to make the error message explain why it is rejected
+        """
+
+        if self._parse_error is not None:
+            raise ValueError(unwrap(
+                '''
+                Can not %s %s because the encoded data is incomplete - the
+                original bytes must be preserved: %s
+                ''',
+                action,
+                type_name(self),
+                self._parse_error
+            ))
+
+    def _ensure_children(self):
+        """
+        Ensures .children is populated, tolerating truncated or otherwise
+        invalid contents. Unlike ._parse_children(), this never raises for a
+        partially-read set - it retains the records that were decoded and
+        keeps the parse error marker so the original bytes stay protected.
+        """
+
+        if self.children is None:
+            try:
+                self._parse_children()
+            except (ValueError, TypeError):
+                # The error is retained on ._parse_error by _parse_children()
+                pass
+
+    def _parse_children(self, recurse=False):
+        """
+        Parses the contents into child objects, retaining any records that
+        were fully decoded before a truncated or otherwise invalid member was
+        encountered. The failure is remembered via ._parse_error instead of
+        discarding the already-read children.
+
+        :param recurse:
+            If child objects that are Sequence or SequenceOf objects should
+            be recursively parsed
+
+        :raises:
+            ValueError - when an error occurs parsing child objects
+        """
+
+        try:
+            self._parse_error = None
+            super(SetOf, self)._parse_children(recurse=recurse)
+        except (ValueError, TypeError) as e:
+            # The SequenceOf implementation clears .children on failure.
+            # Re-scan the contents to keep every member that can still be read
+            # so the partial collection remains inspectable.
+            recovered = []
+            child_pointer = 0
+            contents = self._contents
+            if contents is not None:
+                while child_pointer < len(contents):
+                    try:
+                        parts, next_pointer = _parse(contents, len(contents), pointer=child_pointer)
+                    except (ValueError, TypeError):
+                        break
+                    if self._child_spec:
+                        child = parts + (self._child_spec,)
+                    else:
+                        child = parts
+                    if recurse:
+                        child = _build(*child)
+                        if isinstance(child, (Sequence, SequenceOf)):
+                            child._parse_children(recurse=True)
+                    recovered.append(child)
+                    child_pointer = next_pointer
+            self.children = recovered
+            self._parse_error = e.args[0]
+            raise e
 
     def _set_contents(self, force=False):
         """
@@ -4826,18 +5035,107 @@ class SetOf(SequenceOf):
             cached BER-encoded data
         """
 
-        if self.children is None:
-            self._parse_children()
+        self._ensure_children()
+
+        # Refuse to re-encode a set that was only partially read, since doing
+        # so would silently drop the members that could not be decoded.
+        self._guard_complete('save')
 
         child_encodings = []
-        for child in self:
-            child_encodings.append(child.dump(force=force))
+        for index in range(0, len(self.children)):
+            child = self.children[index]
+            if child.__class__ == tuple:
+                if force:
+                    child_encoding = self._lazy_child(index).dump(force=force)
+                else:
+                    # A lazily-parsed child is a tuple of
+                    # (class_, method, tag, header, contents, trailer)
+                    child_encoding = child[3] + child[4] + child[5]
+            else:
+                child_encoding = child.dump(force=force)
+            child_encodings.append(child_encoding)
 
         self._contents = b''.join(sorted(child_encodings))
         self._mutated = False
         self._header = None
         if self._trailer != b'':
             self._trailer = b''
+
+    def __getitem__(self, key):
+        """
+        Allows accessing children via index, tolerating a partially-read set so
+        that the records that were decoded remain accessible.
+        """
+
+        self._ensure_children()
+        return super(SetOf, self).__getitem__(key)
+
+    def __setitem__(self, key, value):
+        """
+        Allows overriding a child via index, but rejects edits to a set that
+        was only partially read so the original encoded bytes can not be
+        overwritten with data missing the unreadable members.
+        """
+
+        self._ensure_children()
+
+        self._guard_complete('edit')
+
+        super(SetOf, self).__setitem__(key, value)
+
+    def append(self, value):
+        """
+        Allows adding a child to the end of the sequence, but rejects edits to
+        a set that was only partially read.
+        """
+
+        self._ensure_children()
+
+        self._guard_complete('edit')
+
+        super(SetOf, self).append(value)
+
+    def __delitem__(self, key):
+        """
+        Allows removing a child via index, but rejects edits to a set that was
+        only partially read.
+        """
+
+        self._ensure_children()
+
+        self._guard_complete('edit')
+
+        super(SetOf, self).__delitem__(key)
+
+    def dump(self, force=False):
+        """
+        Encodes the value using DER, preserving the original bytes when the
+        set was only partially read and was not edited.
+        """
+
+        self._ensure_children()
+
+        # An unedited, partially-read set returns its original bytes verbatim
+        # instead of re-encoding the subset of members that were decoded. The
+        # header is regenerated when needed (e.g. after a copy) since it must
+        # match the retained contents. A forced re-encode is rejected rather
+        # than allowed to drop the unreadable members.
+        if self._parse_error is not None:
+            if force:
+                self._guard_complete('save')
+            if not self._mutated:
+                if self._header is None:
+                    self._header = _dump_header(self.class_, self.method, self.tag, self._contents)
+                return self._header + self._contents + self._trailer
+
+        return super(SetOf, self).dump(force=force)
+
+    def _copy(self, other, copy_func):
+        # Set the marker before calling the parent so its access to .contents
+        # returns the raw bytes instead of attempting a re-parse.
+        self._parse_error = other._parse_error
+        super(SetOf, self)._copy(other, copy_func)
+        self._parse_error = other._parse_error
 
 
 class EmbeddedPdv(Sequence):
