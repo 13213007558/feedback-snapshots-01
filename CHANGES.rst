@@ -5,6 +5,18 @@
 6.4 (unreleased)
 ----------------
 
+- Add ``ZODB.concurrent`` with helpers for clients that update the same
+  object concurrently:
+
+  - ``MergeableMapping`` merges cumulative values additively and disjoint
+    business fields by key, while conflicting field changes raise
+    ``ConflictError`` and leave the last confirmed revision in place.
+
+  - ``DurableFileStorage`` reconciles a failure in the second commit
+    phase: when the transaction record was fully flushed to disk it is
+    adopted instead of being silently dropped, so a reopen never loses a
+    merge that had already been returned as committed.
+
 
 6.3 (2026-04-14)
 ----------------
