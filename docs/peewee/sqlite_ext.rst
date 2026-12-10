@@ -299,6 +299,15 @@ APIs
     structure, you can treat the :py:class:`JSONField` as if it were a
     dictionary/list.
 
+    .. note::
+        Indexing with a string key returns a :py:class:`JSONProperty`, which
+        distinguishes an explicit JSON ``null`` from a missing key. A
+        :py:class:`JSONPath` (used for array indexes and returned by
+        :py:meth:`~JSONField.set` etc.) treats a comparison to ``None`` as
+        a presence test as well, so both value classes preserve the
+        distinction. To filter on a property and use an index, pair the
+        property with a :py:class:`JSONIndex`.
+
     :param json_dumps: (optional) function for serializing data to JSON
         strings. If not provided, will use the stdlib ``json.dumps``.
     :param json_loads: (optional) function for de-serializing JSON to Python
@@ -693,6 +702,76 @@ APIs
              ('b',  'y1',  'z1',                           '$.x1.y1'),
              ('b',  'y2',  'z2',                           '$.x1.y2')]
 
+
+.. py:class:: JSONProperty(field, key)
+
+    :param JSONField field: the field object we intend to access.
+    :param str key: the object key. The key is taken verbatim, so a key that
+        contains a dot, space or quote is addressed as a single path step.
+
+    Presence-aware access to one object property. ``JSONField.__getitem__``
+    returns a ``JSONProperty`` for a string key, and chained indexing keeps
+    walking object keys (integer indexes select array elements and yield a
+    :py:class:`JSONPath`).
+
+    This type exists because ``json_extract()`` (and therefore the plain
+    :py:class:`JSONPath`) maps both an explicit JSON ``null`` and an absent
+    key to SQL ``NULL``. A ``JSONProperty`` compares on the pair
+    ``(json_type(data, path), json_quote(json_extract(data, path)))`` so the
+    three cases stay distinct:
+
+    * ``pd.missing()`` -- the key is absent.
+    * ``pd.explicit_null()`` (or ``pd == None``) -- the key is present with a
+      JSON ``null`` value.
+    * ``pd == value`` -- the key holds that value. Types are significant, so
+      ``1``, ``1.0``, ``"1"`` and ``true`` do not compare equal.
+
+    ``pd.is_null(True)`` is an alias for ``pd.missing()`` and
+    ``pd.is_null(False)`` for ``pd.present()``. Ordering comparisons
+    (``<``, ``<=``, ``>``, ``>=``) operate on the raw value and also assert
+    a compatible JSON type, so e.g. a numeric range never matches a string.
+
+    Add a :py:class:`JSONIndex` for each property you filter on. The index
+    stores exactly the type and value expressions used by these predicates,
+    so the queries above are answered from the index rather than by scanning
+    the table::
+
+        class Device(Model):
+            data = JSONField()
+            class Meta:
+                database = db
+
+        Device._meta.indexes.append(JSONIndex(Device.data['state']))
+        db.create_tables([Device])
+
+        state = Device.data['state']
+        Device.select().where(state.explicit_null())
+        Device.select().where(state.missing())
+        Device.select().where(state == 'on')
+
+    .. note::
+        Model ``Meta.indexes`` is evaluated while the class body is still
+        being built, before the field attributes are bound as names. Build a
+        :py:class:`JSONIndex` from the model's field object after the class
+        is defined (as above), or from a field declared on a base class.
+
+.. py:class:: JSONIndex(prop[, name=None[, where=None]])
+
+    :param JSONProperty prop: the property to index.
+    :param str name: optional index name. Generated from the table name and
+        the property path by default.
+    :param where: optional partial-index predicate.
+
+    An expression index over ``(json_type(data, path),
+    json_quote(json_extract(data, path)), json_extract(data, path))``. It
+    lets SQLite answer equality, presence and range predicates built from
+    the corresponding :py:class:`JSONProperty` without scanning the table.
+
+    The index is maintained by SQLite within the writing transaction. After
+    a crash and WAL recovery, the document and its property index therefore
+    always describe the same commit; there is no separate index that could
+    lag behind or need rebuilding. A savepoint that is rolled back removes
+    its index entries together with the document change.
 
 .. py:class:: JSONPath(field[, path=None])
 

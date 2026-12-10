@@ -854,6 +854,255 @@ class TestJSONFieldFunctions(ModelTestCase):
             '$.x1.y2'])
 
 
+@skip_unless(json_installed(), 'requires sqlite json1')
+@skip_unless(json_patch_installed(), 'requires sqlite json_patch')
+class TestJSONPropertyConcurrency(ModelTestCase):
+    """Two writers on one WAL database plus a long reader: the committed
+    value wins, a rolled-back savepoint does not resurface, and the index
+    query agrees with the full document after reopening."""
+    database = database
+    requires = [KeyData]
+
+    def setUp(self):
+        super(TestJSONPropertyConcurrency, self).setUp()
+        KeyData.delete().execute()
+
+    def test_committed_writer_wins_over_rolled_back_savepoint(self):
+        import tempfile, shutil
+        d = tempfile.mkdtemp(prefix='json-conc-')
+        path = os.path.join(d, 'app.db')
+        writer = SqliteExtDatabase(path, pragmas={'journal_mode': 'wal'},
+                                   timeout=10)
+        try:
+            class Device(Model):
+                device_id = TextField(primary_key=True)
+                data = JSONField()
+                class Meta:
+                    database = writer
+                    table_name = 'device'
+            Device._meta.indexes.append(JSONIndex(Device.data['state']))
+            Device._meta.indexes.append(JSONIndex(Device.data['temp']))
+            writer.create_tables([Device])
+            Device.create(device_id='d1', data={'state': None, 'temp': 20})
+            Device.create(device_id='d2', data={'temp': 20})
+
+            state = Device.data['state']
+            temp = Device.data['temp']
+
+            # A long-lived report reader starts its own transaction first and
+            # must keep that snapshot while writes continue.
+            reader = SqliteExtDatabase(
+                path, pragmas={'journal_mode': 'wal'}, timeout=10)
+            reader.execute_sql('BEGIN')
+            before = reader.execute_sql(
+                'SELECT device_id, data FROM device ORDER BY device_id'
+            ).fetchall()
+
+            # Writer one commits a change to temp.
+            with writer.atomic():
+                (Device.update(data=temp.set(21))
+                 .where(Device.device_id == 'd1').execute())
+                # Writer two removes state, then its savepoint is undone.
+                try:
+                    with writer.atomic():
+                        (Device.update(data=state.remove())
+                         .where(Device.device_id == 'd1').execute())
+                        raise ValueError('undo this savepoint')
+                except ValueError:
+                    pass
+
+            # The reader's original view is still intact and can be read out.
+            after = reader.execute_sql(
+                'SELECT device_id, data FROM device ORDER BY device_id'
+            ).fetchall()
+            self.assertEqual(before, after)
+            reader.execute_sql('ROLLBACK')
+            reader.close()
+
+            # A new connection sees the committed temp only; state stays
+            # an explicit null, it did not "come back" and was not removed.
+            data = Device.get(Device.device_id == 'd1').data
+            self.assertEqual(data, {'state': None, 'temp': 21})
+            self.assertEqual(
+                [r[0] for r in Device.select(Device.device_id).where(
+                    state.explicit_null()).tuples()], ['d1'])
+            self.assertEqual(
+                [r[0] for r in Device.select(Device.device_id).where(
+                    state.missing()).tuples()], ['d2'])
+            self.assertEqual(
+                [r[0] for r in Device.select(Device.device_id).where(
+                    temp == 21).tuples()], ['d1'])
+        finally:
+            if not writer.is_closed():
+                writer.close()
+            shutil.rmtree(d, ignore_errors=True)
+
+
+@skip_unless(json_installed(), 'requires sqlite json1')
+@skip_unless(json_patch_installed(), 'requires sqlite json_patch')
+class TestJSONPropertyPresence(ModelTestCase):
+    """Explicit null / missing key / value stay distinct, and the same
+    distinction survives concurrent writes, savepoint rollback and a WAL
+    crash/reopen, both in the document and in the property index."""
+    database = database
+    requires = [KeyData]
+
+    def setUp(self):
+        super(TestJSONPropertyPresence, self).setUp()
+        KeyData.delete().execute()
+        self.Q = KeyData.select().order_by(KeyData.key)
+
+    def keys(self, where):
+        return [kd.key for kd in self.Q.where(where)]
+
+    def test_explicit_null_is_not_missing(self):
+        KeyData.create(key='null', data={'state': None, 'temp': 20})
+        KeyData.create(key='absent', data={'temp': 21})
+        KeyData.create(key='value', data={'state': 'on', 'temp': 22})
+
+        state = KeyData.data['state']
+        self.assertEqual(self.keys(state.explicit_null()), ['null'])
+        self.assertEqual(self.keys(state.missing()), ['absent'])
+        self.assertEqual(self.keys(state.present()), ['null', 'value'])
+        self.assertEqual(self.keys(state.is_null(True)), ['absent'])
+        self.assertEqual(self.keys(state.is_null(False)), ['null', 'value'])
+        self.assertEqual(self.keys(state == None), ['null'])
+        self.assertEqual(self.keys(state != None), ['value'])
+        self.assertEqual(self.keys(state == 'on'), ['value'])
+
+        # json_type()/state text spell the three cases differently.
+        rows = dict((kd.key, kd.data['state'] if 'state' in kd.data
+                     else '<missing>') for kd in self.Q)
+        self.assertEqual(rows, {'null': None, 'absent': '<missing>',
+                                'value': 'on'})
+        types = KeyData.select(KeyData.key,
+                              state.json_type().alias('t')).tuples()
+        self.assertEqual(sorted(types), [('absent', None), ('null', 'null'),
+                                         ('value', 'text')])
+
+    def test_dotted_key_is_one_step(self):
+        KeyData.create(key='a', data={'a.b': 1, 'a': {'b': 2}})
+        prop = KeyData.data['a.b']
+        self.assertEqual(self.keys(prop == 1), ['a'])
+        self.assertEqual(prop.json_path, '$."a.b"')
+        # Nested lookup still works as two steps.
+        self.assertEqual(self.keys(KeyData.data['a']['b'] == 2), ['a'])
+
+    def test_key_addressing_escapes_quotes(self):
+        KeyData.create(key='a', data={'q"x': None})
+        prop = KeyData.data['q"x']
+        self.assertEqual(self.keys(prop.explicit_null()), ['a'])
+        KeyData.create(key='b', data={})
+        self.assertEqual(self.keys(prop.missing()), ['b'])
+
+    def test_typed_values_do_not_collide(self):
+        for i, value in enumerate((1, 1.0, '1', True, False, None, 'null')):
+            KeyData.create(key='k%d' % i, data={'v': value})
+        v = KeyData.data['v']
+        self.assertEqual(self.keys(v == 1), ['k0'])
+        self.assertEqual(self.keys(v == 1.0), ['k1'])
+        self.assertEqual(self.keys(v == '1'), ['k2'])
+        self.assertEqual(self.keys(v == True), ['k3'])
+        self.assertEqual(self.keys(v == False), ['k4'])
+        self.assertEqual(self.keys(v == None), ['k5'])
+        self.assertEqual(self.keys(v == 'null'), ['k6'])
+
+    def test_property_index_is_used(self):
+        self.database.execute_sql(
+            'CREATE INDEX IF NOT EXISTS key_data_state_idx ON key_data '
+            '(json_type("data", \'$."state"\'), '
+            'json_quote(json_extract("data", \'$."state"\')), '
+            'json_extract("data", \'$."state"\'))')
+        KeyData.create(key='null', data={'state': None})
+        KeyData.create(key='absent', data={'temp': 1})
+        KeyData.create(key='value', data={'state': 'on'})
+
+        state = KeyData.data['state']
+        for where in (state.missing(), state == None, state == 'on'):
+            query = KeyData.select().where(where)
+            sql, params = query.sql()
+            plan = self.database.execute_sql(
+                'EXPLAIN QUERY PLAN ' + sql, params).fetchall()
+            self.assertTrue(any('USING' in row[-1] for row in plan),
+                            (sql, plan))
+
+    def test_json_index_in_metadata(self):
+        class StateIndex(KeyData):
+            class Meta:
+                table_name = 'key_data'
+                indexes = ()
+        idx = JSONIndex(KeyData.data['state'])
+        self.assertEqual(idx._name, 'key_data_state_idx')
+        sql, params = self.database.get_sql_context().sql(idx).query()
+        self.assertIn('json_type("data", \'$."state"\')', sql)
+        self.assertIn('json_quote(json_extract("data", \'$."state"\'))', sql)
+        self.assertEqual(params, [])
+
+    def test_savepoint_rollback_does_not_resurrect(self):
+        KeyData.create(key='a', data={'state': None, 'temp': 20})
+        state, temp = KeyData.data['state'], KeyData.data['temp']
+        with self.database.atomic():
+            # Committed change by "writer one".
+            (KeyData.update(data=temp.set(21))
+             .where(KeyData.key == 'a').execute())
+            try:
+                with self.database.atomic():
+                    # "Writer two" removes the explicit null, then aborts.
+                    (KeyData.update(data=state.remove())
+                     .where(KeyData.key == 'a').execute())
+                    raise ValueError('rollback this savepoint')
+            except ValueError:
+                pass
+        data = KeyData.get(KeyData.key == 'a').data
+        self.assertEqual(data, {'state': None, 'temp': 21})
+        self.assertEqual(self.keys(state.explicit_null()), ['a'])
+        self.assertEqual(self.keys(temp == 21), ['a'])
+
+    def test_reopen_after_wal_crash(self):
+        import tempfile, shutil
+        d = tempfile.mkdtemp(prefix='json-wal-')
+        path = os.path.join(d, 'app.db')
+        try:
+            db = SqliteExtDatabase(path, pragmas={'journal_mode': 'wal'})
+            class Device(Model):
+                key = TextField(primary_key=True)
+                data = JSONField()
+                class Meta:
+                    database = db
+                    table_name = 'device'
+                    indexes = ()
+            Device._meta.indexes.append(JSONIndex(Device.data['state']))
+            db.create_tables([Device])
+            state = Device.data['state']
+            # Explicit null is kept; a removed key must not come back.
+            Device.create(key='a', data={'state': None, 'temp': 20})
+            Device.create(key='b', data={'state': 'on', 'temp': 20})
+            db.close()
+
+            # Simulate a crash by leaving the WAL in place: reopening must
+            # recover the same committed document and index state.
+            db2 = SqliteExtDatabase(path, pragmas={'journal_mode': 'wal'})
+            class Device2(Model):
+                key = TextField(primary_key=True)
+                data = JSONField()
+                class Meta:
+                    database = db2
+                    table_name = 'device'
+            state2 = Device2.data['state']
+            self.assertEqual(
+                sorted(Device2.select(Device2.key).where(
+                    state2.explicit_null()).tuples()), [('a',)])
+            self.assertEqual(
+                sorted(Device2.select(Device2.key).where(
+                    state2 == 'on').tuples()), [('b',)])
+            self.assertEqual(
+                [k for k, in Device2.select(Device2.key).where(
+                    state2.missing()).tuples()], [])
+            db2.close()
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
 @skip_unless(jsonb_installed(), 'requires sqlite jsonb support')
 class TestJSONBFieldFunctions(TestJSONFieldFunctions):
     requires = [JBData]

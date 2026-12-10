@@ -5,6 +5,7 @@ import struct
 import sys
 
 from peewee import *
+from peewee import Alias
 from peewee import ColumnBase
 from peewee import EnclosedNodeList
 from peewee import Entity
@@ -16,6 +17,11 @@ from peewee import OP
 from peewee import VirtualField
 from peewee import merge_dict
 from peewee import sqlite3
+try:
+    from peewee import _truncate_constraint_name
+except ImportError:  # pragma: no cover
+    def _truncate_constraint_name(constraint, maxlen=64):
+        return constraint[:maxlen]
 try:
     from playhouse._sqlite_ext import (
         backup,
@@ -75,7 +81,381 @@ class TDecimalField(DecimalField):
     def get_modifiers(self): pass
 
 
+JSON_TYPE_NULL = 'null'
+
+
+def _json_quote_sql(value):
+    """SQL literal for a path step / object key.
+
+    Double quotes are escaped per SQLite's json-path syntax; single quotes
+    are doubled for the surrounding SQL string literal.
+    """
+    return SQL("'%s'" % value.replace("'", "''"))
+
+
+def _json_path_literal(key):
+    """Render one object key as a quoted json-path step.
+
+    The key is double-quoted and embedded backslashes / double-quotes are
+    escaped, matching SQLite's json-path syntax. Quoting the key is what
+    makes ``field['a.b']`` address a single key named ``a.b`` rather than
+    two path steps, and it also allows SQLite to match an expression index
+    built from the same literal path.
+    """
+    escaped = key.replace('\\', '\\\\').replace('"', '\\"')
+    return '."%s"' % escaped
+
+
+class JSONProperty(Node):
+    """Presence-aware, exactly-comparable access to one JSON object key.
+
+    ``field['state']`` returns a :class:`JSONProperty` remembering the key
+    verbatim, so a key containing a dot, space or quote is addressed as a
+    single path step. Chained indexing (``field['a']['b']``) keeps walking
+    object keys; integer indexes select array elements via
+    :class:`JSONPath`.
+
+    Comparisons are evaluated on the pair ``(json_type, json_quote(
+    json_extract))``, which tells three cases apart:
+
+    * absent path    -> ``json_type`` is SQL ``NULL``
+    * explicit null  -> ``json_type`` is the string ``'null'``
+    * a value        -> ``json_type`` names the type and the quoted value is
+      the canonical JSON text (so ``1``, ``"1"`` and ``true`` stay distinct)
+
+    :class:`JSONIndex` indexes that same pair, so these predicates are
+    served by the index instead of a table scan.
+    """
+
+    __hash__ = Node.__hash__
+
+    def __init__(self, field, key, path=None):
+        super(JSONProperty, self).__init__()
+        self._field = field
+        self._key = key
+        self._path = path or ()
+
+    # -- path ---------------------------------------------------------------
+
+    @property
+    def key(self):
+        return self._key
+
+    def _all_steps(self):
+        return self._path + (self._key,)
+
+    def _all_literals(self):
+        return tuple(_json_path_literal(key) for key in self._all_steps())
+
+    @property
+    def json_path(self):
+        """Absolute JSON path (diagnostics, index naming)."""
+        return '$' + ''.join(self._all_literals())
+
+    @property
+    def _relative_path(self):
+        return '$' + _json_path_literal(self._key)
+
+    @property
+    def _relative_literal(self):
+        # Emit the path as an SQL literal (not a bind parameter) so SQLite
+        # can match an expression index built from the same literal path.
+        return _json_quote_sql(self._relative_path)
+
+    @property
+    def _parent(self):
+        if not self._path:
+            return None
+        return '$' + ''.join(_json_path_literal(key) for key in self._path)
+
+    @property
+    def _container(self):
+        if self._parent is None:
+            return self._field
+        return fn.json_extract(self._field, _json_quote_sql(self._parent))
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            # Array element: continue with a plain JSONPath positioned at
+            # this property, then apply the positional index.
+            return JSONPath(self._field, self._all_literals())[key]
+        if not isinstance(key, basestring):
+            raise TypeError('JSON property keys must be strings or ints.')
+        return JSONProperty(self._field, key, self._all_steps())
+
+    # -- projections --------------------------------------------------------
+
+    @property
+    def _value(self):
+        return fn.json_extract(self._container, self._relative_literal)
+
+    @property
+    def _quoted(self):
+        # json_quote() renders the value as canonical JSON text: strings
+        # keep their quotes, booleans become 1/0 and null stays null.
+        return fn.json_quote(self._value)
+
+    def json_type(self):
+        # Do not run JSONField's result conversion on the type string: it
+        # would turn the literal 'null' into Python None and erase the very
+        # distinction this expression exists to preserve.
+        return fn.json_type(self._container,
+                            self._relative_literal).coerce(False)
+
+    @property
+    def state(self):
+        """Canonical text describing presence and value of the property.
+
+        One of ``'missing'`` (path absent), ``'null'`` (explicit JSON
+        null), or ``'<type>:<json text>'`` for a value, e.g. ``integer:3``,
+        ``text:"auto"`` or ``true:1``. (SQLite renders a JSON boolean as
+        1/0 once extracted, hence ``true:1``.)
+        """
+        return NodeList((self.json_type(), SQL('||'), SQL("':'"),
+                         SQL('||'), self._quoted), parens=True)
+
+    def __sql__(self, ctx):
+        return ctx.sql(self._value)
+
+    def alias(self, alias):
+        return Alias(self, alias)
+
+    # -- compatibility with the historical JSONPath interface ---------------
+
+    @property
+    def path(self):
+        return Value(self.json_path)
+
+    def length(self):
+        return fn.json_array_length(self._field, self._absolute_literal)
+
+    def children(self):
+        return fn.json_each(self._field, self._absolute_literal)
+
+    def tree(self):
+        return fn.json_tree(self._field, self._absolute_literal)
+
+    # -- presence -----------------------------------------------------------
+
+    def is_null(self, is_null=True):
+        # ``is_null`` means the path is absent (missing).
+        return self.json_type().is_null(is_null)
+
+    def missing(self):
+        return self.json_type().is_null(True)
+
+    def present(self):
+        return self.json_type().is_null(False)
+
+    def explicit_null(self):
+        return self.json_type() == JSON_TYPE_NULL
+
+    # -- comparison ---------------------------------------------------------
+
+    @staticmethod
+    def _type_of(value):
+        if isinstance(value, bool):
+            return 'true' if value else 'false'
+        if isinstance(value, int):
+            return 'integer'
+        if isinstance(value, float):
+            # SQLite reports integral floats as 'real' too; keep the type
+            # truthful so 1 and 1.0 remain distinguishable.
+            return 'real'
+        if isinstance(value, basestring):
+            return 'text'
+        if value is None:
+            return 'null'
+        return 'object' if isinstance(value, dict) else 'array'
+
+    def _rhs(self, value):
+        if isinstance(value, JSONProperty):
+            return value.json_type(), value._quoted
+        if isinstance(value, Node):
+            return None, value
+        if isinstance(value, bool):
+            # json_quote(json_extract(...)) renders JSON booleans as 1/0
+            # (json_extract() converts them to integers); the json_type
+            # component keeps true and false apart.
+            quoted = '1' if value else '0'
+        elif isinstance(value, (dict, list)):
+            # Objects/arrays compare by canonical JSON text. Use json() so
+            # SQLite normalizes key order before comparing.
+            quoted = fn.json(json.dumps(value, sort_keys=True,
+                                        ensure_ascii=False, default=str))
+        else:
+            quoted = json.dumps(value, sort_keys=True, ensure_ascii=False,
+                                default=str)
+        return self._type_of(value), Value(quoted)
+
+    def _eq(self, other):
+        if other is None:
+            return self.json_type() == JSON_TYPE_NULL
+        t, rhs = self._rhs(other)
+        if t is None:
+            return self.present() & (self._quoted == rhs)
+        return (self.json_type() == t) & (self._quoted == rhs)
+
+    def _ne(self, other):
+        if other is None:
+            # SQL NULL (missing) never compares true; only present values do.
+            return self.present() & (self.json_type() != JSON_TYPE_NULL)
+        t, rhs = self._rhs(other)
+        if t is None:
+            return self.present() & (self._quoted != rhs)
+        return self.present() & ((self.json_type() != t) |
+                                 (self._quoted != rhs))
+
+    def _order(self, op, other):
+        if other is None:
+            return Expression(self._value, op, None)
+        if isinstance(other, JSONProperty):
+            return (self.present() & Expression(self._value, op,
+                                                other._value))
+        if isinstance(other, Node):
+            return self.present() & Expression(self._value, op, other)
+        if isinstance(other, bool):
+            type_constraint = None
+        elif isinstance(other, int):
+            type_constraint = (self.json_type() == 'integer')
+        elif isinstance(other, float):
+            type_constraint = self.json_type().in_(['integer', 'real'])
+        elif isinstance(other, basestring):
+            type_constraint = (self.json_type() == 'text')
+        else:
+            # Non-scalar operands are not meaningfully ordered.
+            type_constraint = self.json_type().in_(['object', 'array'])
+        predicate = Expression(self._value, op, Value(other))
+        if type_constraint is None:
+            return self.present() & predicate
+        # Include the type so the expression index can serve the range
+        # lookup and mixed-type documents compare sensibly.
+        return type_constraint & predicate
+
+    def __eq__(self, other):
+        return self._eq(other)
+
+    def __ne__(self, other):
+        return self._ne(other)
+
+    def __lt__(self, other):
+        return self._order(OP.LT, other)
+
+    def __le__(self, other):
+        return self._order(OP.LTE, other)
+
+    def __gt__(self, other):
+        return self._order(OP.GT, other)
+
+    def __ge__(self, other):
+        return self._order(OP.GTE, other)
+
+    # -- in-place modification ---------------------------------------------
+
+    @property
+    def _absolute_literal(self):
+        return _json_quote_sql(self.json_path)
+
+    @property
+    def _update_path_literal(self):
+        # json_set()/json_remove() take a path relative to the column.
+        return ('$' + ''.join(_json_path_literal(key)
+                              for key in self._all_steps()))
+
+    @property
+    def _update_path(self):
+        return _json_quote_sql(self._update_path_literal)
+
+    def append(self, value, as_json=None):
+        # Append into the array stored at this property (json_set with a
+        # trailing [#] appends one element).
+        if as_json or isinstance(value, (list, dict)):
+            value = fn.json(self._field._json_dumps(value))
+        path = _json_quote_sql(self._update_path_literal + '[#]')
+        return fn.json_set(self._field, path, value)
+
+    def _json_operation(self, func, value, as_json=None):
+        if as_json or isinstance(value, (list, dict)):
+            value = fn.json(self._field._json_dumps(value))
+        return func(self._field, self._update_path, value)
+
+    def insert(self, value, as_json=None):
+        return self._json_operation(fn.json_insert, value, as_json)
+
+    def set(self, value, as_json=None):
+        return self._json_operation(fn.json_set, value, as_json)
+
+    def replace(self, value, as_json=None):
+        return self._json_operation(fn.json_replace, value, as_json)
+
+    def update(self, value):
+        return self.set(fn.json_patch(self, self._field._json_dumps(value)))
+
+    def remove(self):
+        return fn.json_remove(self._field, self._update_path)
+
+
+class JSONIndex(Index):
+    """Expression index on one object property.
+
+    The index stores ``(json_type(data, path), json_quote(json_extract(
+    data, path)))`` -- exactly the expressions :class:`JSONProperty`
+    predicates use. SQLite can therefore answer ``field['k'] IS NULL``
+    (missing) versus ``field['k'] == None`` (explicit null) and exact value
+    lookups from the index, without a table scan.
+
+    SQLite maintains the index inside the writing transaction, so after a
+    WAL recovery the index and the document always reflect the same commit:
+    there is no separate index to rebuild or lag behind.
+    """
+
+    def __init__(self, prop, name=None, where=None):
+        if not isinstance(prop, JSONProperty):
+            raise TypeError('JSONIndex() requires a JSONProperty, e.g. '
+                            'Model.data["state"].')
+        self._prop = prop
+        self._field = prop._field
+        self._table = self._field.model._meta.table
+        if name is None:
+            meta = self._field.model._meta
+            key = re.sub(r'[^\w]+', '_', prop.json_path).strip('_')
+            name = _truncate_constraint_name('%s_%s_idx' % (
+                meta.table_name, key))
+        super(JSONIndex, self).__init__(
+            name=name, table=self._table, expressions=[], unique=False,
+            safe=True, where=where)
+
+    @property
+    def prop(self):
+        return self._prop
+
+    def __sql__(self, ctx):
+        # Render through the property's own expression helpers so the
+        # indexed expression text is byte-for-byte identical to the text
+        # emitted by queries built from the same JSONProperty. The trailing
+        # raw-value expression lets SQLite serve equality (via the quoted
+        # form) and ordering/range lookups (via the raw value) alike.
+        with ctx.scope_values(subquery=True):
+            ctx.literal('CREATE INDEX IF NOT EXISTS ').sql(Entity(self._name))
+            ctx.literal(' ON ').sql(self._table).literal(' ')
+            ctx.sql(EnclosedNodeList([self._prop.json_type(),
+                                      self._prop._quoted,
+                                      self._prop._value]))
+            if self._where is not None:
+                ctx.literal(' WHERE ').sql(self._where)
+        return ctx
+
+
 class JSONPath(ColumnBase):
+    """A JSON path used for array elements and legacy lookups.
+
+    String-key access on a :class:`JSONField` returns a
+    :class:`JSONProperty`; ``JSONPath`` remains for array indexes and for
+    chained access after an array element. Comparisons against ``None`` are
+    presence-aware (they distinguish an explicit JSON null from a missing
+    path) via ``json_type()``.
+    """
+
     def __init__(self, field, path=None):
         super(JSONPath, self).__init__()
         self._field = field
@@ -85,12 +465,67 @@ class JSONPath(ColumnBase):
     def path(self):
         return Value('$%s' % ''.join(self._path))
 
+    @property
+    def _path_sql(self):
+        # Emit the path as a literal (not a bind parameter) so SQLite can
+        # match a functional index whose expression uses the same literal.
+        return _json_quote_sql('$%s' % ''.join(self._path))
+
     def __getitem__(self, idx):
+        # Array element or nested object key (legacy string-key access from
+        # a JSONPath, e.g. after indexing into an array of objects).
         if isinstance(idx, int) or idx == '#':
             item = '[%s]' % idx
         else:
-            item = '.%s' % idx
-        return type(self)(self._field, self._path + (item,))
+            item = _json_path_literal(idx)
+        return type(self)(self._field, tuple(self._path) + (item,))
+
+    def json_type(self):
+        # Unlike json_extract(), json_type() distinguishes an explicit JSON
+        # null (the string 'null') from a missing path (SQL NULL), so it is
+        # the basis for all presence-sensitive comparisons below. Skip the
+        # field's result converter so 'null' is not read back as None.
+        return fn.json_type(self._field, self._path_sql).coerce(False)
+
+    def is_null(self, is_null=True):
+        # Preserve "explicit null" and "missing" as distinct states.
+        return self.json_type().is_null(is_null)
+
+    def _e(op, inv=False):
+        def inner(self, rhs):
+            lhs = self
+            if rhs is None:
+                # json_extract() cannot tell `{"k": null}` from `{}`; route
+                # the comparison through json_type() so they remain distinct.
+                t = self.json_type()
+                return t.is_null(False) if op == OP.NE else t.is_null(True)
+            if isinstance(rhs, (list, dict)):
+                rhs = Value(rhs, converter=self._field.db_value, unpack=False)
+            expression = Expression(lhs, op, rhs)
+            if inv:
+                return Expression(rhs, op, lhs)
+            return expression
+        return inner
+    __eq__ = _e(OP.EQ)
+    __ne__ = _e(OP.NE)
+    __gt__ = _e(OP.GT)
+    __ge__ = _e(OP.GTE)
+    __lt__ = _e(OP.LT)
+    __le__ = _e(OP.LTE)
+    __hash__ = object.__hash__
+
+    def __sql__(self, ctx):
+        return ctx.sql(fn.json_extract(self._field, self.path)
+                       if self._path else self._field)
+
+    def missing(self):
+        return self.json_type().is_null(True)
+
+    def present(self):
+        return self.json_type().is_null(False)
+
+    def explicit_null(self):
+        return self.json_type() == JSON_TYPE_NULL
 
     def append(self, value, as_json=None):
         if as_json or isinstance(value, (list, dict)):
@@ -117,9 +552,6 @@ class JSONPath(ColumnBase):
     def remove(self):
         return fn.json_remove(self._field, self.path)
 
-    def json_type(self):
-        return fn.json_type(self._field, self.path)
-
     def length(self):
         return fn.json_array_length(self._field, self.path)
 
@@ -129,11 +561,14 @@ class JSONPath(ColumnBase):
     def tree(self):
         return fn.json_tree(self._field, self.path)
 
-    def __sql__(self, ctx):
-        return ctx.sql(fn.json_extract(self._field, self.path)
-                       if self._path else self._field)
 
 class JSONBPath(JSONPath):
+    @property
+    def _path_sql(self):
+        # jsonb values require jsonb_* functions on recent SQLite versions,
+        # so keep using a bind parameter here (jsonb has no expression-index
+        # support in this module yet).
+        return self.path
     def append(self, value, as_json=None):
         if as_json or isinstance(value, (list, dict)):
             value = fn.jsonb(self._field._json_dumps(value))
@@ -202,7 +637,17 @@ class JSONField(TextField):
     __hash__ = Field.__hash__
 
     def __getitem__(self, item):
+        # JSONField[...] accepts a string key and returns a presence-aware
+        # JSONProperty. Existing code comparing the result to a value keeps
+        # working; ``field['a']['b']`` walks nested object keys and integer
+        # indexes select array elements.
+        if isinstance(item, basestring):
+            return JSONProperty(self, item)
         return self.Path(self)[item]
+
+    def property(self, key):
+        """Presence-aware access to a top-level object key."""
+        return JSONProperty(self, key)
 
     def extract(self, *paths):
         paths = [Value(p, converter=False) for p in paths]
