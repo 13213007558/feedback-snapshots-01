@@ -1,3 +1,12 @@
+2026-12-10 unreleased
+* Verify a container block (count, payload, record boundaries, sync marker)
+  before releasing its records, so a damaged file cannot deliver the next
+  file's first records
+* Add `scan_containers` to scan independent Avro containers as one merged
+  stream with per-file record attribution and deterministic failure positions
+* `reader`/`block_reader` expose `next_container_offset` and `resume_offset`
+  for concatenated containers
+
 2026-12-02 version 1.14.0
 * Trailing byes in deflate (zlib) encoded blocks (@pgold)
 * Count scale digits in the decimal precision check (@Shaisolaris)

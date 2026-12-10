@@ -32,8 +32,16 @@ from ._read_common import (
     MAGIC,
     SYNC_SIZE,
     HEADER_SCHEMA,
+    AvroBlockError,
     missing_codec_lib,
 )
+from ._container import (
+    iter_verified_blocks,
+    read_block_count,
+    scan_containers,
+    verify_exact_records,
+)
+from ._container import scan_containers as _scan_containers
 from .const import NAMED_TYPES, AVRO_TYPES
 
 T = TypeVar("T")
@@ -845,6 +853,40 @@ else:
     BLOCK_READERS["lz4"] = lz4_read_block
 
 
+def _skip_one_record(decoder, writer_schema, named_schemas):
+    skip_data(decoder, writer_schema, named_schemas)
+
+
+def _verified_record_blocks(
+    decoder, header, codec, writer_schema, named_schemas, boundary=None
+):
+    read_block = BLOCK_READERS.get(codec)
+    if not read_block:
+        raise ValueError(f"Unrecognized codec: {codec}")
+
+    def read_payload():
+        return read_block(decoder)
+
+    def verify(content, count, block_index=0, offset=None):
+        verify_exact_records(
+            content,
+            count,
+            lambda record_content: skip_data(
+                BinaryDecoder(record_content), writer_schema, named_schemas
+            ),
+            block_index=block_index,
+            offset=offset,
+        )
+
+    return iter_verified_blocks(
+        decoder.fo,
+        header["sync"],
+        read_payload,
+        verify,
+        boundary=boundary,
+    )
+
+
 def _iter_avro_records(
     decoder,
     header,
@@ -853,33 +895,27 @@ def _iter_avro_records(
     named_schemas,
     reader_schema,
     options,
+    boundary=None,
 ):
-    """Return iterator over avro records."""
-    sync_marker = header["sync"]
+    """Return an iterator over records.
 
-    read_block = BLOCK_READERS.get(codec)
-    if not read_block:
-        raise ValueError(f"Unrecognized codec: {codec}")
-
-    block_count = 0
-    while True:
-        try:
-            block_count = decoder.read_long()
-        except EOFError:
-            return
-
-        block_fo = read_block(decoder)
-
-        for i in range(block_count):
+    Every block is fully verified (record count, payload, exact record
+    boundaries and closing sync marker) before its records are decoded, so a
+    damaged block never releases a partial record or the next container's
+    first records.
+    """
+    for verified in _verified_record_blocks(
+        decoder, header, codec, writer_schema, named_schemas, boundary=boundary
+    ):
+        block_decoder = BinaryDecoder(verified.content)
+        for _ in range(verified.num_records):
             yield read_data(
-                BinaryDecoder(block_fo),
+                block_decoder,
                 writer_schema,
                 named_schemas,
                 reader_schema,
                 options,
             )
-
-        skip_sync(decoder.fo, sync_marker)
 
 
 def _iter_avro_blocks(
@@ -890,36 +926,26 @@ def _iter_avro_blocks(
     named_schemas,
     reader_schema,
     options,
+    boundary=None,
 ):
-    """Return iterator over avro blocks."""
-    sync_marker = header["sync"]
+    """Return an iterator over verified blocks.
 
-    read_block = BLOCK_READERS.get(codec)
-    if not read_block:
-        raise ValueError(f"Unrecognized codec: {codec}")
-
-    while True:
-        offset = decoder.fo.tell()
-        try:
-            num_block_records = decoder.read_long()
-        except EOFError:
-            return
-
-        block_bytes = read_block(decoder)
-
-        skip_sync(decoder.fo, sync_marker)
-
-        size = decoder.fo.tell() - offset
-
+    When the stream continues with another independent container, the remaining
+    block loop ends at its header magic and ``next_container_offset`` on the
+    owning reader records where that container starts.
+    """
+    for verified in _verified_record_blocks(
+        decoder, header, codec, writer_schema, named_schemas, boundary=boundary
+    ):
         yield Block(
-            block_bytes,
-            num_block_records,
+            verified.content,
+            verified.num_records,
             codec,
             reader_schema,
             writer_schema,
             named_schemas,
-            offset,
-            size,
+            verified.offset,
+            verified.size,
             options,
         )
 
@@ -971,6 +997,10 @@ class Block:
         self.options = options
 
     def __iter__(self):
+        try:
+            self.bytes_.seek(0)
+        except (AttributeError, OSError):
+            pass
         for i in range(self.num_records):
             yield read_data(
                 BinaryDecoder(self.bytes_),
@@ -993,14 +1023,21 @@ class file_reader(Generic[T]):
         self,
         fo_or_decoder,
         reader_schema=None,
-        options={},
+        options=None,
+        _container_boundary=None,
     ):
+        # Offset at which the next independent container begins, set when a
+        # merged scan hits another container's header magic instead of a block.
+        self.next_container_offset = None
         if isinstance(fo_or_decoder, AvroJSONDecoder):
             self.decoder = fo_or_decoder
         else:
             # If a decoder was not provided, assume binary
             self.decoder = BinaryDecoder(fo_or_decoder)
+        self._container_boundary = _container_boundary
 
+        if options is None:
+            options = {}
         self._named_schemas = _default_named_schemas()
         if reader_schema:
             self.reader_schema = parse_schema(
@@ -1065,8 +1102,42 @@ class file_reader(Generic[T]):
             raise NotImplementedError
         return self._elems
 
+    def scan(self, sources=None, reader_schema=None, *, on_error="report"):
+        """Scan independent containers with this module's decoding entry."""
+        import sys
+
+        if sources is None:
+            sources = self.decoder.fo if hasattr(self, "decoder") else self.fo
+        return _scan_containers(
+            sys.modules[__name__].reader,
+            sources,
+            self.reader_schema if reader_schema is None else reader_schema,
+            on_error=on_error,
+        )
+
+    def scan_containers(self, sources=None, reader_schema=None, *, on_error="report"):
+        """Alias of :meth:`scan` for a merged multi-container scan."""
+        return self.scan(
+            sources,
+            reader_schema,
+            on_error=on_error,
+        )
+
     def __next__(self) -> T:
         return next(self._elems)
+
+    def scan_containers(
+        self,
+        sources=None,
+        reader_schema=None,
+        **kwargs,
+    ):
+        """Scan independent containers with this module's decoding entry.
+
+        See :func:`fastavro._container.scan_containers`.  When ``sources`` is
+        omitted the stream of this reader instance is used.
+        """
+        return self.scan(sources, reader_schema, **kwargs)
 
 
 class reader(file_reader[AvroMessage]):
@@ -1151,6 +1222,7 @@ class reader(file_reader[AvroMessage]):
         handle_unicode_errors: str = "strict",
         return_named_type: bool = False,
         return_named_type_override: bool = False,
+        _container_boundary=None,
     ):
         options = {
             "return_record_name": return_record_name,
@@ -1159,7 +1231,9 @@ class reader(file_reader[AvroMessage]):
             "return_named_type": return_named_type,
             "return_named_type_override": return_named_type_override,
         }
-        super().__init__(fo, reader_schema, options)
+        super().__init__(
+            fo, reader_schema, options, _container_boundary=_container_boundary
+        )
 
         if isinstance(self.decoder, AvroJSONDecoder):
             self.decoder.configure(self.reader_schema, self._named_schemas["reader"])
@@ -1185,15 +1259,40 @@ class reader(file_reader[AvroMessage]):
         else:
             self._read_header()
 
-            self._elems = _iter_avro_records(
-                self.decoder,
-                self._header,
-                self.codec,
-                self.writer_schema,
-                self._named_schemas,
-                self.reader_schema,
-                self.options,
+            boundary = (
+                self._container_boundary
+                if self._container_boundary is not None
+                else []
             )
+            self._container_boundary = boundary
+
+            def _record_elems():
+                boundary.clear()
+                try:
+                    yield from _iter_avro_records(
+                        self.decoder,
+                        self._header,
+                        self.codec,
+                        self.writer_schema,
+                        self._named_schemas,
+                        self.reader_schema,
+                        self.options,
+                        boundary=boundary,
+                    )
+                except AvroBlockError as error:
+                    if getattr(error, "resume_offset", None) is None:
+                        from ._container import find_next_container
+
+                        error.resume_offset = find_next_container(
+                            self.decoder.fo, (error.block_offset or 0) + 1
+                        )
+                    self.resume_offset = getattr(error, "resume_offset", None)
+                    raise
+                finally:
+                    if boundary:
+                        self.next_container_offset = boundary[0]
+
+            self._elems = _record_elems()
 
 
 class block_reader(file_reader[Block]):
@@ -1278,15 +1377,29 @@ class block_reader(file_reader[Block]):
 
         self._read_header()
 
-        self._elems = _iter_avro_blocks(
-            self.decoder,
-            self._header,
-            self.codec,
-            self.writer_schema,
-            self._named_schemas,
-            self.reader_schema,
-            self.options,
+        boundary = (
+            self._container_boundary if self._container_boundary is not None else []
         )
+        self._container_boundary = boundary
+
+        def _block_elems():
+            boundary.clear()
+            try:
+                yield from _iter_avro_blocks(
+                    self.decoder,
+                    self._header,
+                    self.codec,
+                    self.writer_schema,
+                    self._named_schemas,
+                    self.reader_schema,
+                    self.options,
+                    boundary=boundary,
+                )
+            finally:
+                if boundary:
+                    self.next_container_offset = boundary[0]
+
+        self._elems = _block_elems()
 
 
 def schemaless_reader(

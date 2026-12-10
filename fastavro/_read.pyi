@@ -1,7 +1,9 @@
+from __future__ import annotations
 from typing import (
     Any,
     Callable,
     Dict,
+    Iterable,
     Iterator,
     IO,
     Optional,
@@ -12,6 +14,7 @@ from typing import (
 )
 from .io.json_decoder import AvroJSONDecoder
 from .types import AvroMessage, Schema
+from ._read_common import AvroBlockError
 
 T = TypeVar("T")
 
@@ -31,6 +34,10 @@ class file_reader(Generic[T]):
     ): ...
     def __iter__(self) -> Iterator[T]: ...
     def __next__(self) -> T: ...
+    def scan(self, sources: Any = ..., reader_schema: Optional[Schema] = ..., *, on_error: str = ...) -> Iterator[ScanItem]: ...
+    def scan_containers(self, sources: Any = ..., reader_schema: Optional[Schema] = ..., **kwargs: Any) -> Iterator[ScanItem]: ...
+    next_container_offset: Optional[int]
+    resume_offset: Optional[int]
 
 class reader(file_reader[AvroMessage]):
     def __init__(
@@ -87,5 +94,28 @@ def schemaless_reader(
     return_named_type_override: bool = ...,
 ) -> AvroMessage: ...
 def is_avro(path_or_buffer: Union[str, IO]) -> bool: ...
+
+class ScanItem:
+    container_index: int
+    source: Any
+    record: Optional[AvroMessage]
+    failure: Optional[AvroBlockError]
+    kind: str
+
+class VerifiedBlock:
+    index: int
+    offset: Optional[int]
+    size: Optional[int]
+    num_records: int
+    content: IO
+
+def scan_containers(
+    reader_factory: Callable,
+    sources: Union[str, IO, Iterable[Union[str, IO]]],
+    reader_schema: Optional[Schema] = ...,
+    *,
+    reader_kwargs: Optional[Dict] = ...,
+    on_error: str = ...,
+) -> Iterator[ScanItem]: ...
 
 BLOCK_READERS: Dict[str, Callable]

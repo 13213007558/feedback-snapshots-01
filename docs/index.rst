@@ -87,6 +87,7 @@ fastavro
    :maxdepth: 1
 
    reader
+   container_scan
    writer
    json_reader
    json_writer

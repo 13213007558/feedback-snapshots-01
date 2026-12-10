@@ -19,6 +19,7 @@ block_reader = _read.block_reader
 schemaless_reader = _read.schemaless_reader
 json_reader = json_read.json_reader
 is_avro = _read.is_avro
+scan_containers = _read.scan_containers
 LOGICAL_READERS = logical_readers.LOGICAL_READERS
 SchemaResolutionError = _read_common.SchemaResolutionError
 

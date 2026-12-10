@@ -53,6 +53,7 @@ reader = fastavro.read.reader
 json_reader = fastavro.json_read.json_reader
 block_reader = fastavro.read.block_reader
 schemaless_reader = fastavro.read.schemaless_reader
+scan_containers = fastavro.read.scan_containers
 writer = fastavro.write.writer
 json_writer = fastavro.json_write.json_writer
 schemaless_writer = fastavro.write.schemaless_writer
