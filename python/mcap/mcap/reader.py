@@ -1,7 +1,10 @@
 """High-level classes for reading content out of MCAP data sources."""
 
+import hashlib
 import io
+import struct
 import warnings
+import zlib
 from abc import ABC, abstractmethod
 from typing import (
     IO,
@@ -20,7 +23,13 @@ from typing import (
 from ._message_queue import KeyedMessage, LogTimeOrderQueue
 from .data_stream import ReadDataStream, RecordBuilder
 from .decoder import DecoderFactory
-from .exceptions import DecoderNotFoundError, EndOfFile, McapError
+from .exceptions import (
+    AttachmentCrcError,
+    AttachmentLengthError,
+    DecoderNotFoundError,
+    EndOfFile,
+    McapError,
+)
 from .opcode import Opcode
 from .records import (
     Attachment,
@@ -175,6 +184,37 @@ class DecodedMessageTuple(NamedTuple):
     channel: Channel
     message: Message
     decoded_message: Any
+
+
+class AttachmentOutcome(NamedTuple):
+    """The result of reading one physical Attachment record.
+
+    There is exactly one outcome per attachment location, in stable file order.
+    Healthy records carry their own :class:`~mcap.records.Attachment` (with its
+    offset, trusted length and digest available); a damaged record carries the
+    single error attributed to its own ``offset`` instead of aborting the whole
+    enumeration. A caller building an attachment view should key records by
+    ``offset`` (or the matching :class:`~mcap.records.AttachmentIndex`), never by
+    name alone, because distinct device-time records may share a name.
+    """
+
+    offset: int
+    attachment: Optional[Attachment]
+    error: Optional[BaseException]
+    index: Optional[AttachmentIndex] = None
+
+
+class _AttachmentHeader(NamedTuple):
+    """Parsed attachment header and physical data range, without the payload."""
+
+    log_time: int
+    create_time: int
+    name: str
+    media_type: str
+    data_length: int
+    data_offset: int
+    crc_offset: int
+    record_end: int
 
 
 class McapReader(ABC):
@@ -378,7 +418,7 @@ class SeekingReader(McapReader):
             topics = [topics]
         if topics is not None:
             topics = set(topics)
-        summary = self.get_summary()
+        summary = self._get_summary_lenient()
         if summary is None or len(summary.chunk_indexes) == 0:
             # No chunk indices available, so there is no index to search for messages.
             # use a non-seeking reader to read linearly through the stream.
@@ -535,13 +575,38 @@ class SeekingReader(McapReader):
         )
         return self._summary
 
-    def _scan_data_section(self, opcode: Opcode) -> Iterator[McapRecord]:
-        """Yields the records with the given opcode from the data section, in file order.
+    def _get_summary_lenient(self) -> Optional[Summary]:
+        """Returns the summary, or ``None`` when the footer/summary is damaged enough
+        that the index cannot be trusted. High-level queries use this so a broken
+        tail degrades to a bounded data-section scan instead of hiding every record;
+        callers that need strict index semantics can call :meth:`get_summary`."""
+        try:
+            return self.get_summary()
+        except (EndOfFile, McapError, struct.error):
+            return None
+
+    def _attachment_indexes_for_reading(self) -> Optional[List[AttachmentIndex]]:
+        """The summary's attachment indexes when they cover every attachment, or
+        ``None`` when the data section must be scanned instead."""
+        summary = self._get_summary_lenient()
+        if summary is None:
+            return None
+        if summary.statistics is not None:
+            if summary.statistics.attachment_count > len(summary.attachment_indexes):
+                return None
+        elif len(summary.attachment_indexes) == 0:
+            return None
+        return summary.attachment_indexes
+
+    def _scan_data_section(self, opcode: Opcode) -> Iterator[Tuple[int, McapRecord]]:
+        """Yields ``(offset, record)`` for records with the given opcode in the data
+        section, in file order.
 
         Reads each record's opcode and length and seeks over the ones it does not want, so
         chunks are skipped without being read. Only suitable for records that are never inside
         a chunk, such as attachments and metadata. Stops at the DataEnd or Footer record, and
-        raises EndOfFile if the stream ends before that.
+        raises EndOfFile if the stream ends before that. The offset is the physical start of
+        the record (its opcode byte), which is the record's stable identity.
         """
         self._stream.seek(0, io.SEEK_SET)
         read_magic(ReadDataStream(self._stream))
@@ -557,30 +622,21 @@ class SeekingReader(McapReader):
                 return
             if found == opcode:
                 self._stream.seek(offset, io.SEEK_SET)
-                yield next(
+                record = next(
                     StreamReader(
                         self._stream,
                         skip_magic=True,
                         record_size_limit=self._record_size_limit,
                     ).records
                 )
+                yield offset, record
             offset += _RECORD_PREFIX_SIZE + length
 
-    def iter_attachments(self) -> Iterator[Attachment]:
-        """Iterates through attachment records in the MCAP."""
-        summary = self.get_summary()
-        if summary is None or (
-            summary.statistics.attachment_count > len(summary.attachment_indexes)
-            if summary.statistics is not None
-            else len(summary.attachment_indexes) == 0
-        ):
-            # no usable index: walk the data section, skipping every record we do not want.
-            for record in self._scan_data_section(Opcode.ATTACHMENT):
-                if isinstance(record, Attachment):
-                    yield record
-            return
-        for attachment_index in summary.attachment_indexes:
-            self._stream.seek(attachment_index.offset)
+    def _read_record_at(self, offset: int) -> McapRecord:
+        """Parses the single record at a physical offset, attributing any attachment
+        checksum failure to that offset."""
+        self._stream.seek(offset, io.SEEK_SET)
+        try:
             record = next(
                 StreamReader(
                     self._stream,
@@ -588,21 +644,370 @@ class SeekingReader(McapReader):
                     record_size_limit=self._record_size_limit,
                 ).records
             )
-            if isinstance(record, Attachment):
-                yield record
-            else:
-                raise McapError(f"expected attachment record, got {type(record)}")
+        except AttachmentCrcError as exc:
+            if exc.offset is None:
+                exc.offset = offset
+            raise
+        return record
+
+    def _read_attachment_at(
+        self, offset: int, record_length: Optional[int] = None
+    ) -> Attachment:
+        # Validate the header's trusted data length against the record framing and
+        # the source before the full parser streams the payload, so a truncated
+        # attachment fails with its own length/offset even when another same-named
+        # record is healthy.
+        self._attachment_header_at(offset, record_length)
+        record = self._read_record_at(offset)
+        if not isinstance(record, Attachment):
+            raise McapError(
+                f"expected attachment record at offset {offset}, "
+                f"got {type(record).__name__}"
+            )
+        record.offset = offset
+        if record_length is not None:
+            record.record_length = record_length
+        return record
+
+    def iter_attachments(self) -> Iterator[Attachment]:
+        """Iterates through attachment records in the MCAP.
+
+        Each yielded :class:`~mcap.records.Attachment` is bound to its own physical
+        record via ``offset`` (and, on the indexed path, ``record_length`` and
+        ``data_length``), so two attachments that share a name stay distinct. A
+        truncated or checksum-invalid attachment raises an error attributed to its
+        offset when iteration reaches it; earlier healthy attachments have already
+        been yielded. Use :meth:`iter_attachment_outcomes` to collect one stable
+        result per attachment without aborting the iteration.
+        """
+        attachment_indexes = self._attachment_indexes_for_reading()
+        if attachment_indexes is None:
+            # no usable index: walk the data section, skipping every record we do not want.
+            for offset, record in self._scan_data_section(Opcode.ATTACHMENT):
+                if isinstance(record, Attachment):
+                    record.offset = offset
+                    yield record
+            return
+        for attachment_index in attachment_indexes:
+            attachment = self._read_attachment_at(
+                attachment_index.offset, attachment_index.length
+            )
+            attachment.data_length = attachment_index.data_size
+            yield attachment
+
+    def iter_attachment_outcomes(self) -> Iterator[AttachmentOutcome]:
+        """Reads every attachment as its own physical record and yields one
+        :class:`AttachmentOutcome` per attachment location in stable file order.
+
+        Healthy records come back with their own :class:`~mcap.records.Attachment`
+        (name, device times, trusted length, bytes and digest all belong to that
+        record). A damaged record yields an outcome whose ``error`` is the single
+        failure attributed to its stable ``offset``; the iterator never raises for
+        an individual attachment, so the same-named healthy record can still be
+        taken and the bad record leaves exactly one position-stable error. The
+        physical location walk itself may stop early if the file ends mid-record;
+        every attachment whose prefix was located already has an outcome.
+        """
+        indexes = self._attachment_indexes_for_reading()
+        locations: List[Tuple[int, Optional[int], Optional[AttachmentIndex]]] = []
+        if indexes is not None:
+            locations = [(index.offset, index.length, index) for index in indexes]
+        else:
+            try:
+                locations = [
+                    (offset, content_length + _RECORD_PREFIX_SIZE, None)
+                    for offset, content_length in self._scan_attachment_locations()
+                ]
+            except EndOfFile:
+                # The prefix walk hit a truncated tail after locating the records.
+                pass
+        for offset, record_length, index in locations:
+            try:
+                attachment = self._read_attachment_at(offset, record_length)
+                if index is not None:
+                    attachment.data_length = index.data_size
+                yield AttachmentOutcome(offset, attachment, None, index)
+            except Exception as exc:  # one attributed error per physical record
+                yield AttachmentOutcome(offset, None, exc, index)
+
+    def _scan_attachment_locations(self) -> Iterator[Tuple[int, int]]:
+        """Yields ``(offset, declared_record_length)`` for every Attachment prefix
+        in the data section without parsing or reading attachment payloads."""
+        self._stream.seek(0, io.SEEK_SET)
+        read_magic(ReadDataStream(self._stream))
+        offset = MAGIC_SIZE
+        while True:
+            self._stream.seek(offset, io.SEEK_SET)
+            prefix = self._stream.read(_RECORD_PREFIX_SIZE)
+            if len(prefix) < _RECORD_PREFIX_SIZE:
+                return
+            found, length = _RECORD_PREFIX.unpack(prefix)
+            if found == Opcode.DATA_END or found == Opcode.FOOTER:
+                return
+            if found == Opcode.ATTACHMENT:
+                yield offset, length
+            offset += _RECORD_PREFIX_SIZE + length
+
+    def select_attachment_index(
+        self, name: str, offset: Optional[int] = None
+    ) -> AttachmentIndex:
+        """Selects the attachment index for ``name``, using ``offset`` to disambiguate
+        when several attachment records share the name. This mirrors the MCAP CLI's
+        name/offset selection: a name alone is not a physical identity."""
+        summary = self.get_summary()
+        indexes = summary.attachment_indexes if summary is not None else []
+        matches = [index for index in indexes if index.name == name]
+        if not matches:
+            raise McapError(f"no attachment named {name!r} in the summary")
+        if offset is not None:
+            for index in matches:
+                if index.offset == offset:
+                    return index
+            raise McapError(
+                f"no attachment named {name!r} at offset {offset}; "
+                f"same-named records are at offsets "
+                f"{[index.offset for index in matches]}"
+            )
+        if len(matches) == 1:
+            return matches[0]
+        raise McapError(
+            f"multiple attachments named {name!r} at offsets "
+            f"{[index.offset for index in matches]}; specify the record offset "
+            "(from iter_attachment_outcomes or the attachment index) to select one"
+        )
+
+    def get_attachment(
+        self, name: Optional[str] = None, *, offset: Optional[int] = None
+    ) -> Attachment:
+        """Fetches one attachment record by its physical ``offset`` and/or its
+        ``name`` (with ``offset`` disambiguating duplicate names).
+
+        The returned record always carries the bytes, trusted length and digest of
+        the record at the selected offset; a truncated or corrupt record raises the
+        attributed error for that offset instead of returning another same-named
+        attachment's data.
+        """
+        if offset is None and name is None:
+            raise ValueError("provide an attachment name and/or offset")
+        record_length: Optional[int] = None
+        if offset is None:
+            assert name is not None
+            index = self.select_attachment_index(name)
+            offset = index.offset
+            record_length = index.length
+        elif name is not None:
+            index = self.select_attachment_index(name, offset)
+            record_length = index.length
+        return self._read_attachment_at(offset, record_length)
+
+    def _attachment_header_at(
+        self, offset: int, index_length: Optional[int] = None
+    ) -> "_AttachmentHeader":
+        """Parses just the variable-length header of the Attachment record at
+        ``offset`` and validates its declared data length against the record framing
+        and the bytes actually present in the source. Reads only the header, never
+        the (possibly 32 MiB) data payload."""
+        prefix = self._read_exact_at(offset, _RECORD_PREFIX_SIZE)
+        opcode, record_length = _RECORD_PREFIX.unpack(prefix)
+        if opcode != int(Opcode.ATTACHMENT):
+            raise McapError(
+                f"expected Attachment record at offset {offset}, got opcode {opcode}"
+            )
+        if (
+            index_length is not None
+            and _RECORD_PREFIX_SIZE + record_length != index_length
+        ):
+            raise McapError(
+                f"attachment index at offset {offset} declares length {index_length} "
+                f"but record prefix declares {_RECORD_PREFIX_SIZE + record_length}"
+            )
+        record_end = offset + _RECORD_PREFIX_SIZE + record_length
+
+        def read_field(position: int, size: int) -> bytes:
+            if position + size > record_end:
+                raise AttachmentLengthError(offset, size, max(0, record_end - position))
+            return self._read_exact_at(position, size)
+
+        position = offset + _RECORD_PREFIX_SIZE
+        log_time = struct.unpack("<Q", read_field(position, 8))[0]
+        position += 8
+        create_time = struct.unpack("<Q", read_field(position, 8))[0]
+        position += 8
+        name_length = struct.unpack("<I", read_field(position, 4))[0]
+        position += 4
+        name = read_field(position, name_length).decode("utf-8")
+        position += name_length
+        media_type_length = struct.unpack("<I", read_field(position, 4))[0]
+        position += 4
+        media_type = read_field(position, media_type_length).decode("utf-8")
+        position += media_type_length
+        data_length = struct.unpack("<Q", read_field(position, 8))[0]
+        position += 8
+        data_offset = position
+        header_body_length = data_offset - (offset + _RECORD_PREFIX_SIZE)
+        # The record ends with a 4-byte CRC after the data.
+        available_in_record = record_length - header_body_length - 4
+        if data_length > available_in_record:
+            raise AttachmentLengthError(
+                offset, data_length, max(0, available_in_record), name
+            )
+        source_size = self._source_size()
+        if source_size is not None:
+            available_in_source = source_size - data_offset
+            if data_length > available_in_source:
+                raise AttachmentLengthError(
+                    offset, data_length, max(0, available_in_source), name
+                )
+        return _AttachmentHeader(
+            log_time=log_time,
+            create_time=create_time,
+            name=name,
+            media_type=media_type,
+            data_length=data_length,
+            data_offset=data_offset,
+            crc_offset=data_offset + data_length,
+            record_end=record_end,
+        )
+
+    def _read_exact_at(self, offset: int, size: int) -> bytes:
+        self._stream.seek(offset, io.SEEK_SET)
+        chunks = []
+        remaining = size
+        while remaining > 0:
+            chunk = self._stream.read(remaining)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        data = b"".join(chunks) if len(chunks) > 1 else chunks[0] if chunks else b""
+        if len(data) != size:
+            raise AttachmentLengthError(offset, size, len(data))
+        return data
+
+    def _source_size(self) -> Optional[int]:
+        try:
+            position = self._stream.tell()
+            self._stream.seek(0, io.SEEK_END)
+            size = self._stream.tell()
+            self._stream.seek(position, io.SEEK_SET)
+            return size
+        except (OSError, ValueError, AttributeError):
+            return None
+
+    def _resolve_attachment_target(
+        self, target: Union[AttachmentIndex, Attachment, int]
+    ) -> Tuple[int, Optional[int], Optional[AttachmentIndex]]:
+        if isinstance(target, int):
+            return target, None, None
+        if isinstance(target, AttachmentIndex):
+            return target.offset, target.length, target
+        if isinstance(target, Attachment):
+            if target.offset is None:
+                raise ValueError(
+                    "an Attachment without a physical offset cannot be streamed; "
+                    "pass its AttachmentIndex or offset instead"
+                )
+            return target.offset, target.record_length, None
+        raise TypeError(f"unsupported attachment target: {type(target).__name__}")
+
+    def iter_attachment_data(
+        self,
+        target: Union[AttachmentIndex, Attachment, int],
+        chunk_size: int = 64 * 1024,
+    ) -> Iterator[bytes]:
+        """Yields one attachment's data in fixed-size chunks from its own physical
+        record, bounded by the record's trusted ``data_length``.
+
+        Unlike :meth:`iter_attachments`, this never holds the whole attachment in
+        memory: a 32 MiB attachment is streamed in ``chunk_size`` blocks, so the
+        reader's extra RSS stays proportional to the block size. The header and
+        declared length are checked against the record framing and source before
+        the first chunk; a truncated body raises :class:`AttachmentLengthError`
+        attributed to the record offset.
+        """
+        if chunk_size <= 0:
+            raise ValueError("chunk_size must be positive")
+        offset, record_length, _index = self._resolve_attachment_target(target)
+        header = self._attachment_header_at(offset, record_length)
+        remaining = header.data_length
+        position = header.data_offset
+        while remaining > 0:
+            size = min(chunk_size, remaining)
+            try:
+                chunk = self._read_exact_at(position, size)
+            except AttachmentLengthError as exc:
+                received = header.data_length - remaining + exc.available
+                raise AttachmentLengthError(
+                    offset, header.data_length, max(0, received), header.name
+                ) from exc
+            yield chunk
+            position += len(chunk)
+            remaining -= len(chunk)
+
+    def attachment_digest(
+        self,
+        target: Union[AttachmentIndex, Attachment, int],
+        algorithm: str = "sha256",
+        chunk_size: int = 64 * 1024,
+    ) -> str:
+        """Computes a digest over one attachment's own streamed data. The digest is
+        therefore bound to the selected physical record and can never be taken from
+        a different same-named attachment."""
+        digest = hashlib.new(algorithm)
+        for chunk in self.iter_attachment_data(target, chunk_size=chunk_size):
+            digest.update(chunk)
+        return digest.hexdigest()
+
+    def attachment_crc(
+        self,
+        target: Union[AttachmentIndex, Attachment, int],
+        chunk_size: int = 64 * 1024,
+    ) -> Tuple[int, int]:
+        """Returns ``(saved_crc, calculated_crc)`` for the attachment at ``target``.
+
+        The CRC32 is streamed over the record body (header fields plus data) and the
+        trailing checksum is read from the record's own CRC field, mirroring the
+        Go and Rust attachment readers. A saved CRC of zero means the record does
+        not provide a checksum.
+        """
+        offset, record_length, _index = self._resolve_attachment_target(target)
+        header = self._attachment_header_at(offset, record_length)
+        crc = 0
+        body_start = offset + _RECORD_PREFIX_SIZE
+        body_end = header.crc_offset
+        position = body_start
+        while position < body_end:
+            size = min(chunk_size, body_end - position)
+            chunk = self._read_exact_at(position, size)
+            crc = zlib.crc32(chunk, crc)
+            position += len(chunk)
+        saved = struct.unpack("<I", self._read_exact_at(header.crc_offset, 4))[0]
+        return saved, crc & 0xFFFFFFFF
+
+    def verify_attachment_crc(
+        self,
+        target: Union[AttachmentIndex, Attachment, int],
+        chunk_size: int = 64 * 1024,
+    ) -> bool:
+        """Validates the attachment's trailing CRC32 when it is nonzero. Returns
+        ``True`` when the record has no CRC (zero) or the checksum matches; raises
+        :class:`AttachmentCrcError` otherwise."""
+        offset, _record_length, _index = self._resolve_attachment_target(target)
+        saved, calculated = self.attachment_crc(target, chunk_size=chunk_size)
+        if saved != 0 and saved != calculated:
+            raise AttachmentCrcError(expected=saved, actual=calculated, offset=offset)
+        return True
 
     def iter_metadata(self) -> Iterator[Metadata]:
         """Iterates through metadata records in the MCAP."""
-        summary = self.get_summary()
+        summary = self._get_summary_lenient()
         if summary is None or (
             summary.statistics.metadata_count > len(summary.metadata_indexes)
             if summary.statistics is not None
             else len(summary.metadata_indexes) == 0
         ):
             # no usable index: walk the data section, skipping every record we do not want.
-            for record in self._scan_data_section(Opcode.METADATA):
+            for _offset, record in self._scan_data_section(Opcode.METADATA):
                 if isinstance(record, Metadata):
                     yield record
             return
@@ -618,7 +1023,7 @@ class SeekingReader(McapReader):
             if isinstance(record, Metadata):
                 yield record
             else:
-                raise McapError(f"expected attachment record, got {type(record)}")
+                raise McapError(f"expected metadata record, got {type(record)}")
 
 
 class NonSeekingReader(McapReader):

@@ -18,6 +18,7 @@ from .exceptions import (
     EndOfFile,
     InvalidMagic,
     RecordLengthLimitExceeded,
+    TruncatedRecordError,
     UnsupportedCompressionError,
 )
 from .opcode import Opcode
@@ -202,6 +203,7 @@ class StreamReader:
         checksum_before_read: int = 0
 
         while self._footer is None:
+            record_offset = self._stream.tell()
             # Can't validate the data_end crc if we skip magic.
             if self._validate_crcs and not self._skip_magic:
                 checksum_before_read = self._stream.checksum()
@@ -211,7 +213,35 @@ class StreamReader:
             if self._record_size_limit is not None and length > self._record_size_limit:
                 raise RecordLengthLimitExceeded(opcode, length, self._record_size_limit)
             count = self._stream.count
-            record = self._read_record(opcode, length)
+            # Keep every field read inside this record's declared framing so a
+            # length lying inside a truncated attachment (or any other record)
+            # is reported against this record's offset instead of bleeding into
+            # the next record.
+            self._stream.set_record_bound(length)
+            try:
+                try:
+                    record = self._read_record(opcode, length)
+                    padding = length - (self._stream.count - count)
+                    if padding > 0:
+                        self._stream.read(padding)
+                except TruncatedRecordError:
+                    raise
+                except EndOfFile as exc:
+                    raise TruncatedRecordError(
+                        opcode,
+                        record_offset,
+                        str(exc) or "unexpected end of file while reading record",
+                        declared_length=length,
+                    ) from exc
+                except struct.error as exc:
+                    raise TruncatedRecordError(
+                        opcode,
+                        record_offset,
+                        f"malformed record fields: {exc}",
+                        declared_length=length,
+                    ) from exc
+            finally:
+                self._stream.set_record_bound(None)
             if (
                 self._validate_crcs
                 and not self._skip_magic
@@ -224,9 +254,6 @@ class StreamReader:
                     actual=checksum_before_read,
                     record=record,
                 )
-            padding = length - (self._stream.count - count)
-            if padding > 0:
-                self._stream.read(padding)
             if isinstance(record, Chunk) and not self._emit_chunks:
                 chunk_records = breakup_chunk(record, validate_crc=self._validate_crcs)
                 for chunk_record in chunk_records:

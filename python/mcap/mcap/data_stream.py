@@ -19,21 +19,75 @@ class ReadDataStream:
         self._crc: Optional[int] = None
         if calculate_crc:
             self._crc = 0
+        # When set, at most this many more bytes of the current record's content
+        # may be read. Parsers must not read a record's declared fields past its
+        # framing into the following record.
+        self._record_bound: Optional[int] = None
+        # When armed, every chunk returned by read() is folded into this CRC32 so
+        # record parsers (notably Attachment) can verify their trailing checksum
+        # while streaming, without retaining the record's payload.
+        self._record_crc: Optional[int] = None
 
     @property
     def count(self) -> int:
         return self._count
 
+    def tell(self) -> Optional[int]:
+        """Absolute position in the underlying source, when it is seekable."""
+        tell = getattr(self._stream, "tell", None)
+        if tell is None:
+            return None
+        try:
+            return tell()
+        except (OSError, ValueError):
+            return None
+
+    def set_record_bound(self, length: Optional[int]) -> None:
+        """Bound subsequent reads to ``length`` content bytes of one record."""
+        self._record_bound = length
+
+    def start_record_crc(self) -> None:
+        """Begin accumulating a CRC32 over bytes read from the current record body."""
+        self._record_crc = 0
+
+    def stop_record_crc(self) -> int:
+        checksum = self._record_crc if self._record_crc is not None else 0
+        self._record_crc = None
+        return checksum
+
     def read(self, length: int) -> bytes:
         if length == 0:
             return b""
 
-        data = self._stream.read(length)
+        if self._record_bound is not None and length > self._record_bound:
+            raise EndOfFile(
+                f"read of {length} bytes runs past the {self._record_bound} bytes "
+                "remaining in the current record"
+            )
+
+        # The underlying source is allowed to return fewer bytes than requested
+        # (pipes, chunked adapters); accumulate until the length is satisfied or
+        # the source ends, matching io.readexactly semantics.
+        chunks = []
+        remaining = length
+        while remaining > 0:
+            chunk = self._stream.read(remaining)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        data = b"".join(chunks) if len(chunks) > 1 else chunks[0] if chunks else b""
         self._count += len(data)
         if self._crc is not None:
             self._crc = zlib.crc32(data, self._crc)
-        if data == b"":
-            raise EndOfFile()
+        if self._record_crc is not None:
+            self._record_crc = zlib.crc32(data, self._record_crc)
+        if len(data) < length:
+            raise EndOfFile(
+                f"short read: requested {length} bytes, source returned {len(data)}"
+            )
+        if self._record_bound is not None:
+            self._record_bound -= len(data)
         return data
 
     def checksum(self) -> int:

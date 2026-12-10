@@ -1,10 +1,12 @@
+import hashlib
 import struct
 import zlib
 from dataclasses import dataclass, field
 from itertools import chain
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from .data_stream import ReadDataStream, RecordBuilder
+from .exceptions import AttachmentCrcError
 from .opcode import Opcode
 
 # A message record header: opcode, length, channel id, sequence, log time, publish time.
@@ -27,6 +29,20 @@ class Attachment(McapRecord):
     name: str
     media_type: str
     data: bytes
+    # Physical identity and trusted lengths of the record this object was parsed
+    # from. The name is only a logical label: two attachment records may share a
+    # name while living at different offsets and belonging to different device
+    # times. These fields are stamped by the reader and do not participate in
+    # value equality of the record's logical contents.
+    offset: Optional[int] = field(default=None, compare=False)
+    record_length: Optional[int] = field(default=None, compare=False)
+    data_length: Optional[int] = field(default=None, compare=False)
+
+    def digest(self, algorithm: str = "sha256") -> str:
+        """Hex digest of this attachment's own data, never of another same-named
+        record. Use :meth:`mcap.reader.SeekingReader.attachment_digest` for a
+        memory-bounded digest of a large attachment read from its offset."""
+        return hashlib.new(algorithm, self.data).hexdigest()
 
     def write(self, stream: RecordBuilder):
         builder = RecordBuilder()
@@ -44,20 +60,29 @@ class Attachment(McapRecord):
         stream.write4(zlib.crc32(data[9:-4]))
 
     @staticmethod
-    def read(stream: ReadDataStream):
+    def read(stream: ReadDataStream, verify_crc: bool = True):
+        stream.start_record_crc()
         log_time = stream.read8()
         create_time = stream.read8()
         name = stream.read_prefixed_string()
         media_type = stream.read_prefixed_string()
         data_length = stream.read8()
         data = stream.read(data_length)
-        stream.read4()  # skip crc
+        calculated_crc = stream.stop_record_crc()
+        saved_crc = stream.read4()  # trailing CRC32, not covered by the checksum
+        if verify_crc and saved_crc != 0 and saved_crc != calculated_crc:
+            raise AttachmentCrcError(
+                expected=saved_crc,
+                actual=calculated_crc,
+                name=name,
+            )
         return Attachment(
             create_time=create_time,
             log_time=log_time,
             name=name,
             media_type=media_type,
             data=data,
+            data_length=data_length,
         )
 
 
