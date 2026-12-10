@@ -1,0 +1,149 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Command line entry point for Zlib::SegmentArchive.
+#
+#   zlib-segment-verify verify MANIFEST [--json] [--strict] [--chunk-size N]
+#   zlib-segment-verify MANIFEST                 # "verify" is the default
+#   zlib-segment-verify --help
+#
+# The manifest is JSON:
+#   {
+#     "format": "auto",            // auto | zlib | gzip | raw
+#     "chunk_size": 1048576,       // optional; default 4 MiB streaming chunk
+#     "segments": [
+#       {"id": "000", "file": "segments/000.z", "length": 1234, "crc32": "1a2b3c4d"},
+#       {"id": "empty", "file": "segments/001.z", "length": 0}
+#     ]
+#   }
+# `file` paths are resolved relative to the manifest directory.  `crc32` may
+# be a number, a decimal string, a 0x.. hex string or 1-8 hex digits.
+#
+# Exit status: 0 when the whole ordered archive is verified; 2 when one or more
+# segments fail attribution; 1 for usage or IO errors.
+
+lib_dir = File.expand_path("../lib", __dir__)
+$LOAD_PATH.unshift(lib_dir) unless $LOAD_PATH.include?(lib_dir)
+
+require "json"
+require "zlib/segment_archive"
+
+module ZlibSegmentVerifyCli
+  module_function
+
+  USAGE = <<~USAGE
+    Usage: zlib-segment-verify MANIFEST [--json] [--strict] [--chunk-size N]
+           zlib-segment-verify verify MANIFEST [--json] [--strict] [--chunk-size N]
+           zlib-segment-verify --help
+
+    Verify an ordered archive of independent compressed segments described by a
+    JSON manifest.  Exits 0 for a fully verified archive, 2 for segment
+    verification failures, 1 for usage/IO errors.
+  USAGE
+
+  def run(argv)
+    options = { json: false, strict: false, chunk_size: nil }
+    positional = []
+
+    args = argv.dup
+    until args.empty?
+      argument = args.shift
+      case argument
+      when "--json" then options[:json] = true
+      when "--strict" then options[:strict] = true
+      when "--chunk-size" then options[:chunk_size] = Integer(args.shift)
+      when "--help", "-h" then
+        puts USAGE
+        return 0
+      when /\A--chunk-size=(.+)\z/ then options[:chunk_size] = Integer(Regexp.last_match(1))
+      else positional << argument
+      end
+    end
+
+    first_positional = positional.shift
+    if first_positional.nil?
+      warn USAGE
+      return 64
+    end
+
+    if %w[verify verify-manifest].include?(first_positional)
+      command = first_positional
+      manifest_path = positional.shift
+    else
+      # A bare manifest path runs the default `verify` command.
+      command = "verify"
+      manifest_path = first_positional
+    end
+
+    if manifest_path.nil? || !positional.empty?
+      warn USAGE
+      return 64
+    end
+
+    summary = Zlib::SegmentArchive.verify_manifest(
+      manifest_path,
+      chunk_size: options[:chunk_size],
+      strict: options[:strict]
+    )
+
+    if options[:json]
+      puts JSON.pretty_generate(summary.to_h)
+    else
+      print_human(summary)
+    end
+
+    summary.valid? ? 0 : 2
+  rescue Zlib::SegmentArchive::ArchiveInvalid => error
+    warn "ARCHIVE INVALID: #{error.message}"
+    2
+  rescue ArgumentError, Errno::ENOENT, Zlib::SegmentArchive::Error => error
+    warn "ERROR: #{error.class}: #{error.message}"
+    1
+  rescue => error
+    warn "ERROR: #{error.class}: #{error.message}"
+    raise if ENV["SEGMENT_VERIFY_DEBUG"] == "1"
+
+    1
+  end
+
+  def print_human(summary)
+    puts "Archive: #{summary.segment_count} segment(s), state=#{summary.state}"
+    summary.results.each do |result|
+      if result.complete?
+        line = format(
+          "  [ OK ] ##{result.position}%<id>s len=%<len>d crc32=%<crc>08x (%<fmt>s)",
+          id: result.id ? " #{result.id}" : "",
+          len: result.length,
+          crc: result.crc32,
+          fmt: result.format || "?"
+        )
+        puts line
+      else
+        declared = []
+        declared << "declared_len=#{result.declared_length}" if result.declared_length
+        declared << format("declared_crc=%08x", result.declared_crc32) if result.declared_crc32
+        puts format(
+          "  [FAIL] ##{result.position}%<id>s reason=%<reason>s observed_len=%<len>d " \
+          "observed_crc=%<crc>08x %<decl>s",
+          id: result.id ? " #{result.id}" : "",
+          reason: result.reason,
+          len: result.length,
+          crc: result.crc32,
+          decl: declared.join(" ")
+        )
+        puts "         #{result.error_message}" if result.error_message
+      end
+    end
+
+    if summary.valid?
+      puts format("RESULT: VERIFIED digest=%<digest>s total_length=%<length>d",
+                  digest: summary.digest, length: summary.length)
+    else
+      puts "RESULT: INVALID (#{summary.failures.size} failing segment(s)); no trusted archive digest"
+    end
+  end
+end
+
+if __FILE__ == $PROGRAM_NAME
+  exit(ZlibSegmentVerifyCli.run(ARGV))
+end
