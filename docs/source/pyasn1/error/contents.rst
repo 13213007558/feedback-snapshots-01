@@ -29,6 +29,16 @@
 .. autoclass:: pyasn1.error.SubstrateUnderrunError
    :members:
 
+.. _error.SubstrateTruncatedError:
+
+.. |SubstrateTruncatedError| replace:: SubstrateTruncatedError
+
+|SubstrateTruncatedError|
+-------------------------
+
+.. autoclass:: pyasn1.error.SubstrateTruncatedError
+   :members:
+
 .. _error.PyAsn1UnicodeError:
 
 .. |PyAsn1UnicodeError| replace:: PyAsn1UnicodeError

@@ -1497,6 +1497,37 @@ instead of yielding breaks the restartable-decoder test and, for users
 driving pyasn1 off a socket, converts partial-input handling into a
 `TypeError` or an infinite loop while the full-buffer suite stays green.
 
+**Pending versus definitively truncated.** The yielded sentinel only says
+"not enough bytes *right now*"; whether more chunks will ever arrive is a
+fact of the driver's feed lifecycle, not of the generator. The
+`StreamingDecoder`/generator protocol therefore stays unchanged and keeps
+yielding the base `SubstrateUnderrunError` for resumable short reads. The
+one-shot `Decoder.__call__` facade treats its normalized substrate as the
+complete input: when a yielded sentinel or a header/length guard underrun
+stops a definite span on an `io.BytesIO` (the form bytes, `bytearray`,
+`memoryview` and `OctetString` are normalized to), `_truncation_error`
+raises `SubstrateTruncatedError` (`pyasn1/error.py`, a subclass of
+`SubstrateUnderrunError`, so every existing `except SubstrateUnderrunError`
+keeps catching it). `truncation_diagnostic` re-parses the header at the
+suspended state machine's `markedPosition` and attaches `offset`,
+`declared_length` (the full TLV span, header included for the rewound
+untagged `ANY` raw interval) and `available`; the parse is best-effort and
+restores the stream position. Other stream types keep the plain
+`SubstrateUnderrunError('Short substrate on input')`, and `EndOfStreamError`
+from an empty read passes through with its own type (the
+`LengthFieldLimitTestCase` platform-limit test pins that). An archive or
+manifest layer built on these primitives can thus keep two statuses apart —
+`incomplete` while chunks are still being fed and `truncated` once the feed
+is finalized with the span unmet — attribute the diagnostic to the failing
+payload's own interval, and assign dense object numbers and transfer
+digests only to byte-complete payloads.
+`tests/codec/ber/test_any_archive_preservation.py` is the executable
+specification of that contract for the `ANY` open-type case: random chunk
+splits must reproduce the same input intervals and SHA-256 digests, a
+stable boundary diagnosis across seeds, no sequence number or digest for
+the truncated record, unchanged dense numbering of neighbouring healthy
+records, and no allocation proportional to a huge declared length.
+
 ### Length accounting
 
 For definite-length values, `stDecodeValue` records the position before

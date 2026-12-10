@@ -8,7 +8,8 @@ import unittest
 
 suite = unittest.TestLoader().loadTestsFromNames(
     ['tests.codec.ber.test_encoder.suite',
-     'tests.codec.ber.test_decoder.suite']
+     'tests.codec.ber.test_decoder.suite',
+     'tests.codec.ber.test_any_archive_preservation.suite']
 )
 
 

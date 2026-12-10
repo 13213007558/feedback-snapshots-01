@@ -60,7 +60,46 @@ class SubstrateUnderrunError(PyAsn1Error):
 
     The `SubstrateUnderrunError` exception indicates insufficient serialised
     data on input of a de-serialization codec.
+
+    When it is *yielded* by a streaming decoder it is a resumable sentinel:
+    more substrate may arrive and the same iterator can be driven again.
     """
+
+
+class SubstrateTruncatedError(SubstrateUnderrunError):
+    """Definite truncation of a finite substrate
+
+    Raised by the one-shot decoder facade when a declared TLV span cannot be
+    fully recovered from the substrate handed to a single decode call. Unlike
+    the resumable :class:`SubstrateUnderrunError` sentinel, the input is not
+    expected to grow, so the failure is terminal for that payload.
+
+    The structured attributes locate the earliest trusted boundary of the
+    incomplete TLV so that an archiver can attribute the diagnostic to the
+    exact payload interval instead of to a neighbouring object. All of them
+    default to ``None`` when the failure was detected before a header could
+    be parsed.
+
+    Parameters
+    ----------
+    tag_set:
+        Decoded tag set of the TLV whose span is incomplete, if known.
+    declared_length:
+        Total number of octets the TLV header and its definite value declare
+        (header included for an untagged ``ANY`` raw span).
+    available:
+        Number of substrate octets present from ``offset`` to end of input.
+    offset:
+        Position of the first octet of the incomplete TLV in the substrate.
+    """
+
+    def __init__(self, *args, tag_set=None, declared_length=None,
+                 available=None, offset=None, **kwargs):
+        SubstrateUnderrunError.__init__(self, *args, **kwargs)
+        self.tag_set = tag_set
+        self.declared_length = declared_length
+        self.available = available
+        self.offset = offset
 
 
 class EndOfStreamError(SubstrateUnderrunError):

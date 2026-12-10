@@ -32,6 +32,7 @@ LOG = debug.registerLoggee(__name__, flags=debug.DEBUG_DECODER)
 noValue = base.noValue
 
 SubstrateUnderrunError = error.SubstrateUnderrunError
+SubstrateTruncatedError = error.SubstrateTruncatedError
 
 # Maximum number of continuation octets (high-bit set) allowed per OID arc.
 # 20 octets allows up to 140-bit integers, supporting UUID-based OIDs
@@ -1966,6 +1967,139 @@ class SingleItemDecoder(object):
         yield value
 
 
+def truncation_diagnostic(substrate):
+    """Locate the earliest trusted boundary of an incomplete definite TLV.
+
+    Called after a resumable decode has stopped on a short read and the
+    caller has decided the substrate is final (no more chunks will arrive).
+    The decoder's ``markedPosition`` names the first octet of the TLV the
+    suspended state machine was working on; this helper re-parses just its
+    tag and length header and reports how many octets the declared span
+    expects versus how many the substrate still holds.
+
+    The parse is best-effort and never raises: a diagnostic must not replace
+    the decoding failure with a new exception. The stream position observed
+    on entry is restored before returning.
+
+    Returns
+    -------
+    dict
+        Keys: ``offset`` (TLV start), ``tag_first_octet``,
+        ``header_length``, ``value_length`` (``-1`` for indefinite),
+        ``declared_length`` (full TLV span, ``None`` for indefinite) and
+        ``available`` (octets from ``offset`` to end of substrate).
+    """
+    try:
+        current_position = substrate.tell()
+    except Exception:
+        return {}
+
+    start = getattr(substrate, 'markedPosition', current_position)
+    diagnostic = {'offset': start}
+
+    def restore():
+        try:
+            substrate.seek(current_position, os.SEEK_SET)
+        except Exception:
+            pass
+
+    try:
+        substrate.seek(start, os.SEEK_SET)
+
+        first_tag = substrate.read(1)
+        if not first_tag:
+            diagnostic['available'] = 0
+            return diagnostic
+
+        first_tag_octet = ord(first_tag)
+        tag_octet_count = 1
+        tag_id = first_tag_octet & 0x1F
+
+        if tag_id == 0x1F:
+            tag_id = 0
+            while True:
+                tag_octet = substrate.read(1)
+                if not tag_octet:
+                    return diagnostic
+                tag_octet_count += 1
+                if tag_octet_count > MAX_TAG_OCTETS + 1:
+                    return diagnostic
+                tag_id <<= 7
+                tag_id |= ord(tag_octet) & 0x7F
+                if not ord(tag_octet) & 0x80:
+                    break
+
+        first_length = substrate.read(1)
+        if not first_length:
+            diagnostic['tag_first_octet'] = first_tag_octet
+            diagnostic['header_length'] = tag_octet_count
+            return diagnostic
+
+        first_length_octet = ord(first_length)
+        header_length = tag_octet_count + 1
+
+        if first_length_octet < 0x80:
+            value_length = first_length_octet
+        elif first_length_octet == 0x80:
+            value_length = -1
+        else:
+            length_octet_count = first_length_octet & 0x7F
+            if length_octet_count > MAX_LENGTH_OCTETS:
+                return diagnostic
+            length_octets = substrate.read(length_octet_count)
+            header_length += len(length_octets)
+            value_length = 0
+            for length_octet in length_octets:
+                value_length <<= 8
+                value_length |= length_octet
+
+        try:
+            substrate.seek(0, os.SEEK_END)
+            total_length = substrate.tell()
+        except Exception:
+            total_length = None
+
+        diagnostic.update(
+            tag_first_octet=first_tag_octet,
+            header_length=header_length,
+            value_length=value_length,
+            declared_length=(
+                None if value_length < 0 else header_length + value_length),
+            available=(
+                None if total_length is None else total_length - start)
+        )
+        return diagnostic
+
+    except Exception:
+        return diagnostic
+
+    finally:
+        restore()
+
+
+def _truncation_error(substrate, underrun):
+    """Build the terminal truncation error for a one-shot finite substrate."""
+    if isinstance(substrate, io.BytesIO):
+        diagnostic = truncation_diagnostic(substrate)
+        message = 'Short substrate on input'
+        offset = diagnostic.get('offset')
+        declared_length = diagnostic.get('declared_length')
+        available = diagnostic.get('available')
+        if declared_length is not None and available is not None:
+            message = (
+                'Truncated BER TLV at offset %s: declared span %s octets '
+                'but only %s octets available' % (
+                    offset, declared_length, available))
+        return SubstrateTruncatedError(
+            message,
+            declared_length=declared_length,
+            available=available,
+            offset=offset,
+            context=getattr(underrun, 'context', None))
+
+    return error.SubstrateUnderrunError('Short substrate on input')
+
+
 class StreamingDecoder(object):
     """Create an iterator that turns BER/CER/DER byte stream into ASN.1 objects.
 
@@ -2181,17 +2315,40 @@ class Decoder(object):
         streamingDecoder = cls.STREAMING_DECODER(
             substrate, asn1Spec, **options)
 
-        for asn1Object in streamingDecoder:
-            if isinstance(asn1Object, SubstrateUnderrunError):
-                raise error.SubstrateUnderrunError('Short substrate on input')
+        try:
+            decoderIterator = iter(streamingDecoder)
 
-            try:
-                tail = next(readFromStream(substrate))
+            while True:
+                try:
+                    asn1Object = next(decoderIterator)
+                except SubstrateTruncatedError:
+                    raise
+                except error.EndOfStreamError:
+                    # Empty reads are the documented unrecoverable end of
+                    # stream and keep their own type (see readFromStream).
+                    raise
+                except SubstrateUnderrunError as underrun:
+                    # Header/length guards raise the resumable sentinel
+                    # directly; on a finite buffered substrate that is a
+                    # definite truncation, not a "more chunks may arrive"
+                    # condition.
+                    raise _truncation_error(substrate, underrun) from underrun
 
-            except error.EndOfStreamError:
-                tail = b''
+                if isinstance(asn1Object, SubstrateUnderrunError):
+                    raise _truncation_error(substrate, asn1Object)
 
-            return asn1Object, tail
+                try:
+                    tail = next(readFromStream(substrate))
+
+                except error.EndOfStreamError:
+                    tail = b''
+
+                return asn1Object, tail
+
+        finally:
+            close = getattr(decoderIterator, 'close', None)
+            if callable(close):
+                close()
 
     @staticmethod
     def _callSubstrateFunV4asV5(substrateFunV4, asn1Object, substrate, length):

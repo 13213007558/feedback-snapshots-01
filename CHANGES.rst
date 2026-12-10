@@ -1,6 +1,20 @@
 Revision 0.7.0, released XX-XX-2026
 ---------------------------------------
 
+- Distinguished a definite truncation from a resumable short read when
+  decoding finite substrates. The one-shot BER/CER/DER decoder facade now
+  raises ``pyasn1.error.SubstrateTruncatedError`` (a
+  ``SubstrateUnderrunError`` subclass, so existing ``except`` clauses keep
+  working) when a declared TLV span cannot be fully recovered from a
+  ``bytes``/``BytesIO`` substrate. The error carries ``offset``,
+  ``declared_length`` and ``available`` diagnostics parsed at the decoder's
+  earliest trusted boundary, including the header-inclusive raw ``ANY``
+  span. The streaming decoder still yields the resumable
+  ``SubstrateUnderrunError`` sentinel for chunked input and
+  ``EndOfStreamError`` keeps its own type. Complete unknown ``ANY`` payloads
+  remain byte-for-byte the full TLV, pinned by the new
+  ``tests/codec/ber/test_any_archive_preservation.py`` random-split archive
+  manifest checks
 - Fixed OverflowError from BER/CER/DER length values that fit in the
   supported 8-octet length field but exceed the platform maximum readable
   size. Such oversized definite lengths are now rejected with PyAsn1Error.
