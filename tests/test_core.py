@@ -634,6 +634,118 @@ def test_expire(cache):
     assert len(cache.check()) == 0
 
 
+def test_recover_expired_on_reopen():
+    # Expired keys must not come back to life after an abnormal exit.
+    with dc.Cache(size_limit=64 * 2 ** 20) as cache:
+        directory = cache.directory
+        cache.set('renewed', b'r' * 1024, expire=0.3)
+        cache.set('short', b's' * 1024, expire=0.01)
+        cache.set('big', b'q' * 40000, expire=0.01)  # File backed.
+        cache.set('persist', b'p' * 1024, expire=1000)
+        assert cache.touch('renewed', expire=1000)  # Confirmed renewal.
+
+    time.sleep(0.05)
+
+    with dc.Cache(directory) as cache:
+        now = time.time()
+        rows = cache._sql(
+            'SELECT key FROM Cache'
+            ' WHERE expire_time IS NOT NULL AND expire_time <= ?',
+            (now,),
+        ).fetchall()
+        assert rows == []  # No physically present expired rows.
+        assert cache.get('renewed') == b'r' * 1024
+        assert cache.get('persist') == b'p' * 1024
+        assert cache.get('short', default=None) is None
+        assert cache.get('big', default=None) is None
+        assert len(cache.check()) == 0  # No orphan value files.
+
+    shutil.rmtree(directory, ignore_errors=True)
+
+
+def test_recover_capacity_on_reopen():
+    # A crashed mid-flight cull must be re-applied deterministically on reopen.
+    def fill(directory):
+        cache = dc.Cache(
+            directory,
+            size_limit=120 * 2 ** 10,
+            cull_limit=4,
+            eviction_policy='least-recently-stored',
+        )
+        cache.set('seed', b'h' * 1024, expire=1000)
+        for index in range(200):
+            cache.set('k%03d' % index, b'x' * 1024, expire=1000)
+        return tuple(cache.iterkeys())
+
+    directories = [tempfile.mkdtemp() for _ in range(3)]
+    try:
+        survivors = [fill(directory) for directory in directories]
+
+        for directory in directories:
+            with dc.Cache(directory) as cache:
+                assert cache.volume() <= cache.size_limit
+
+        reopened = []
+        for directory in directories:
+            with dc.Cache(directory) as cache:
+                reopened.append(tuple(cache.iterkeys()))
+
+        # Same workload yields the same surviving keys regardless of run order.
+        assert survivors[0] == survivors[1] == survivors[2]
+        assert reopened[0] == reopened[1] == reopened[2]
+    finally:
+        for directory in directories:
+            shutil.rmtree(directory, ignore_errors=True)
+
+
+def test_cull_sql_is_deterministic():
+    template = (
+        'SELECT {fields} FROM Cache'
+        ' WHERE access_time < ({now} - 1) ORDER BY access_time LIMIT ?'
+    )
+    ordered = dc.core.deterministic_cull_sql(template)
+    assert 'ORDER BY access_time, rowid LIMIT ?' in ordered
+
+    plain = 'SELECT {fields} FROM Cache LIMIT ?'
+    assert dc.core.deterministic_cull_sql(plain).endswith(
+        ' ORDER BY rowid LIMIT ?'
+    )
+
+
+def test_checkpoint_truncates_wal_on_close():
+    with dc.Cache() as cache:
+        directory = cache.directory
+        for index in range(2000):
+            cache.set('k%05d' % index, os.urandom(500), expire=0.2)
+        wal_path = op.join(directory, 'cache.db-wal')
+        assert op.exists(wal_path) and op.getsize(wal_path) > 0
+
+        reader = dc.Cache(directory)  # Holds an old snapshot.
+        reader.get('k00001')
+        cache.expire()
+
+    reader.close()
+
+    with dc.Cache(directory) as cache:
+        # TRUNCATE checkpoint on close leaves an empty (or removed) WAL.
+        pass
+
+    assert not op.exists(wal_path) or op.getsize(wal_path) == 0
+    shutil.rmtree(directory, ignore_errors=True)
+
+
+def test_checkpoint_thread_lifecycle(cache):
+    names = lambda: {thread.name for thread in threading.enumerate()}
+    assert 'diskcache-checkpoint' in names()
+    cache.close()
+
+    deadline = time.time() + 2
+    while 'diskcache-checkpoint' in names() and time.time() < deadline:
+        time.sleep(0.02)
+
+    assert 'diskcache-checkpoint' not in names()
+
+
 def test_tag_index():
     with dc.Cache(tag_index=True) as cache:
         assert cache.tag_index == 1

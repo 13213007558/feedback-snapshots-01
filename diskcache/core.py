@@ -100,6 +100,32 @@ EVICTION_POLICY = {
 }
 
 
+def deterministic_cull_sql(template):
+    """Append a ``rowid`` tiebreaker to an eviction-policy cull query.
+
+    Capacity eviction selects a fixed number of rows with ``LIMIT``. Without a
+    fully deterministic ordering SQLite may return different rows from one run
+    to the next, so the same workload could evict different keys (for example
+    a still-valid hot key). Tying equal sort keys on ``rowid`` makes the set
+    of evicted keys reproducible. Custom policy templates already containing
+    an ``ORDER BY`` clause receive the same tiebreaker.
+
+    :param str template: eviction policy ``cull`` SQL template
+    :return: template whose ordering is fully deterministic
+
+    """
+    marker = ' LIMIT ?'
+    head, _, tail = template.partition(marker)
+
+    if 'ORDER BY' in head:
+        # Add rowid as a tiebreaker after the policy's sort columns.
+        head = head + ', rowid'
+    else:
+        head = head + ' ORDER BY rowid'
+
+    return head + marker + tail
+
+
 class Disk:
     """Cache key and value serialization for SQLite database and files."""
 
@@ -441,6 +467,9 @@ class Cache:
         self._timeout = 0  # Manually handle retries during initialization.
         self._local = threading.local()
         self._txn_id = None
+        self._closed = threading.Event()
+        self._checkpoint_lock = threading.Lock()
+        self._checkpoint_thread = None
 
         if not op.isdir(directory):
             try:
@@ -589,6 +618,14 @@ class Cache:
         self.close()
         self._timeout = timeout
         self._sql  # pylint: disable=pointless-statement
+
+        # Recover from an abnormal exit. Expired or capacity-evicted keys must
+        # never reappear, so purge rows that expired while we were away and
+        # re-apply the size limit. Renewed (still-valid) keys are left intact.
+
+        self._recover()
+
+        self._start_checkpoint_thread()
 
     @property
     def directory(self):
@@ -905,12 +942,15 @@ class Cache:
             if cull_limit == 0:
                 return
 
-        # Evict keys by policy.
+        # Evict keys by policy. A ``rowid`` tiebreaker makes the choice of
+        # rows removed by ``LIMIT`` reproducible across runs.
 
         select_policy = EVICTION_POLICY[self.eviction_policy]['cull']
 
         if select_policy is None or self.volume() < self.size_limit:
             return
+
+        select_policy = deterministic_cull_sql(select_policy)
 
         select_filename = select_policy.format(fields='filename', now=now)
         rows = sql(select_filename, (cull_limit,)).fetchall()
@@ -2122,13 +2162,15 @@ class Cache:
 
         count = self.expire(now)
 
-        # Remove items by policy.
+        # Remove items by policy. The rowid tiebreaker makes the set of keys
+        # removed deterministic regardless of the physical row scan order.
 
         select_policy = EVICTION_POLICY[self.eviction_policy]['cull']
 
         if select_policy is None:
             return 0
 
+        select_policy = deterministic_cull_sql(select_policy)
         select_filename = select_policy.format(fields='filename', now=now)
 
         try:
@@ -2337,12 +2379,107 @@ class Cache:
         total_size = self._page_size * page_count + self.reset('size')
         return total_size
 
+    def _recover(self):
+        """Purge stale rows left behind by an abnormal exit.
+
+        Removes rows whose ``expire_time`` has passed and then re-applies the
+        capacity limit so that keys which were due to be evicted cannot come
+        back to life after the cache is reopened. Keys with a valid renewal
+        (an ``expire_time`` still in the future, or no expiry) are preserved.
+
+        """
+        now = time.time()
+
+        with self._transact(retry=True) as (sql, cleanup):
+            select = (
+                'SELECT rowid, filename FROM Cache'
+                ' WHERE expire_time IS NOT NULL AND expire_time <= ?'
+                ' ORDER BY expire_time, rowid LIMIT ?'
+            )
+            delete = 'DELETE FROM Cache WHERE rowid IN (%s)'
+
+            while True:
+                rows = sql(select, (now, 100)).fetchall()
+
+                if not rows:
+                    break
+
+                placeholders = ','.join('?' for _ in rows)
+                rowids = [row[0] for row in rows]
+                sql(delete % placeholders, rowids)
+
+                for _, filename in rows:
+                    cleanup(filename)
+
+        # Re-apply the capacity limit using the deterministic policy order.
+
+        self.cull(retry=True)
+
+    def checkpoint(self, mode='PASSIVE'):
+        """Checkpoint the write-ahead log back into the main database.
+
+        Runs outside of any cache transaction so that a long-lived reader
+        holding an old snapshot merely delays the checkpoint instead of
+        blocking writers. Once every reader has released its snapshot the
+        WAL can be merged and truncated.
+
+        :param str mode: SQLite checkpoint mode (default ``PASSIVE``)
+        :return: ``(busy, log_frames, checkpointed_frames)`` result row
+
+        """
+        # The same database file may be shared by several cache instances in
+        # a process. Serialize checkpoints to avoid contending on the lock.
+        with self._checkpoint_lock:
+            return self._sql(
+                'PRAGMA wal_checkpoint(%s)' % mode.upper()
+            ).fetchone()
+
+    def _start_checkpoint_thread(self):
+        if self.sqlite_journal_mode.lower() != 'wal':
+            return
+
+        self._closed.clear()
+
+        def run():
+            # Poll frequently enough that the WAL shrinks within two seconds
+            # of the last reader releasing its snapshot.
+            deadline = self._closed.wait(timeout=0.5)
+
+            while not deadline:
+                with cl.suppress(sqlite3.OperationalError):
+                    self.checkpoint('PASSIVE')
+                deadline = self._closed.wait(timeout=0.5)
+
+        thread = threading.Thread(
+            target=run, name='diskcache-checkpoint', daemon=True
+        )
+        self._checkpoint_thread = thread
+        thread.start()
+
     def close(self):
         """Close database connection."""
+        thread = self._checkpoint_thread
+
+        if thread is not None:
+            self._closed.set()
+
+            if thread is not threading.current_thread():
+                thread.join(timeout=2)
+            self._checkpoint_thread = None
+
         con = getattr(self._local, 'con', None)
 
         if con is None:
             return
+
+        # Merge the WAL into the database file and truncate it so the on-disk
+        # footprint does not keep growing across open/close cycles. A stale
+        # reader in another process may force a busy result; the background
+        # checkpoint or the next close will finish the work.
+
+        if self.sqlite_journal_mode.lower() == 'wal':
+            with cl.suppress(sqlite3.OperationalError):
+                con.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchall()
 
         con.close()
 
