@@ -301,16 +301,18 @@ class DtypeDefinition:
                 def read_fn(bs, start):
                     try:
                         return positional_read_fn(bs, start)
-                    except ValueError:  # Including ReadError, which subclasses it.
+                    except ValueError as exc:  # Including ReadError, which subclasses it.
+                        # Chain the original error so the precise boundary/end-of-data
+                        # reason (and the position the codec reached) stays inspectable.
                         raise bitstring.ReadError(f"Cannot read a '{self.name}' code at bit position "
-                                                  f"{start}: the data there isn't a valid code.")
+                                                  f"{start}: the data there isn't a valid code.") from exc
             else:
                 def read_fn(bs, start):
                     try:
                         x, length = get_fn(bs[start:])
-                    except ValueError:
+                    except ValueError as exc:
                         raise bitstring.ReadError(f"Cannot read a '{self.name}' code at bit position "
-                                                  f"{start}: the data there isn't a valid code.")
+                                                  f"{start}: the data there isn't a valid code.") from exc
                     return x, start + length
             self.read_fn = read_fn
         self.bitlength2chars_fn = bitlength2chars_fn

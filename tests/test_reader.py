@@ -405,3 +405,235 @@ def test_unknown_attribute_still_raises_a_plain_error():
     r = Reader(Bits("0x1234"))
     with pytest.raises(AttributeError):
         r.no_such_thing
+
+
+# ---------------------------------------------------------------------------
+# Variable-length business codes with a preview-then-consume viewer (feedback
+# UID 77735 / question 400-B033).
+#
+# A device archive record is a variable-length id, modelled by the library's
+# unsigned exponential-Golomb 'ue' code (a legal zero id is the single bit 1),
+# followed by a fixed 8-bit amplitude field. The viewer previews the id
+# speculatively and only then hands the confirmed boundary to the real reader.
+# Every case is replayed both on a byte boundary and at a non-byte-aligned bit
+# offset, and positions are checked against the actual bit layout.
+# ---------------------------------------------------------------------------
+
+B033_UE = "ue"
+
+
+def _b033_id(value):
+    return Bits(f"{B033_UE}={value}")
+
+
+def _b033_record(uid, amplitude):
+    return _b033_id(uid) + Bits(uint=amplitude, length=8)
+
+
+@pytest.mark.parametrize("offset", [0, 1, 3, 7])
+@pytest.mark.parametrize("uid, amplitude", [
+    (0, 0x11),
+    (0, 0xFF),
+    (1, 0x22),
+    (7, 0x33),
+    (12, 0x44),
+    (1000, 0x55),
+])
+def test_b033_preview_does_not_move_cursor_and_consume_matches_bit_positions(offset, uid, amplitude):
+    record = _b033_record(uid, amplitude)
+    fragment = Bits.from_zeros(offset) + record if offset else record
+    reader = Reader(fragment, pos=offset)
+    boundary = offset
+    code_length = len(_b033_id(uid))
+
+    # Repeated previews only observe the data; the confirmed cursor is untouched.
+    assert reader.peek_value(B033_UE) == uid
+    assert reader.peek_value(B033_UE) == uid
+    assert reader.pos == boundary
+
+    # The real read starts at the original boundary and ends exactly past the code.
+    assert reader.read_value(B033_UE) == uid
+    assert reader.pos == boundary + code_length
+
+    # The following fixed field starts at that verified bit position.
+    assert reader.read_value("u8") == amplitude
+    assert reader.pos == boundary + code_length + 8
+
+    # Opening the same framed record without the alignment prefix agrees.
+    standalone = Reader(record)
+    assert standalone.peek_value(B033_UE) == uid
+    assert standalone.read_value(B033_UE) == uid
+    assert standalone.read_value("u8") == amplitude
+
+
+@pytest.mark.parametrize("offset", [0, 3])
+@pytest.mark.parametrize("pattern", ["0b00000", "0b0001", "0b00000010"])
+def test_b033_confirmed_incomplete_code_fails_at_clear_boundary(offset, pattern):
+    bad_id = Bits(pattern)
+    fragment = Bits.from_zeros(offset) + bad_id if offset else bad_id
+    reader = Reader(fragment, pos=offset)
+    boundary = offset
+
+    # A failed preview is a definite failure state and leaves the confirmed cursor.
+    with pytest.raises(bitstring.ReadError):
+        reader.peek_value(B033_UE)
+    assert reader.pos == boundary
+
+    # Repeated previews and the subsequent real read from the same boundary agree.
+    with pytest.raises(bitstring.ReadError):
+        reader.peek_value(B033_UE)
+    with pytest.raises(bitstring.ReadError):
+        reader.read_value(B033_UE)
+    assert reader.pos == boundary
+
+    # A fresh handle re-reading from the original boundary reaches the same point.
+    fresh = Reader(fragment, pos=offset)
+    with pytest.raises(bitstring.ReadError):
+        fresh.read_value(B033_UE)
+    assert fresh.pos == offset
+
+
+def test_b033_failed_preview_does_not_consume_independent_records():
+    bad_record = Bits("0b0001")
+    good_record = _b033_record(42, 0x7E)
+
+    # An archive is a collection of independently framed records. The bad record's
+    # failure must not touch the next record's data or its own confirmed boundary.
+    bad_reader = Reader(bad_record)
+    with pytest.raises(bitstring.ReadError):
+        bad_reader.peek_value(B033_UE)
+    assert bad_reader.pos == 0
+    with pytest.raises(bitstring.ReadError):
+        bad_reader.read_value(B033_UE)
+    assert bad_reader.pos == 0
+
+    good_reader = Reader(good_record)
+    assert good_reader.read_value(B033_UE) == 42
+    assert good_reader.read_value("u8") == 0x7E
+    assert good_reader.at_end
+
+
+def test_b033_concatenated_healthy_records_then_terminal_truncation():
+    archive = (_b033_record(0, 1)
+               + _b033_record(7, 2)
+               + _b033_record(1000, 3)
+               + Bits("0b0001"))
+    reader = Reader(archive)
+
+    assert (reader.read_value(B033_UE), reader.read_value("u8")) == (0, 1)
+    assert (reader.read_value(B033_UE), reader.read_value("u8")) == (7, 2)
+    assert (reader.read_value(B033_UE), reader.read_value("u8")) == (1000, 3)
+
+    boundary = reader.pos
+    assert reader.remaining == 4
+    with pytest.raises(bitstring.ReadError):
+        reader.peek_value(B033_UE)
+    assert reader.pos == boundary
+    with pytest.raises(bitstring.ReadError):
+        reader.read_value(B033_UE)
+    assert reader.pos == boundary
+    assert reader.remaining == 4
+
+
+def test_b033_preview_then_consume_sweep_keeps_every_field():
+    records = [_b033_record(uid, amp) for uid, amp in [
+        (0, 0), (0, 255), (1, 1), (7, 9), (12, 200), (1000, 123), (10**6, 7)]]
+    archive = Bits.from_joined(records)
+    reader = Reader(archive)
+    for uid, amplitude in [(0, 0), (0, 255), (1, 1), (7, 9), (12, 200), (1000, 123), (10**6, 7)]:
+        assert reader.peek_value(B033_UE) == uid
+        assert reader.read_value(B033_UE) == uid
+        assert reader.read_value("u8") == amplitude
+    assert reader.at_end
+    assert reader.pos == len(archive)
+
+
+def test_b033_five_thousand_mixed_samples_are_correct_with_bounded_work():
+    import tracemalloc
+
+    sample_count = 5000
+    healthy = 0
+    incomplete = 0
+    digest = 0
+    tracemalloc.start()
+    try:
+        for index in range(sample_count):
+            kind = index % 10
+            if kind < 8:
+                uid = [0, 1, 2, 3, 7, 8, 15, 16][kind]
+                amplitude = (index * 13) & 0xFF
+                record = _b033_record(uid, amplitude)
+                reader = Reader(record)
+                assert reader.peek_value(B033_UE) == uid
+                assert reader.read_value(B033_UE) == uid
+                assert reader.read_value("u8") == amplitude
+                digest = (digest * 1_000_003 + uid * 256 + amplitude) & 0xFFFFFFFFFFFFFFFF
+                healthy += 1
+            else:
+                reader = Reader(Bits("0b0001"))
+                with pytest.raises(bitstring.ReadError):
+                    reader.peek_value(B033_UE)
+                assert reader.pos == 0
+                incomplete += 1
+        _, traced_peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert healthy == 4000
+    assert incomplete == 1000
+    assert digest == 0xBEBC9C4BE3F417D0
+    # The per-record loop must not retain the sample corpus: the Python-level
+    # allocation high-water mark stays far below the 12 MiB RSS budget.
+    assert traced_peak < 2 * 1024 * 1024
+
+
+def test_b033_bookmarked_preview_of_segmented_code_rolls_back():
+    # A generic segmented variable-length id built from fixed-width segments:
+    # each segment is one continuation bit followed by 7 payload bits, and the
+    # final segment has continuation 0. A speculative multi-segment preview is
+    # wrapped in bookmark() so a missing final segment leaves the confirmed cursor.
+    def encode_segments(value):
+        chunks = []
+        while True:
+            low = value & 0x7F
+            value >>= 7
+            if value:
+                chunks.append(Bits("0b1") + Bits(uint=low, length=7))
+            else:
+                chunks.append(Bits("0b0") + Bits(uint=low, length=7))
+                break
+        return Bits.from_joined(chunks)
+
+    def preview_segmented_id(reader):
+        with reader.bookmark():
+            result = 0
+            shift = 0
+            while True:
+                continuation = reader.read_bits(1).u
+                payload = reader.read_bits(7).u
+                result |= payload << shift
+                shift += 7
+                if not continuation:
+                    return result
+
+    good = encode_segments(0)          # legal zero id: one segment, continuation 0
+    reader = Reader(good)
+    assert preview_segmented_id(reader) == 0
+    assert reader.pos == 0              # the bookmarked preview restored the cursor
+    assert reader.read_bits(8) == good  # the real read from the boundary gets it all
+
+    positive = encode_segments(123456)
+    reader = Reader(positive)
+    assert preview_segmented_id(reader) == 123456
+    assert reader.pos == 0
+    assert reader.read_bits(len(positive)) == positive
+
+    truncated = encode_segments(123456)[:-3]  # cut part of the final segment
+    reader = Reader(truncated)
+    with pytest.raises(bitstring.ReadError):
+        preview_segmented_id(reader)
+    assert reader.pos == 0
+    # Re-reading from the original boundary reproduces the same failure.
+    with pytest.raises(bitstring.ReadError):
+        preview_segmented_id(reader)
+    assert reader.pos == 0

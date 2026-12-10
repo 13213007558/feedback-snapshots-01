@@ -59,6 +59,13 @@ This is a bug fix release, with several minor edge cases fixed.
   NumPy integer arrays.
 * Fixed `Array.from_file(..., n=...)` reporting premature EOF after a short read
   from a binary stream that still has more data.
+* `Reader.peek_value()` and `Reader.peek_bits()` now state and lock the
+  speculative-cursor contract in their docs: the position is restored on both
+  success and failure, so a failed preview of a truncated variable-length code
+  (such as `ue`/`se`) leaves the confirmed cursor at its original bit boundary
+  and a subsequent read from that boundary reproduces the failure. The
+  `ReadError` raised for an invalid variable-length code now chains the
+  underlying end-of-data error, keeping the precise boundary reason available.
 
 #### Performance
 

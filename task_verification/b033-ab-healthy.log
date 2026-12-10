@@ -1,0 +1,25 @@
+$ .venv/bin/python benchmarks/b033_preview_stability.py ab --healthy-only --rounds 7 --n 5000
+workload            : healthy-only (5000 samples)
+current interpreter : /Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/jobs/77735/workspace/.venv/bin/python
+baseline interpreter: /Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/preparation/sources/scott-griffiths--bitstring/.venv/bin/python
+  round=1 current tps= 194400.3 rss= 25088.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/jobs/77735/workspace/bitstring/__init__.py
+  round=1 seed    tps= 193694.9 rss= 25408.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/preparation/sources/scott-griffiths--bitstring/bitstring/__init__.py
+  round=2 seed    tps= 198635.4 rss= 25472.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/preparation/sources/scott-griffiths--bitstring/bitstring/__init__.py
+  round=2 current tps= 197554.3 rss= 25200.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/jobs/77735/workspace/bitstring/__init__.py
+  round=3 current tps= 198014.2 rss= 25440.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/jobs/77735/workspace/bitstring/__init__.py
+  round=3 seed    tps= 196005.1 rss= 25376.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/preparation/sources/scott-griffiths--bitstring/bitstring/__init__.py
+  round=4 seed    tps= 198829.9 rss= 25184.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/preparation/sources/scott-griffiths--bitstring/bitstring/__init__.py
+  round=4 current tps= 199206.8 rss= 25232.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/jobs/77735/workspace/bitstring/__init__.py
+  round=5 current tps= 196393.2 rss= 25280.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/jobs/77735/workspace/bitstring/__init__.py
+  round=5 seed    tps= 192811.4 rss= 25264.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/preparation/sources/scott-griffiths--bitstring/bitstring/__init__.py
+  round=6 seed    tps= 198962.1 rss= 25392.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/preparation/sources/scott-griffiths--bitstring/bitstring/__init__.py
+  round=6 current tps= 200896.3 rss= 25392.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/jobs/77735/workspace/bitstring/__init__.py
+  round=7 current tps= 200417.9 rss= 25232.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/jobs/77735/workspace/bitstring/__init__.py
+  round=7 seed    tps= 195657.1 rss= 25376.0KiB bitstring=/Users/apple/Documents/用户反馈项目/run-control/launch-20261211-0000-system-storage/preparation/sources/scott-griffiths--bitstring/bitstring/__init__.py
+
+A/B summary (median of 7 alternating rounds):
+  healthy throughput current=198014.2/s seed=196005.1/s retention=101.025% (gate >= 90%)
+  current import-only RSS=24992.0KiB, workload peak median=25232.0KiB, extra=240.0KiB (gate <= 12288KiB = 12 MiB)
+  seed     import-only RSS=24976.0KiB, workload peak median=25376.0KiB
+RESULT: PERF GATES PASSED
+exit=0

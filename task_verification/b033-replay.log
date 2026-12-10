@@ -1,0 +1,10 @@
+$ .venv/bin/python benchmarks/b033_preview_stability.py check
+group 1: true zero and complete positive ids at two alignments
+group 2: confirmed-incomplete codes keep the clear boundary
+group 3: independent records and a healthy prefix + terminal truncation
+group 4: 5000 mixed small samples (4/5 healthy-ish, 1/5 truncated)
+
+replay checks=157 failures=0
+mixed batch: {"count": 5000, "digest": "bebc9c4be3f417d0", "healthy": 4000, "incomplete": 1000, "peak_rss_kib": 25440.0, "seconds": 0.017945416002476122, "throughput_per_s": 278622.68555435527}
+RESULT: ALL ACCEPTANCE CHECKS PASSED
+exit=0

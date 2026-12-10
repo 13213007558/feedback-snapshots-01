@@ -1,0 +1,3 @@
+$ .venv/bin/python -m pytest tests/test_reader.py -k b033 -q
+...................................                                      [100%]
+35 passed, 48 deselected in 0.28s

@@ -359,7 +359,14 @@ class Reader:
         return array
 
     def peek_value(self, dtype: str | Dtype, /) -> int | float | str | Bits | bool | bytes | None:
-        """As read_value(), but leave the position unchanged."""
+        """As read_value(), but leave the position unchanged.
+
+        The read is speculative: the cursor is restored to where it was before
+        the call whether the interpretation succeeds or raises, so a failed
+        preview of a truncated variable-length value never advances the
+        confirmed cursor. The same boundary can then be re-read with
+        read_value() or another peek.
+        """
         pos = self._pos
         try:
             return self.read_value(dtype)
@@ -367,7 +374,11 @@ class Reader:
             self._pos = pos
 
     def peek_bits(self, n: int, /) -> Bits:
-        """As read_bits(), but leave the position unchanged."""
+        """As read_bits(), but leave the position unchanged.
+
+        As with peek_value(), the cursor is restored on both success and
+        failure; a short read raises ReadError without moving the position.
+        """
         pos = self._pos
         try:
             return self.read_bits(n)
