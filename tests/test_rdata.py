@@ -24,6 +24,7 @@ import struct
 import unittest
 
 import dns.exception
+import dns.edns
 import dns.message
 import dns.name
 import dns.rdata
@@ -706,6 +707,39 @@ class RdataTestCase(unittest.TestCase):
         with self.assertRaises(dns.exception.FormError):
             parser = dns.wire.Parser(bytes.fromhex("f00100030000"))
             OPT.from_wire_parser(4096, dns.rdatatype.OPT, parser)
+
+    def test_opt_truncated_option_length(self):
+        # A PADDING option declares 10 bytes but only 6 remain inside the
+        # OPT rdata; the trailing bytes belong to the next option.  The
+        # declared length must not reach into that next option.
+        def wire_option(otype, data):
+            return struct.pack("!HH", otype, len(data)) + data
+
+        rdata = (
+            struct.pack("!HH", dns.edns.OptionType.PADDING, 10)
+            + b"\x00" * 6
+            + wire_option(dns.edns.OptionType.NSID, b"abcd")
+        )
+        with self.assertRaises(dns.exception.FormError):
+            OPT.from_wire_parser(4096, dns.rdatatype.OPT, dns.wire.Parser(rdata))
+        # The same shortage at the very end of the rdata is also rejected.
+        truncated = struct.pack("!HH", dns.edns.OptionType.PADDING, 10) + b"\x00" * 6
+        with self.assertRaises(dns.exception.FormError):
+            OPT.from_wire_parser(4096, dns.rdatatype.OPT, dns.wire.Parser(truncated))
+
+    def test_opt_options_keep_their_bytes(self):
+        # Healthy adjacent options still parse independently and retain their
+        # own length and bytes; the bounds check does not change them.
+        def wire_option(otype, data):
+            return struct.pack("!HH", otype, len(data)) + data
+
+        rdata = wire_option(dns.edns.OptionType.PADDING, b"\x00" * 6) + wire_option(
+            dns.edns.OptionType.NSID, b"abcd"
+        )
+        opt = OPT.from_wire_parser(4096, dns.rdatatype.OPT, dns.wire.Parser(rdata))
+        self.assertEqual([o.otype for o in opt.options], [12, 3])
+        self.assertEqual(opt.options[0].to_generic().data, b"\x00" * 6)
+        self.assertEqual(opt.options[1].to_generic().data, b"abcd")
 
     def test_from_wire_parser(self):
         wire = bytes.fromhex("01020304")

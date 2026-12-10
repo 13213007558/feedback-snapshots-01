@@ -24,6 +24,7 @@ import struct
 from typing import Any, Self
 
 import dns.enum
+import dns.exception
 import dns.inet
 import dns.ipv4
 import dns.ipv6
@@ -741,6 +742,11 @@ def option_from_wire(
     :rtype: :py:class:`dns.edns.Option`
     """
     parser = dns.wire.Parser(wire, current)
+    if olen > parser.remaining():
+        # The declared option length runs past the wire bytes the caller
+        # gave us, i.e. the option was truncated.  Fail here instead of
+        # slicing beyond the option into unrelated bytes of the buffer.
+        raise dns.exception.FormError
     with parser.restrict_to(olen):
         return option_from_wire_parser(otype, parser)
 

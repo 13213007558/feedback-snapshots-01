@@ -35,6 +35,19 @@ class OptionTestCase(unittest.TestCase):
         self.assertEqual(dns.edns.option_from_wire(3, data, 0, len(data)), opt)
         self.assertEqual(str(opt), "Generic 3")
 
+    def testOption_from_wire_truncated(self):
+        # The option declares 10 bytes but the wire only supplies 6 after
+        # the current offset; this must fail rather than reading beyond the
+        # provided data.
+        wire = struct.pack("!HH", dns.edns.OptionType.PADDING, 10) + b"\x00" * 6
+        with self.assertRaises(dns.exception.FormError):
+            dns.edns.option_from_wire(dns.edns.OptionType.PADDING, wire, 4, 10)
+        # A non-zero current offset is honoured when the end is short.
+        with self.assertRaises(dns.exception.FormError):
+            dns.edns.option_from_wire(
+                dns.edns.OptionType.PADDING, b"\x00" * 4 + wire, 8, 10
+            )
+
     def testECSOption_prefix_length(self):
         opt = dns.edns.ECSOption("1.2.255.33", 20)
         io = BytesIO()

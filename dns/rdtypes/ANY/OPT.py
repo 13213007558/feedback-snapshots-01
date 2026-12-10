@@ -67,6 +67,14 @@ class OPT(dns.rdata.Rdata):
         options = []
         while parser.remaining() > 0:
             otype, olen = parser.get_struct("!HH")
+            # Verify the option's declared length fits inside the OPT rdata
+            # before restricting the parser to it.  Without this check a
+            # truncated final option (e.g. a PADDING option whose data was cut
+            # short in an offline capture) would have its declared length
+            # reach into whatever follows the OPT rdata, letting the option
+            # consume bytes of the next record instead of failing.
+            if olen > parser.remaining():
+                raise dns.exception.FormError
             with parser.restrict_to(olen):
                 opt = dns.edns.option_from_wire_parser(otype, parser)
             options.append(opt)
