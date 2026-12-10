@@ -19,6 +19,7 @@ APSW |version| documentation
    cursor
    blob
    backup
+   consistent-backup
    example-json
    jsonb
    example-fts

@@ -11195,6 +11195,7 @@ from .jsonb import *
 from .carray import *
 from .aiotest import *
 from .extratest import *
+from .consistentbackup import *
 
 if __name__ == "__main__":
     setup()
