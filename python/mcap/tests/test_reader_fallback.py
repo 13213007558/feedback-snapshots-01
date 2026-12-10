@@ -5,8 +5,8 @@ from typing import Any, List, Optional, Tuple
 
 import pytest
 
-from mcap.exceptions import EndOfFile, RecordLengthLimitExceeded
-from mcap.reader import SeekingReader
+from mcap.exceptions import EndOfFile, RecordLengthLimitExceeded, TruncatedRecord
+from mcap.reader import NonSeekingReader, SeekingReader
 from mcap.stream_reader import MAGIC_SIZE, CRCValidationError
 from mcap.writer import CompressionType, IndexType, Writer
 
@@ -215,3 +215,109 @@ def test_attachments_and_metadata_absent_in_statistics_skip_the_scan():
     assert list(reader.iter_metadata()) == []
     # Statistics report zero attachments and metadata, so the file is not scanned again.
     assert stream.tell() == position
+
+
+def _write_metadata_then_messages(chunked: bool = False) -> bytes:
+    """A file whose data section opens with the device metadata, then messages."""
+    out = BytesIO()
+    writer = Writer(
+        out,
+        compression=CompressionType.NONE,
+        use_chunking=chunked,
+        index_types=IndexType.ALL,
+    )
+    writer.start(profile="device", library="test")
+    writer.add_metadata("device", {"serial": "abc", "model": "x"})
+    channel = writer.register_channel("/t", "raw", 0)
+    for i in range(4):
+        writer.add_message(channel, log_time=i, data=b"MSG%02d" % i, publish_time=i)
+    writer.finish()
+    return out.getvalue()
+
+
+def test_metadata_is_readable_even_when_the_message_after_it_is_cut_short():
+    data = _write_metadata_then_messages()
+    cut = data.rfind(b"MSG03") + 3
+    results = []
+    with pytest.raises(TruncatedRecord):
+        for metadata in NonSeekingReader(BytesIO(data[:cut])).iter_metadata():
+            results.append(metadata.name)
+    assert results == ["device"]
+
+
+def test_segmented_pipe_does_not_close_a_healthy_stream_early():
+    """The same bytes split into arbitrary segments must read identically.
+
+    A short read is treated as "wait for more", never as the end, so the metadata and every
+    message are seen no matter where the segment boundaries fall.
+    """
+    from mcap.stream_reader import StreamReader
+
+    data = _write_metadata_then_messages()
+
+    class Segmented:
+        def __init__(self, blob: bytes, size: int) -> None:
+            self._blob = blob
+            self._pos = 0
+            self._size = size
+
+        def read(self, size: int = -1) -> bytes:
+            if size is None or size < 0:
+                size = self._size
+            size = min(size, self._size, len(self._blob) - self._pos)
+            if size <= 0:
+                return b""
+            out = self._blob[self._pos : self._pos + size]
+            self._pos += size
+            return out
+
+        def seekable(self) -> bool:
+            return False
+
+    expected = [type(r).__name__ for r in StreamReader(BytesIO(data)).records]
+    for size in (1, 5, 9, 17, 64):
+        actual = [
+            type(r).__name__ for r in StreamReader(Segmented(data, size)).records
+        ]
+        assert actual == expected, size
+
+
+def test_non_seeking_messages_survive_a_later_truncation():
+    """Messages already read are not withdrawn when the data after them is cut short."""
+    data = _write_metadata_then_messages()
+    cut = data.rfind(b"MSG03") + 3
+
+    for log_time_order in (False, True):
+        seen = []
+        with pytest.raises(EndOfFile):
+            for _, _, message in NonSeekingReader(BytesIO(data[:cut])).iter_messages(
+                log_time_order=log_time_order
+            ):
+                seen.append(message.log_time)
+        assert seen == [0, 1, 2], log_time_order
+
+
+def test_need_more_data_is_not_end_of_file():
+    """A non-blocking source with nothing ready is neither a clean end nor a truncation."""
+    from mcap.exceptions import NeedMoreData
+    from mcap.stream_reader import StreamReader
+
+    class NonBlocking:
+        def __init__(self, data: bytes) -> None:
+            self._data = data
+            self._pos = 0
+
+        def read(self, size: int = -1) -> bytes:
+            if self._pos >= len(self._data):
+                raise BlockingIOError()
+            end = len(self._data) if size is None or size < 0 else self._pos + size
+            out = self._data[self._pos : end]
+            self._pos += len(out)
+            return out
+
+        def seekable(self) -> bool:
+            return False
+
+    data = _write_metadata_then_messages()
+    with pytest.raises(NeedMoreData):
+        list(StreamReader(NonBlocking(data[:20])).records)

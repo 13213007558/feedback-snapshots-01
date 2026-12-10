@@ -624,6 +624,14 @@ class SeekingReader(McapReader):
 class NonSeekingReader(McapReader):
     """an McapReader for reading out of non-seekable data sources, such as a pipe or socket.
 
+    A short read means the rest of the bytes have not arrived yet, not that the stream
+    ended, so a segment boundary never changes which records are read. Records already
+    returned are final: if the input later turns out to be truncated, the failure is
+    raised after them rather than withdrawing them. The end of the input is classified as
+    :class:`~mcap.exceptions.TruncatedRecord` (stopped inside a record) or
+    :class:`~mcap.exceptions.TruncatedFile` (stopped at a record boundary), both of which
+    derive from :class:`~mcap.exceptions.EndOfFile`.
+
     :param stream: a file-like object for reading the source data from.
     :param validate_crcs: if ``True``, will validate chunk and data section CRC values.
     :param decoder_factories: An iterable of :py:class:`~mcap.decoder.DecoderFactory`
@@ -703,14 +711,26 @@ class NonSeekingReader(McapReader):
                 raise ValueError("reverse is only valid with log_time_order=True")
             yield from self._iter_messages_internal(topics, starting_at, ending_before)
         else:
-            messages = list(
-                self._iter_messages_internal(topics, starting_at, ending_before)
-            )
+            # Log-time order has to buffer before it can yield, so a truncation partway through
+            # would otherwise throw away every message already read. Yield the confirmed,
+            # sorted messages first and only then surface the error, so a caller iterating a
+            # damaged stream keeps what arrived intact.
+            messages: List[Tuple[Optional[Schema], Channel, Message]] = []
+            failure: Optional[BaseException] = None
+            try:
+                for item in self._iter_messages_internal(
+                    topics, starting_at, ending_before
+                ):
+                    messages.append(item)
+            except EndOfFile as exc:
+                failure = exc
             messages.sort(key=lambda tup: tup[2].log_time)
             if reverse:
                 # Reverse the stable sort so tied messages mirror the forward order.
                 messages.reverse()
             yield from messages
+            if failure is not None:
+                raise failure
 
     def _iter_messages_internal(
         self,
