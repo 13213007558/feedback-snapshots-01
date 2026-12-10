@@ -94,5 +94,58 @@ describe HexaPDF::Content::Parser do
     it "fails if neither a processor object or a block is provided" do
       assert_raises(ArgumentError) { @parser.parse("test") }
     end
+
+    it "raises a locatable error when the stream ends with operands but no operator" do
+      error = assert_raises(HexaPDF::MalformedPDFError) do
+        @parser.parse("q 10 20", @processor)
+      end
+      assert_match(/middle of a drawing command/, error.message)
+      assert_equal(7, error.pos)
+    end
+
+    it "raises when an array is not closed at end of stream" do
+      error = assert_raises(HexaPDF::MalformedPDFError) do
+        @parser.parse("q [1 2", @processor)
+      end
+      assert_match(/Unclosed array/, error.message)
+    end
+
+    it "accepts a clean end right after a complete operator" do
+      @parser.parse("q Q\n", @processor)
+      assert_equal([[:save_graphics_state], [:restore_graphics_state]], @processor.recorded_ops)
+    end
+
+    it "tracks the start offset of the dispatched operator" do
+      positions = []
+      @parser.parse("q\n2 w\n") do |operator, _operands|
+        positions << [operator, @parser.operator_position]
+      end
+      assert_equal([[:q, 0], [:w, 4]], positions)
+    end
+
+    it "validates operator names in strict mode" do
+      assert_raises(HexaPDF::MalformedPDFError) do
+        @parser.parse("10 10 100 100 r", @processor, strict: true)
+      end
+      @parser.parse("q Q", @processor, strict: true)
+      assert_equal([[:save_graphics_state], [:restore_graphics_state]], @processor.recorded_ops)
+    end
+
+    it "dispatches unknown operator names in permissive mode for custom handling" do
+      recorded = []
+      @parser.parse("10 10 100 100 r") do |operator, operands|
+        recorded << [operator, operands.dup]
+      end
+      assert_equal([[:r, [10, 10, 100, 100]]], recorded)
+    end
+
+    it "supports the strict keyword on the class-level parse method" do
+      assert_raises(HexaPDF::MalformedPDFError) do
+        HexaPDF::Content::Parser.parse("bogus", strict: true) { |_op, _params| }
+      end
+      ops = []
+      HexaPDF::Content::Parser.parse("q Q", strict: true) { |op, _params| ops << op }
+      assert_equal(%i[q Q], ops)
+    end
   end
 end

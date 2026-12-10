@@ -388,11 +388,31 @@ module HexaPDF
 
       # Processes the content streams associated with the page with the given processor object.
       #
+      # The processor's graphics state is reset to the default state before parsing the page so
+      # that a processor instance reused across pages cannot inherit parameters from a previous
+      # page. Within one page, all content streams are parsed as one logical stream and state
+      # carries across segment boundaries as usual.
+      #
       # See: HexaPDF::Content::Processor
       def process_contents(processor)
         self[:Resources] = {} if self[:Resources].nil?
+        processor.reset_graphics_state! if processor.respond_to?(:reset_graphics_state!)
         processor.resources = self[:Resources]
         Content::Parser.parse(contents, processor)
+      end
+
+      # Audits the page's content streams into ordered, attributed drawing records.
+      #
+      # Returns a HexaPDF::Content::PageAudit containing the confirmed records and, if the content
+      # is truncated or otherwise invalid, a locatable HexaPDF::Content::ParseError identifying the
+      # affected page and content segment. Each audit uses a fresh graphics state so that state
+      # from other pages can never leak into the records.
+      #
+      # The +options+ are passed to HexaPDF::Content::Auditor.audit_page.
+      #
+      # See: HexaPDF::Content::Auditor
+      def audit_contents(**options)
+        Content::Auditor.audit_page(self, page_index: index, **options)
       end
 
       # Extracts the layouted text from the page.

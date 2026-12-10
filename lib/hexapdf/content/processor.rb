@@ -355,6 +355,18 @@ module HexaPDF
         @resources = res
       end
 
+      # Resets the graphics state and current graphics object to their initial values.
+      #
+      # This is called at the start of processing a page so that reusing the same Processor
+      # instance for several pages cannot carry graphics parameters (like line width, color or
+      # the graphics-state stack) from one page into the next. Content streams of a single page
+      # are still processed as one logical stream, so state changes across the page's segments
+      # are retained as required by the PDF specification.
+      def reset_graphics_state!
+        @graphics_state = GraphicsState.new
+        @graphics_object = :none
+      end
+
       # Processes the operator with the given operands.
       #
       # The operator is first processed with an operator implementation (if any) to ensure correct

@@ -38,6 +38,7 @@ require 'cmdparse'
 require 'hexapdf/cli/info'
 require 'hexapdf/cli/files'
 require 'hexapdf/cli/inspect'
+require 'hexapdf/cli/audit'
 require 'hexapdf/cli/modify'
 require 'hexapdf/cli/merge'
 require 'hexapdf/cli/optimize'
@@ -116,6 +117,7 @@ module HexaPDF
         add_command(HexaPDF::CLI::Files.new)
         add_command(HexaPDF::CLI::Images.new)
         add_command(HexaPDF::CLI::Inspect.new)
+        add_command(HexaPDF::CLI::Audit.new)
         add_command(HexaPDF::CLI::Modify.new)
         add_command(HexaPDF::CLI::Optimize.new)
         add_command(HexaPDF::CLI::Merge.new)

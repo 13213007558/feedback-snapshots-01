@@ -222,6 +222,48 @@ automatically done if an input file name is the same as the output file name. No
 `--force` has to be used in this case.
 
 
+### audit
+
+Synopsis: `audit` [`OPTIONS`] *PDF*
+
+Audits the content streams of the selected pages and prints the ordered drawing records, i.e. the
+parsed operators together with their operands and their attribution to the page and content stream
+segment. Operators that do not produce visible output (like `q`, `Q`, `w`, `d`, `gs` or `n`) are
+included as well, together with a snapshot of the graphics state after applying the operator.
+
+A page whose content stream is truncated in the middle of a drawing command or contains an invalid
+operator is reported with a locatable error naming the affected page and content segment; the
+records confirmed before the problem are still printed. A damaged page does not affect the other
+pages. The command exits with status `1` if at least one selected page could not be audited
+completely.
+
+`-p` *PAGES*, `--pages` *PAGES*
+
+: The pages to audit using the standard page specification (default: all pages).
+
+`--[no-]state`
+
+: Include a graphics-state snapshot with every text record (default: enabled for the text format).
+
+`--format` *FORMAT*
+
+: Output format: `text` (default, streamed record by record) or `json` (structured report).
+
+`-P` *PASSWORD*, `--password` *PASSWORD*
+
+: The password for decryption. Use `-` for reading from standard input.
+
+Examples:
+
+* `hexapdf audit input.pdf`
+
+  Streams the drawing records of all pages.
+
+* `hexapdf audit input.pdf --pages 2-3 --format json`
+
+  Prints the structured audit report for pages 2 and 3.
+
+
 ### batch
 
 Synopsis: `batch` *COMMAND* *FILES...*

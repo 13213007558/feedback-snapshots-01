@@ -161,9 +161,16 @@ module HexaPDF
     class Parser
 
       # Creates a new Parser object and calls #parse.
-      def self.parse(contents, processor = nil, &block)
-        new.parse(contents, processor, &block)
+      def self.parse(contents, processor = nil, strict: false, &block)
+        new.parse(contents, processor, strict: strict, &block)
       end
+
+      # The byte offset in the parsed content string where the operator token that is currently
+      # dispatched (or was dispatched last) starts.
+      #
+      # This allows audit/recording code to associate a processed operator with its exact source
+      # location. The value is +nil+ before the first operator is dispatched.
+      attr_reader :operator_position
 
       # Parses the contents and calls the processor object or the given block for each parsed
       # operator.
@@ -173,22 +180,50 @@ module HexaPDF
       #
       # Note: The parameters array is reused for each processed operator, so duplicate it if
       # necessary.
-      def parse(contents, processor = nil, &block) #:yields: object, params
+      #
+      # When the end of the content is reached while operands are still waiting for their operator
+      # (i.e. the content stream is truncated in the middle of a drawing command), a
+      # HexaPDF::MalformedPDFError is raised instead of silently discarding the incomplete
+      # command. The same applies to other incomplete constructs like unclosed arrays or strings.
+      #
+      # If +strict+ is set to +true+, an unknown operator name (for example a keyword that was cut
+      # at a stream boundary) also raises a HexaPDF::MalformedPDFError. In the default permissive
+      # mode such operators are dispatched like any other operator so that custom processors can
+      # handle them.
+      def parse(contents, processor = nil, strict: false, &block) #:yields: object, params
         raise ArgumentError, "Argument processor or block is needed" if processor.nil? && block.nil?
         if processor.nil?
           block.singleton_class.send(:alias_method, :process, :call)
           processor = block
         end
 
-        tokenizer = Tokenizer.new(contents, raise_on_eos: true)
+        tokenizer = Tokenizer.new(contents)
         params = []
+        @operator_position = nil
         loop do
           obj = tokenizer.next_object(allow_keyword: true)
+          if obj.equal?(Tokenizer::NO_MORE_TOKENS)
+            if params.empty?
+              break
+            end
+            raise HexaPDF::MalformedPDFError.new(
+              "Content stream ends in the middle of a drawing command: " \
+              "#{params.length} operand(s) (#{params.inspect}) without an operator name",
+              pos: tokenizer.pos)
+          end
+
           if obj.kind_of?(Tokenizer::Token)
+            operator = obj.to_sym
+            @operator_position = tokenizer.pos - obj.to_s.bytesize
+            if strict && !Processor::OPERATOR_MESSAGE_NAME_MAP.key?(operator)
+              raise HexaPDF::MalformedPDFError.new(
+                "Unknown content stream operator '#{obj}' (possibly a truncated operator name)",
+                pos: @operator_position)
+            end
             if obj == 'BI'
               params = parse_inline_image(tokenizer)
             end
-            processor.process(obj.to_sym, params)
+            processor.process(operator, params)
             params.clear
           else
             params << obj

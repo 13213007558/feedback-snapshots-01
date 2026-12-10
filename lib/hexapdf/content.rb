@@ -54,6 +54,10 @@ module HexaPDF
     autoload(:Operator, 'hexapdf/content/operator')
     autoload(:CanvasComposer, 'hexapdf/content/canvas_composer')
     autoload(:SmartTextExtractor, 'hexapdf/content/smart_text_extractor')
+    autoload(:Auditor, 'hexapdf/content/auditor')
+    autoload(:DrawingRecord, 'hexapdf/content/auditor')
+    autoload(:PageAudit, 'hexapdf/content/auditor')
+    autoload(:ParseError, 'hexapdf/content/auditor')
 
   end
 
