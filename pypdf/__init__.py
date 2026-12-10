@@ -11,6 +11,15 @@ from ._configuration import Configuration, apply_configuration, get_configuratio
 from ._crypt_providers import crypt_provider
 from ._doc_common import DocumentInformation
 from ._encryption import PasswordType
+from ._image_inventory import (
+    ImageInventoryEntry,
+    ImageInventoryError,
+    ImageInventoryIssue,
+    ImageInventoryReport,
+    inventory_document_images,
+    inventory_page_images,
+    iter_page_image_inventories,
+)
 from ._page import PageObject, Transformation
 from ._reader import PdfReader
 from ._text_extraction import mult
@@ -34,6 +43,10 @@ _debug_versions = (
 __all__ = [
     "Configuration",
     "DocumentInformation",
+    "ImageInventoryEntry",
+    "ImageInventoryError",
+    "ImageInventoryIssue",
+    "ImageInventoryReport",
     "ImageType",
     "ObjectDeletionFlag",
     "PageObject",
@@ -47,6 +60,9 @@ __all__ = [
     "_debug_versions",
     "apply_configuration",
     "get_configuration",
+    "inventory_document_images",
+    "inventory_page_images",
+    "iter_page_image_inventories",
     "mult",
     "overwrite_configuration",
     "parse_filename_page_ranges",

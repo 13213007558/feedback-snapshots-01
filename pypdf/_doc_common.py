@@ -35,10 +35,14 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
 from functools import partial
 from typing import (
+    TYPE_CHECKING,
     Any,
     NamedTuple,
     cast,
 )
+
+if TYPE_CHECKING:
+    from ._image_inventory import ImageInventoryReport
 
 from ._configuration import get_configuration
 from ._encryption import Encryption
@@ -1331,6 +1335,52 @@ class PdfDocCommon(ABC):
 
         """
         return _VirtualList(self.get_num_pages, self.get_page)
+
+    def image_inventory(
+        self,
+        *,
+        verify_content: bool = True,
+        digest_algorithm: str = "sha256",
+        strict: bool = False,
+        release_cached_objects: bool = True,
+    ) -> "ImageInventoryReport":
+        """
+        Inventory every image in the document with stable per-page attribution.
+
+        This walks the page tree in its stable order and uses the same
+        per-page accounting core as :meth:`PageObject.image_inventory()
+        <pypdf._page.PageObject.image_inventory>`. The returned report therefore
+        gives the same digest and attribution for a resource as a per-page
+        query, independent of the order in which pages are opened.
+
+        Only resources whose attribution and content are both determinable are
+        present in ``report.entries``; broken or missing page references are
+        collected in ``report.issues`` with the page number and exact
+        reference chain. Healthy resources inherited from a page-tree parent
+        are retained and marked as inherited.
+
+        Args:
+            verify_content: Decode and hash every reachable image.
+            digest_algorithm: Hash algorithm for the content summary.
+            strict: Raise
+                :class:`~pypdf._image_inventory.ImageInventoryError` if any
+                reference is broken.
+            release_cached_objects: Release resolved image objects from the
+                reader cache after summarizing each image, keeping the extra
+                memory of a large one-pass inventory bounded.
+
+        Returns:
+            The combined :class:`~pypdf._image_inventory.ImageInventoryReport`.
+        """
+        from ._image_inventory import inventory_document_images  # noqa: PLC0415
+
+        return inventory_document_images(
+            self,
+            verify_content=verify_content,
+            digest_algorithm=digest_algorithm,
+            strict=strict,
+            release_cached_objects=release_cached_objects,
+        )
 
     @property
     def page_labels(self) -> list[str]:

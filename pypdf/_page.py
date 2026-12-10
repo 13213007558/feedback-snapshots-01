@@ -37,12 +37,16 @@ from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from typing import (
+    TYPE_CHECKING,
     Any,
     Literal,
     NoReturn,
     cast,
     overload,
 )
+
+if TYPE_CHECKING:
+    from ._image_inventory import ImageInventoryReport
 
 from ._configuration import get_configuration
 from ._protocols import PdfCommonDocProtocol
@@ -912,6 +916,55 @@ class PageObject(DictionaryObject):
 
         """
         return VirtualListImages(self._get_ids_image, self._get_image)
+
+    def image_inventory(
+        self,
+        *,
+        verify_content: bool = True,
+        digest_algorithm: str = "sha256",
+        strict: bool = False,
+        release_cached_objects: bool = False,
+    ) -> "ImageInventoryReport":
+        """
+        Account for the images referenced by this page with stable attribution.
+
+        Unlike :attr:`images`, which is a lazy sequence of :class:`ImageFile`
+        objects, this returns an
+        :class:`~pypdf._image_inventory.ImageInventoryReport` where every
+        counted entry carries the stable page position, the resource-name
+        chain (including inherited ``/Resources``) and the image object
+        identifier plus a content digest. References that cannot be resolved
+        or decoded are returned as localized issues instead of being counted
+        or borrowed from another page.
+
+        The per-page result uses the same accounting core as
+        :meth:`PdfReader.image_inventory()<pypdf.PdfReader.image_inventory>`,
+        so the summary and attribution of a resource are identical in both
+        entry points.
+
+        Args:
+            verify_content: Decode and hash every reachable image.
+            digest_algorithm: Hash algorithm for the content summary.
+            strict: Raise
+                :class:`~pypdf._image_inventory.ImageInventoryError` when the
+                page has unresolved references.
+            release_cached_objects: Drop resolved image objects from the
+                reader cache after summarizing. Mainly useful for a one-pass
+                inventory of a large document.
+
+        Returns:
+            The page's :class:`~pypdf._image_inventory.ImageInventoryReport`.
+        """
+        from ._image_inventory import inventory_page_images  # noqa: PLC0415
+
+        return inventory_page_images(
+            self,
+            page_number=self.page_number,
+            verify_content=verify_content,
+            digest_algorithm=digest_algorithm,
+            strict=strict,
+            release_cached_objects=release_cached_objects,
+        )
 
     @property
     def inline_images(self) -> NoReturn:
