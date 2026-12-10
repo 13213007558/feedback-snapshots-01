@@ -2292,9 +2292,53 @@ apswvfsfile_xRead(sqlite3_file *file, void *bufout, int amount, sqlite3_int64 of
 
   if (py3buffer.len < amount)
   {
-    result = SQLITE_IOERR_SHORT_READ;
+    /* A short read is a legitimate end of file only when it delivered
+       every byte the file still contains from the requested offset.
+       SQLite treats SQLITE_IOERR_SHORT_READ as "no more data", zero fills
+       and carries on.  If bytes that do exist were not delivered - for
+       example a transient read layer failure - reporting end of file lets
+       WAL recovery stop at a partial frame and silently drop later
+       committed transactions, so it must be a hard I/O error instead.
+       A physically truncated file always satisfies this test because its
+       size is correspondingly smaller.  The file size is only queried on
+       this uncommon path, so normal full reads cost nothing extra. */
+    sqlite3_int64 filesize = -1;
+    int size_known = 0;
+    PyObject *sizeres = NULL;
+    PyObject *sizevargs[] = { NULL, apswfile->file };
+
+    sizeres = PyObject_VectorcallMethod(apst.xFileSize, sizevargs + 1, 1 | PY_VECTORCALL_ARGUMENTS_OFFSET, NULL);
+    if (sizeres)
+    {
+      if (PyLong_Check(sizeres))
+      {
+        filesize = PyLong_AsLongLong(sizeres);
+        size_known = !PyErr_Occurred();
+      }
+      Py_DECREF(sizeres);
+    }
+    /* Not knowing the size doesn't make the short read itself go away,
+       so don't let a failure here mask or replace it. */
+    PyErr_Clear();
+
     memset(bufout, 0, amount);
     memcpy(bufout, py3buffer.buf, py3buffer.len);
+
+    if (size_known && filesize >= 0 && offset >= 0)
+    {
+      sqlite3_int64 available = filesize > offset ? filesize - offset : 0;
+      if ((sqlite3_int64)py3buffer.len < available)
+      {
+        char *errmsg
+            = sqlite3_mprintf("xRead returned %d of %d bytes at offset %lld but the file is %lld bytes long",
+                              (int)py3buffer.len, amount, offset, filesize);
+        result = SQLITE_IOERR_READ;
+        make_exception_with_message(result, errmsg, -1);
+        sqlite3_free(errmsg);
+        goto finally;
+      }
+    }
+    result = SQLITE_IOERR_SHORT_READ;
   }
   else
   {
@@ -2320,8 +2364,15 @@ finally:
     an error. If you have the file open for non-blocking I/O or if
     signals happen then it is possible for the underlying operating
     system to do a partial read. You will need to request the
-    remaining data. Except for empty files SQLite considers short
-    reads to be a fatal error.
+    remaining data.
+
+    Returning fewer bytes than requested is only treated as end of
+    file when it delivered every byte the file still contains from
+    *offset*. A physically truncated file therefore keeps its existing
+    behaviour. If bytes that do exist were not delivered then APSW
+    reports a hard *SQLITE_IOERR* instead. This matters for WAL
+    recovery, which otherwise stops at a partial frame and silently
+    discards later committed transactions.
 
     :param amount: Number of bytes to read
     :param offset: Where to start reading.

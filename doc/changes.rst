@@ -13,6 +13,15 @@ APSW changes by version
 next
 ====
 
+Fixed short reads from a Python :meth:`VFSFile.xRead` that did not
+deliver bytes which still existed in the file being treated as a
+normal end of file.  SQLite zero fills and carries on, which in WAL
+recovery meant a partial frame stopped recovery and later committed
+transactions disappeared while the open was still reported as
+successful.  Such a read is now a hard :exc:`IOError`.  A physically
+truncated file, where the short read delivered everything that remains,
+keeps its existing end of file behaviour.
+
 Added :func:`apsw.ext.quote_name` and :func:`apsw.ext.quote_name_basic`
 for quoting identifiers, and updated all code to use them. (:issue:`647`)
 

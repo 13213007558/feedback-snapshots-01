@@ -5892,7 +5892,10 @@ finally:
   in size.
 
   `SQLITE_IOERR_SHORT_READ` will give a `False` value for the boolean,
-  and there is no way of knowing how much was read.
+  and there is no way of knowing how much was read.  A short read is
+  only valid when it delivered every byte the file still contains
+  from *offset*.  If bytes that do exist were not delivered then an
+  :exc:`IOError` is raised instead.  See :meth:`VFSFile.xRead`.
 
   Implemented using `SQLITE_FCNTL_FILE_POINTER` and `SQLITE_FCNTL_JOURNAL_POINTER`.
   Errors will usually be generic `SQLITE_ERROR` with no message.

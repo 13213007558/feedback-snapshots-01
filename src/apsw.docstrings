@@ -2721,7 +2721,10 @@
 "in size.\n" \
 "\n" \
 "`SQLITE_IOERR_SHORT_READ` will give a `False` value for the boolean,\n" \
-"and there is no way of knowing how much was read.\n" \
+"and there is no way of knowing how much was read.  A short read is\n" \
+"only valid when it delivered every byte the file still contains\n" \
+"from *offset*.  If bytes that do exist were not delivered then an\n" \
+":exc:`IOError` is raised instead.  See :meth:`VFSFile.xRead`.\n" \
 "\n" \
 "Implemented using `SQLITE_FCNTL_FILE_POINTER` and `SQLITE_FCNTL_JOURNAL_POINTER`.\n" \
 "Errors will usually be generic `SQLITE_ERROR` with no message.\n" \
@@ -4982,8 +4985,15 @@
 "an error. If you have the file open for non-blocking I/O or if\n" \
 "signals happen then it is possible for the underlying operating\n" \
 "system to do a partial read. You will need to request the\n" \
-"remaining data. Except for empty files SQLite considers short\n" \
-"reads to be a fatal error.\n" \
+"remaining data.\n" \
+"\n" \
+"Returning fewer bytes than requested is only treated as end of\n" \
+"file when it delivered every byte the file still contains from\n" \
+"*offset*. A physically truncated file therefore keeps its existing\n" \
+"behaviour. If bytes that do exist were not delivered then APSW\n" \
+"reports a hard *SQLITE_IOERR* instead. This matters for WAL\n" \
+"recovery, which otherwise stops at a partial frame and silently\n" \
+"discards later committed transactions.\n" \
 "\n" \
 ":param amount: Number of bytes to read\n" \
 ":param offset: Where to start reading.\n" 

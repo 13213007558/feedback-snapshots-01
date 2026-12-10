@@ -8113,6 +8113,148 @@ class APSW(unittest.TestCase):
         finally:
             apsw.connection_hooks.pop()
 
+    def testVFSRecoverShortRead(self):
+        "A short read inside a file is an error, not an early end of file"
+        if sys.platform == "emscripten":
+            return self.skipTest("emscripten has different behaviour")
+
+        # A Python xRead may return fewer bytes than requested.  SQLite
+        # treats SQLITE_IOERR_SHORT_READ as "no more data", zero fills, and
+        # carries on.  That is correct for a request past the end of the
+        # file, but if the request was entirely within the file then bytes
+        # that do exist were not delivered.  WAL recovery in particular
+        # stops at the first partial frame, so later committed transactions
+        # would disappear while the open was still reported as successful.
+        # The three states below must stay distinct: healthy, physical tail
+        # truncation, and a read layer short read.
+        with tempfile.TemporaryDirectory(prefix="apsw-vfs-shortread-") as dirname:
+            srcdir = pathlib.Path(dirname) / "src"
+            srcdir.mkdir()
+            dbname = str(srcdir / "recover.db")
+            db = apsw.Connection(dbname)
+            self.assertEqual(db.pragma("journal_mode", "wal"), "wal")
+            db.pragma("wal_autocheckpoint", 0)
+            db.execute("create table t(id integer primary key, payload text)")
+            for txn in range(12):
+                db.execute("begin")
+                for row in range(10):
+                    db.execute("insert into t values(?, ?)", (txn * 10 + row, "p" * 300))
+                db.execute("commit")
+            walname = dbname + "-wal"
+            with open(walname, "rb") as f:
+                header = f.read(32)
+            page_size = struct.unpack(">I", header[8:12])[0]
+            frame_size = page_size + 24
+            with open(walname, "rb") as f:
+                f.seek(32)
+                frames = (os.path.getsize(walname) - 32) // frame_size
+                commit_frames = []
+                for frame in range(1, frames + 1):
+                    f.seek(32 + (frame - 1) * frame_size)
+                    page_count = struct.unpack(">I", f.read(24)[4:8])[0]
+                    if page_count:
+                        commit_frames.append(frame)
+            expected_rows = list(db.execute("select count(*) from t"))[0][0]
+            rows_per_commit = 10
+            last_commit = commit_frames[-1]
+
+            def copy_database(dest):
+                dest.mkdir()
+                shutil.copyfile(dbname, dest / "recover.db")
+                shutil.copyfile(walname, dest / "recover.db-wal")
+
+            root = pathlib.Path(dirname)
+
+            # Take all three copies while the source is still open, so the
+            # original WAL is not checkpointed and removed on close.
+            healthy = root / "healthy"
+            copy_database(healthy)
+            tail = root / "tail"
+            copy_database(tail)
+            short = root / "short"
+            copy_database(short)
+            db.close()
+
+            # Healthy database: every committed row is visible.
+            con = apsw.Connection(str(healthy / "recover.db"))
+            self.assertEqual(list(con.execute("select count(*) from t"))[0][0], expected_rows)
+            con.close()
+
+            # Physically missing tail: the partial trailing frame is not a
+            # complete commit, so the last transaction is not confirmed.
+            with open(tail / "recover.db-wal", "r+b") as f:
+                f.truncate(32 + (last_commit - 1) * frame_size + frame_size // 2)
+            con = apsw.Connection(str(tail / "recover.db"))
+            got = list(con.execute("select count(*) from t"))[0][0]
+            self.assertEqual(got, expected_rows - rows_per_commit)
+            self.assertLess(got, expected_rows)
+            con.close()
+
+            # Read layer short read in an interior frame must be an explicit
+            # failure.  Reporting it as end of file would silently accept a
+            # subset of the confirmed commits.
+            state = {"done": False}
+
+            class ShortReadFile(apsw.VFSFile):
+                def __init__(self, name, flags):
+                    self.name = name.filename() if isinstance(name, apsw.URIFilename) else name
+                    super().__init__("unix", name, flags)
+
+                def xRead(self, amount, offset):
+                    data = super().xRead(amount, offset)
+                    if (
+                        not state["done"]
+                        and self.name.endswith("-wal")
+                        and amount == frame_size
+                        and offset == 32
+                        and len(data) == amount
+                    ):
+                        state["done"] = True
+                        return data[: amount // 3]
+                    return data
+
+            vfsname = "apsw-shortread-vfs"
+
+            class ShortReadVFS(apsw.VFS):
+                def __init__(self):
+                    super().__init__(vfsname, "unix")
+
+                def xFullPathname(self, name):
+                    return os.path.abspath(name)
+
+                def xOpen(self, name, flags):
+                    return ShortReadFile(name, flags)
+
+            vfs = ShortReadVFS()
+            try:
+                con = apsw.Connection(str(short / "recover.db"), vfs=vfsname)
+                try:
+                    with self.assertRaises(apsw.IOError):
+                        list(con.execute("select count(*) from t"))
+                finally:
+                    con.close()
+            finally:
+                vfs.unregister()
+            self.assertTrue(state["done"], "the read layer short read was not exercised")
+
+            # Once the read layer is healthy again, all confirmed content is
+            # still present and the old view is unchanged.
+            shm = str(short / "recover.db-shm")
+            if os.path.exists(shm):
+                os.remove(shm)
+            con = apsw.Connection(str(short / "recover.db"))
+            self.assertEqual(list(con.execute("select count(*) from t"))[0][0], expected_rows)
+            con.close()
+
+            # The extra size check only happens on the short read path so
+            # healthy reads do not slow down noticeably.
+            con = apsw.Connection(str(healthy / "recover.db"))
+            started = time.monotonic()
+            for _ in range(2):
+                con.execute("select count(*) from t").get
+            self.assertLess(time.monotonic() - started, 3)
+            con.close()
+
     def testVFS(self):
         "Verify VFS functionality"
         global testtimeout
