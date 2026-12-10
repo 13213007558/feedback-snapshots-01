@@ -1,6 +1,7 @@
 """High-level classes for reading content out of MCAP data sources."""
 
 import io
+import struct
 import warnings
 from abc import ABC, abstractmethod
 from typing import (
@@ -47,6 +48,7 @@ from .stream_reader import (
     read_magic,
 )
 from .summary import Summary
+from .writer import MCAP0_MAGIC
 
 
 def _resolve_time_range(
@@ -129,6 +131,40 @@ def _read_summary_from_stream_reader(stream_reader: StreamReader) -> Optional[Su
                 return None
             else:
                 return summary
+    return summary
+
+
+def _read_truncatable_summary(stream_reader: StreamReader) -> Summary:
+    """Read a summary that may be missing its tail.
+
+    A writer that crashes while flushing the end of a file can leave a data section followed by a
+    partial summary and no footer. Every fully-written record before the cut is still usable, but
+    the cut record and everything after it are gone. An :class:`EndOfFile` while reading therefore
+    ends the parse and marks the summary :attr:`Summary.truncated` instead of propagating, so the
+    caller can fall back to a forward scan rather than failing the whole read.
+    """
+    summary = Summary()
+    try:
+        for record in stream_reader.records:
+            if isinstance(record, Statistics):
+                summary.statistics = record
+            elif isinstance(record, Schema):
+                summary.schemas[record.id] = record
+            elif isinstance(record, Channel):
+                summary.channels[record.id] = record
+            elif isinstance(record, AttachmentIndex):
+                summary.attachment_indexes.append(record)
+            elif isinstance(record, ChunkIndex):
+                summary.chunk_indexes.append(record)
+            elif isinstance(record, MetadataIndex):
+                summary.metadata_indexes.append(record)
+            elif isinstance(record, Footer):
+                # A footer means the summary reached its real end, so it is not truncated.
+                return summary
+    except (EndOfFile, struct.error):
+        # A short length prefix/body raises EndOfFile; a fixed-width field cut by the end of the
+        # file raises struct.error. Both mean the summary's tail is missing.
+        summary.truncated = True
     return summary
 
 
@@ -379,20 +415,22 @@ class SeekingReader(McapReader):
         if topics is not None:
             topics = set(topics)
         summary = self.get_summary()
-        if summary is None or len(summary.chunk_indexes) == 0:
-            # No chunk indices available, so there is no index to search for messages.
-            # use a non-seeking reader to read linearly through the stream.
+        if summary is None or summary.truncated or len(summary.chunk_indexes) == 0:
+            # No chunk indexes, or a truncated summary whose chunk indexes cover only a prefix of
+            # the data section. Seeking through the partial indexes would silently return fewer
+            # messages than a sequential read, so read the data section linearly instead. The scan
+            # is bounded to the current record/chunk, never the whole file at once.
+            # A missing footer (summary is None) or a summary flagged truncated both mean the tail
+            # of the file may be gone, so the forward scan stops cleanly at the last full record.
+            tolerate_truncation = summary is None or summary.truncated
             self._stream.seek(0, io.SEEK_SET)
-            yield from NonSeekingReader(
-                self._stream,
-                validate_crcs=self._validate_crcs,
-                record_size_limit=self._record_size_limit,
-            ).iter_messages(
+            yield from self._linear_messages(
                 topics,
-                log_time_order=log_time_order,
-                reverse=reverse,
-                starting_at=starting_at,
-                ending_before=ending_before,
+                log_time_order,
+                reverse,
+                starting_at,
+                ending_before,
+                tolerate_truncation=tolerate_truncation,
             )
             return
 
@@ -434,6 +472,84 @@ class SeekingReader(McapReader):
                 queue.push_chunk_messages(items)
             else:
                 yield item
+
+    def _linear_messages(
+        self,
+        topics: Optional[set],
+        log_time_order: bool,
+        reverse: bool,
+        starting_at: Optional[int],
+        ending_before: Optional[int],
+        tolerate_truncation: bool,
+    ) -> Iterator[Tuple[Optional[Schema], Channel, Message]]:
+        """Forward-scan the data section for messages, used when no complete chunk index is
+        available.
+
+        Holds only the record or decompressed chunk currently being read, so memory stays bounded
+        by the working set rather than file length. When ``log_time_order`` is requested the
+        matching messages are buffered and sorted, matching :class:`NonSeekingReader`. With
+        ``tolerate_truncation`` a missing tail (a writer that stopped mid-record) ends the scan at
+        the last complete record instead of raising :class:`EndOfFile`.
+        """
+        if not log_time_order and reverse:
+            raise ValueError("reverse is only valid with log_time_order=True")
+        stream_reader = StreamReader(
+            self._stream,
+            skip_magic=False,
+            validate_crcs=self._validate_crcs,
+            record_size_limit=self._record_size_limit,
+        )
+        channels: Dict[int, Channel] = {}
+        schemas: Dict[int, Schema] = {}
+        collected: List[Tuple[Optional[Schema], Channel, Message]] = []
+
+        def records() -> Iterator[McapRecord]:
+            try:
+                yield from stream_reader.records
+            except (EndOfFile, struct.error):
+                # The file ended in the middle of a record. An EndOfFile covers a short length
+                # prefix or body; struct.error covers a fixed-width field whose bytes are missing.
+                # Either way the records already yielded are complete, so stop the scan there.
+                if not tolerate_truncation:
+                    raise
+
+        for record in records():
+            if isinstance(record, Message):
+                channel = channels.get(record.channel_id)
+                if channel is None:
+                    raise McapError(
+                        f"no channel record found with id {record.channel_id}"
+                    )
+                if topics is not None and channel.topic not in topics:
+                    continue
+                if starting_at is not None and record.log_time < starting_at:
+                    continue
+                if ending_before is not None and record.log_time >= ending_before:
+                    continue
+                if channel.schema_id == 0:
+                    schema = None
+                else:
+                    schema = schemas[channel.schema_id]
+                item = (schema, channel, record)
+                if log_time_order:
+                    collected.append(item)
+                else:
+                    yield item
+            elif isinstance(record, Schema):
+                schemas[record.id] = record
+            elif isinstance(record, Channel):
+                if record.schema_id != 0 and record.schema_id not in schemas:
+                    raise McapError(
+                        f"no schema record found with id {record.schema_id}"
+                    )
+                channels[record.id] = record
+
+        if log_time_order:
+            collected.sort(key=lambda item: item[2].log_time)
+            if reverse:
+                # Reverse the stable sort so tied messages mirror the forward order.
+                collected.reverse()
+            yield from collected
 
     def _read_chunk_messages(
         self,
@@ -510,9 +626,21 @@ class SeekingReader(McapReader):
         return header
 
     def get_summary(self) -> Optional[Summary]:
-        """Reads the (optional) summary section from the MCAP file."""
+        """Reads the (optional) summary section from the MCAP file.
+
+        Returns ``None`` when the file has no readable summary at all: either its footer declares
+        no summary, or the tail (footer and trailing magic) is missing because the writer stopped
+        before flushing it. A file whose summary section is present but cut partway through still
+        returns a :class:`Summary` with ``truncated`` set, so callers can see the confirmed-readable
+        range instead of being told the whole file is unindexed.
+        """
         if self._summary is not None:
             return self._summary
+        if not self._has_footer():
+            # No footer to locate a summary: treat the file as unindexed. Reads then fall back to a
+            # bounded forward scan, which still works over a seekable source.
+            self._summary = None
+            return None
         self._stream.seek(-(FOOTER_SIZE + MAGIC_SIZE), io.SEEK_END)
         footer = next(
             StreamReader(
@@ -528,12 +656,36 @@ class SeekingReader(McapReader):
         if footer.summary_start == 0:
             return None
         self._stream.seek(footer.summary_start, io.SEEK_SET)
-        self._summary = _read_summary_from_stream_reader(
+        self._summary = _read_truncatable_summary(
             StreamReader(
                 self._stream, skip_magic=True, record_size_limit=self._record_size_limit
             )
         )
         return self._summary
+
+    def _has_footer(self) -> bool:
+        """Whether the file ends with an intact footer record and trailing magic.
+
+        A crash during the final flush commonly removes exactly these bytes while leaving the data
+        section whole. Probing for them distinguishes a deliberately summary-less file (which still
+        has a footer) from a truncated one (which does not).
+        """
+        self._stream.seek(0, io.SEEK_END)
+        file_size = self._stream.tell()
+        if file_size < FOOTER_SIZE + 2 * MAGIC_SIZE:
+            return False
+        self._stream.seek(-MAGIC_SIZE, io.SEEK_END)
+        trailing_magic = self._stream.read(MAGIC_SIZE)
+        if trailing_magic != MCAP0_MAGIC:
+            return False
+        self._stream.seek(-(FOOTER_SIZE + MAGIC_SIZE), io.SEEK_END)
+        prefix = self._stream.read(_RECORD_PREFIX_SIZE)
+        if len(prefix) < _RECORD_PREFIX_SIZE:
+            return False
+        opcode, length = _RECORD_PREFIX.unpack(prefix)
+        return (
+            opcode == int(Opcode.FOOTER) and length == FOOTER_SIZE - _RECORD_PREFIX_SIZE
+        )
 
     def _scan_data_section(self, opcode: Opcode) -> Iterator[McapRecord]:
         """Yields the records with the given opcode from the data section, in file order.

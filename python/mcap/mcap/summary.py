@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from .records import (
     AttachmentIndex,
@@ -21,6 +21,10 @@ class Summary:
             attachments in the MCAP.
         :ivar metadata_indexes: a list of MetadataIndex records, indicating the offset of metadata
             records in the MCAP.
+        :ivar truncated: True when the summary section ended before every record could be read,
+            typically because the writer crashed while flushing the tail of the file. The records
+            collected here are only a prefix of the full summary, so the chunk indexes cannot be
+            trusted to cover the whole data section.
         """
         self.statistics: Optional[Statistics] = None
         self.schemas: Dict[int, Schema] = {}
@@ -28,3 +32,33 @@ class Summary:
         self.chunk_indexes: List[ChunkIndex] = []
         self.attachment_indexes: List[AttachmentIndex] = []
         self.metadata_indexes: List[MetadataIndex] = []
+        self.truncated: bool = False
+
+    @property
+    def indexes_complete(self) -> bool:
+        """Whether the chunk indexes describe the whole data section.
+
+        ``False`` means the summary was truncated, so any chunk indexes only cover a prefix of the
+        file. Random-access queries must not rely on them to reach every message; a forward scan of
+        the data section is required instead.
+
+        A summary with no chunk indexes is not "incomplete": it describes an unchunked file (or one
+        written without chunk indexes), which readers handle through a normal forward scan. The
+        presence or absence of chunk indexes is checked separately by the reader.
+        """
+        return not self.truncated
+
+    @property
+    def readable_message_time_range(self) -> Optional[Tuple[int, int]]:
+        """The ``(message_start_time, message_end_time)`` range the retained chunk indexes can
+        reach, or ``None`` when no chunk index survived.
+
+        On a truncated summary this is the confirmed readable span, which may end before the data
+        section actually does. It must not be advertised as the file's full time range.
+        """
+        if not self.chunk_indexes:
+            return None
+        return (
+            min(index.message_start_time for index in self.chunk_indexes),
+            max(index.message_end_time for index in self.chunk_indexes),
+        )
