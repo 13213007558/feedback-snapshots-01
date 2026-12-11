@@ -519,7 +519,6 @@ describe Async::PriorityQueue do
 			
 			task3.wait
 			
-			# BUG: Currently stopped waiters consume items:
 			expect(results).to be == [[:task3, :item1]]  # Should get first item
 			expect(queue.size).to be == 1  # Second item should remain
 			expect(queue.waiting_count).to be == 0  # No waiters should remain
@@ -611,6 +610,140 @@ describe Async::PriorityQueue do
 			# Items should go to highest priority waiters (2, then 0)
 			priorities_served = received_items.map(&:first).sort.reverse
 			expect(priorities_served).to be == [2, 0]
+		end
+	end
+
+	with "timeout waiter cleanup" do
+		it "removes timed out waiters from the heap" do
+			expect(queue.dequeue(priority: 10, timeout: 0.01)).to be_nil
+			expect(queue.waiting_count).to be == 0
+		end
+		
+		it "does not let a timed out high priority waiter block lower priority consumers" do
+			# A high priority consumer gives up after a timeout:
+			queue.dequeue(priority: 10, timeout: 0.01)
+			
+			results = []
+			low = reactor.async do
+				results << queue.dequeue(priority: 1)
+			end
+			
+			reactor.yield
+			queue.push(:item)
+			low.wait
+			
+			expect(results).to be == [:item]
+			expect(queue.waiting_count).to be == 0
+		end
+		
+		it "does not accumulate abandoned waiters" do
+			100.times { queue.dequeue(priority: 10, timeout: 0) }
+			expect(queue.waiting_count).to be == 0
+		end
+	end
+	
+	with "anti-starvation aging" do
+		let(:queue) {subject.new(aging_threshold: 0.05)}
+		
+		it "boosts a long waiting low priority consumer past newer high priority consumers" do
+			deliveries = []
+			
+			low = reactor.async do
+				deliveries << [:low, queue.dequeue(priority: 1)]
+			end
+			
+			# Keep a wall of high priority consumers permanently waiting:
+			highs = 4.times.map do
+				reactor.async do
+					loop { queue.dequeue(priority: 100) }
+				end
+			end
+			
+			# Produce items steadily; without aging the low consumer is never served:
+			producer = reactor.async do
+				20.times do
+					queue.push(:work)
+					sleep(0.01)
+				end
+			end
+			
+			low.wait
+			
+			expect(deliveries).to be == [[:low, :work]]
+			
+			producer.stop
+			highs.each(&:stop)
+		end
+		
+		it "serves an aged waiter within roughly the aging threshold" do
+			queue = subject.new(aging_threshold: 0.05)
+			waited = nil
+			
+			low = reactor.async do
+				start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+				queue.dequeue(priority: 1)
+				waited = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
+			end
+			
+			highs = 4.times.map { reactor.async { loop { queue.dequeue(priority: 100) } } }
+			
+			reactor.async do
+				10.times do
+					queue.push(:work)
+					sleep(0.02)
+				end
+			end
+			
+			low.wait
+			
+			# The aging threshold is 0.05s; allow scheduling slack up to 0.2s:
+			expect(waited).to be < 0.2
+			
+			highs.each(&:stop)
+		end
+	end
+	
+	with "#snapshot and #oldest_wait" do
+		it "reports undelivered items and waiting consumers separately" do
+			task = reactor.async { queue.dequeue(priority: 1) }
+			reactor.yield
+			
+			expect(queue.snapshot).to be == {size: 0, waiting_count: 1, closed: false}
+			
+			queue.push(:item)
+			task.wait
+			
+			expect(queue.snapshot).to be == {size: 0, waiting_count: 0, closed: false}
+		end
+		
+		it "reports the age of the oldest waiting consumer" do
+			task = reactor.async { queue.dequeue(priority: 1) }
+			reactor.yield
+			sleep(0.02)
+			
+			age = queue.oldest_wait
+			expect(age).to be_a(Numeric)
+			expect(age).to be >= 0.02
+			
+			task.stop
+			reactor.yield
+			expect(queue.oldest_wait).to be_nil
+		end
+	end
+	
+	with "closing with dead waiters" do
+		it "does not hang when some waiting tasks have been stopped" do
+			live = reactor.async { queue.dequeue(priority: 1) }
+			dead = reactor.async { queue.dequeue(priority: 9) }
+			
+			reactor.yield
+			dead.stop
+			reactor.yield
+			
+			queue.close
+			
+			expect(live.wait).to be_nil
+			expect(queue.waiting_count).to be == 0
 		end
 	end
 end

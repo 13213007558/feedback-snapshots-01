@@ -1,5 +1,12 @@
 # Releases
 
+## v2.47.0
+
+  - Hardened `Async::PriorityQueue` so timed out, stopped or otherwise abandoned consumers are removed from the waiting heap instead of lingering. Previously abandoned waiters leaked memory, inflated `waiting_count`, and a dead high-priority waiter at the head of the heap could block lower priority consumers from receiving available items.
+  - Added anti-starvation aging to `Async::PriorityQueue`. A consumer blocked for longer than the configurable `aging_threshold` (default 0.25s) receives a temporary priority boost, so a steady stream of high-priority consumers can no longer indefinitely postpone low-priority work.
+  - Added `Async::PriorityQueue#snapshot` and `#oldest_wait` for monitoring undelivered items, waiting consumers and the longest current wait.
+  - Fixed `Async::PriorityQueue#close` potentially hanging when a waiting task had already been stopped, and made condition waits resilient to spurious wake-ups.
+
 ## v2.46.0
 
   - Fixed `Thread#kill` raising a `TypeError` while shutting down a thread with an active `Async::Reactor`.
