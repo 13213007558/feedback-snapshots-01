@@ -1,0 +1,7 @@
+Added ``aiohttp.web.ResourceRegistry`` and ``ResourceGroup`` for
+application-grouped resource batches with configuration generations:
+withdrawing or replacing a sub-application configuration drains the old
+generation only after its borrowed leases are returned, leases are released
+exactly once on completion and cancellation, and group snapshots expose
+borrowed, waiting and per-generation state for status pages.
+-- by :user:`feedback-task-agent`.

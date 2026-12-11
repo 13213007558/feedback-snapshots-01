@@ -81,6 +81,15 @@ from .web_log import AccessLogger
 from .web_middlewares import middleware, normalize_path_middleware
 from .web_protocol import PayloadAccessError, RequestHandler, RequestPayloadError
 from .web_request import BaseRequest, FileField, Request
+from .web_resources import (
+    GenerationSnapshot,
+    GroupSnapshot,
+    ResourceGroup,
+    ResourceGroupClosed,
+    ResourceGroupUnavailable,
+    ResourceLease,
+    ResourceRegistry,
+)
 from .web_response import (
     ContentCoding,
     Response,
@@ -211,6 +220,14 @@ __all__ = (
     "FileField",
     "Request",
     "RequestKey",
+    # web_resources
+    "GenerationSnapshot",
+    "GroupSnapshot",
+    "ResourceGroup",
+    "ResourceGroupClosed",
+    "ResourceGroupUnavailable",
+    "ResourceLease",
+    "ResourceRegistry",
     # web_response
     "ContentCoding",
     "Response",

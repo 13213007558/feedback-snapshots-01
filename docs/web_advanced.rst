@@ -990,6 +990,79 @@ use the following explicit technique::
        admin = request.app[admin_key]
        url = admin.router['name'].url_for()
 
+.. _aiohttp-web-resource-groups:
+
+Application-grouped resources and configuration generations
+-----------------------------------------------------------
+
+A service that mounts several sub-applications often gives each of them its
+own outbound clients, pools or leases.  When one sub-application's downstream
+configuration is withdrawn and restored at runtime (for example switching a
+report backend), replacing a shared client or pool outright can close
+connections that requests have already borrowed: the slow report requests die
+early, while another sub-application's health probes queue behind the same
+finite batch.
+
+:class:`~aiohttp.web.ResourceRegistry` and
+:class:`~aiohttp.web.ResourceGroup` model named, application-scoped resource
+batches with configuration *generations*.  Installing a configuration with
+:meth:`~aiohttp.web.ResourceGroup.configure` (or removing it with
+:meth:`~aiohttp.web.ResourceGroup.withdraw`) switches new borrows to the new
+generation; the previous generation becomes *draining* and keeps every resource
+that outstanding leases still use.  Its resource is disposed only after the
+last lease is returned.  A lease is returned exactly once on normal completion
+and on cancellation, and :meth:`~aiohttp.web.ResourceGroup.snapshot` exposes
+per-group borrowed/waiting counts, generation state and waiter owners for
+status pages.
+
+Attach the registry to the root application through
+:attr:`Application.cleanup_ctx` so it follows the AppRunner lifecycle, and give
+each sub-application its own group::
+
+    registry = web.ResourceRegistry()
+    report = registry.group('report', limit=8)
+    health = registry.group('health', limit=16)
+
+    def report_session():
+        return aiohttp.ClientSession(
+            connector=aiohttp.TCPConnector(limit=16),
+        )
+
+    def health_session():
+        return aiohttp.ClientSession(
+            connector=aiohttp.TCPConnector(limit=8),
+        )
+
+    report.configure(report_session, config={'base': report_url})
+    health.configure(health_session, config={'base': health_url})
+    app.cleanup_ctx.append(registry.cleanup_context)
+
+    async def report_handler(request):
+        lease = await report.acquire(owner='report:request')
+        try:
+            async with lease.resource.get(
+                lease.config['base'] + '/data'
+            ) as upstream:
+                payload = await upstream.json()
+            return web.json_response(payload)
+        finally:
+            lease.release()
+
+A runtime configuration swap never waits for borrowed requests::
+
+    report.withdraw()          # new borrows raise ResourceGroupUnavailable
+    # ...the old generation's slow requests keep their session...
+    report.configure(new_session, config={'base': new_report_url})
+
+Handlers can use the async context manager
+``async with group.borrow(owner=...) as resource:`` which releases the lease
+with the correct completed/cancelled accounting even when the request task is
+cancelled.  The full incident scenario, including 200 concurrent health
+probes, exactly-once lease accounting and an FD budget check, is exercised by
+``lab_probes/acceptance.py`` in the repository.
+
+.. versionadded:: 4.0
+
 .. _aiohttp-web-expect-header:
 
 *Expect* Header

@@ -2847,6 +2847,38 @@ View
 .. seealso:: :ref:`aiohttp-web-class-based-views`
 
 
+.. _aiohttp-web-resource-groups-reference:
+
+Resource Groups
+---------------
+
+.. versionadded:: 4.0
+
+Application-grouped resource batches with configuration generations, used for
+runtime withdraw/restore of a sub-application's downstream resources without
+releasing leases already borrowed by in-flight requests.  See
+:ref:`aiohttp-web-resource-groups` for a narrative guide.
+
+.. autoclass:: aiohttp.web_resources.ResourceRegistry
+   :members:
+
+.. autoclass:: aiohttp.web_resources.ResourceGroup
+   :members:
+
+.. autoclass:: aiohttp.web_resources.ResourceLease
+   :members:
+
+.. autoclass:: aiohttp.web_resources.GroupSnapshot
+   :members:
+
+.. autoclass:: aiohttp.web_resources.GenerationSnapshot
+   :members:
+
+.. autoclass:: aiohttp.web_resources.ResourceGroupUnavailable
+
+.. autoclass:: aiohttp.web_resources.ResourceGroupClosed
+
+
 .. _aiohttp-web-app-runners-reference:
 
 Running Applications
