@@ -73,30 +73,17 @@ def decode_file_line(dwarfinfo, address):
     # Go over all the line programs in the DWARF information, looking for
     # one that describes the given address.
     for CU in dwarfinfo.iter_CUs():
-        # First, look at line programs to find the file/line for the address
         lineprog = dwarfinfo.line_program_for_CU(CU)
-        delta = 1 if lineprog.header.version < 5 else 0
-        prevstate = None
-        for entry in lineprog.get_entries():
-            # We're interested in those entries where a new state is assigned
-            if entry.state is None:
-                continue
-            # Looking for a range of addresses in two consecutive states that
-            # contain the required address.
-            if prevstate and prevstate.address <= address < entry.state.address:
-                filename = lineprog['file_entry'][prevstate.file - delta].name
-                line = prevstate.line
-                return filename, line
-            if entry.state.end_sequence:
-                # For the state with `end_sequence`, `address` means the address
-                # of the first byte after the target machine instruction
-                # sequence and other information is meaningless. We clear
-                # prevstate so that it's not used in the next iteration. Address
-                # info is used in the above comparison to see if we need to use
-                # the line information for the prevstate.
-                prevstate = None
-            else:
-                prevstate = entry.state
+        if lineprog is None:
+            continue
+        # get_file_line_for_address walks exactly the same provable prefix
+        # that get_entries() exposes, so a single-address query and a full
+        # traversal of the unit agree. An address only covered after an
+        # undecodable extended opcode has no answer.
+        found = lineprog.get_file_line_for_address(address)
+        if found is not None:
+            file_entry, line = found
+            return file_entry.name, line
     return None, None
 
 

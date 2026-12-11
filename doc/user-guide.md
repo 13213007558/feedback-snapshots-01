@@ -193,3 +193,35 @@ interpreted in a special manner. **pyelftools** attempts to provide a
 convenient Pythonic API for this information whenever possible. There\'s
 no way around it - to even understand the API one must have some grasp
 of the [DWARF standard](https://dwarfstd.org/).
+
+#### Line programs and truncated extensions
+
+`DWARFInfo.line_program_for_CU` returns a `LineProgram`. `get_entries()`
+returns the decoded entries in address order; the line-table rows are those
+entries whose `state` is not `None`. Some producers emit vendor extended
+opcodes that **pyelftools** does not interpret. The declared length of such
+an extension is enough to skip its payload, so a complete extension never
+disturbs the rows that follow it.
+
+A truncated archive may preserve only part of an extension. The start of
+that extension is then the earliest point whose meaning can no longer be
+proven, and decoding stops there. Decoding is also bounded by the unit's
+declared `unit_length`, by the start of the next line program in
+`.debug_line`, and by the end of the section, so rows belonging to a
+neighbouring compilation unit are never reused.
+
+`get_entries()` always returns the provable prefix only. To inspect why a
+program was cut short:
+
+```python
+lineprog = dwarfinfo.line_program_for_CU(cu)
+if not lineprog.is_complete():
+    diagnostic = lineprog.get_diagnostic()
+    print(diagnostic.reason, hex(diagnostic.trusted_end), diagnostic.message)
+outcome = lineprog.get_entries_outcome()   # entries, complete, diagnostic
+```
+
+`get_file_line_for_address(address)` resolves an address to its file entry
+and line using exactly the same decoded prefix as `get_entries()`, so a
+single-address query and a full unit walk agree. An address covered only by
+bytes after an undecodable extension has no answer (`None`).

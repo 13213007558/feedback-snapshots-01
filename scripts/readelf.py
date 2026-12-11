@@ -1270,7 +1270,14 @@ class ReadElf:
             # Print each state's file, line and address information. For some
             # instructions other output is needed to be compatible with
             # readelf.
-            for entry in lineprogram.get_entries():
+            entries = lineprogram.get_entries()
+            diagnostic = lineprogram.get_diagnostic()
+            if diagnostic is not None:
+                # Never present rows past the provable boundary as if they
+                # were part of this unit; say where decoding stopped.
+                sys.stderr.write(
+                    f"readelf.py: Warning: {diagnostic.message}\n")
+            for entry in entries:
                 state = entry.state
                 if state is None:
                     # Special handling for commands that don't set a new state

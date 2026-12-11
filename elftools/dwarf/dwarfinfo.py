@@ -352,7 +352,8 @@ class DWARFInfo:
         top_DIE = CU.get_top_DIE()
         if 'DW_AT_stmt_list' in top_DIE.attributes:
             return self._parse_line_program_at_offset(
-                    top_DIE.attributes['DW_AT_stmt_list'].value, CU.structs)
+                    top_DIE.attributes['DW_AT_stmt_list'].value, CU.structs,
+                    cu_offset=CU.cu_offset)
         else:
             return None
 
@@ -666,10 +667,78 @@ class DWARFInfo:
         """
         return 2 <= version <= 5
 
-    def _parse_line_program_at_offset(self, offset: int, structs: DWARFStructs) -> LineProgram:
+    @cached_property
+    def _stmt_list_offsets(self) -> set[int]:
+        """ All DW_AT_stmt_list offsets, collected without retaining CUs.
+
+            This gives each line program a right-hand boundary even when an
+            unvisited neighbour has a damaged unit_length. Only the unit
+            headers and top DIEs are parsed. Abbrev tables loaded during the
+            scan are dropped afterwards, so the walk does not grow the cache.
+        """
+        offsets: set[int] = set()
+        if self.debug_info_sec is None:
+            return offsets
+
+        saved_abbrev = dict(self._abbrevtable_cache)
+        saved_cus = (list(self._cu_cache), list(self._cu_offsets_map))
+        offset = 0
+        try:
+            while offset < self.debug_info_sec.size:
+                try:
+                    cu = self._parse_CU_at_offset(offset)
+                    stmt = cu.get_top_DIE().attributes.get('DW_AT_stmt_list')
+                    if stmt is not None:
+                        offsets.add(stmt.value)
+                    next_offset = (offset + cu['unit_length'] +
+                                   cu.structs.initial_length_field_size())
+                except Exception:
+                    # A damaged unit must not hide the following ones. Fall
+                    # back to the header's own length field.
+                    try:
+                        next_offset = offset + self._unit_header_length(offset)
+                    except Exception:
+                        break
+                if next_offset <= offset:
+                    break
+                offset = next_offset
+        finally:
+            self._abbrevtable_cache.clear()
+            self._abbrevtable_cache.update(saved_abbrev)
+            self._cu_cache[:], self._cu_offsets_map[:] = saved_cus
+        return offsets
+
+    def _unit_header_length(self, offset: int) -> int:
+        """ Byte length of the unit whose header starts at offset. """
+        assert self.debug_info_sec is not None
+        stream = self.debug_info_sec.stream
+        initial_length: int = struct_parse(
+            self.structs.the_Dwarf_uint32, stream, offset)
+        if initial_length == 0xFFFFFFFF:
+            unit_length: int = struct_parse(
+                self.structs.Dwarf_uint64(''), stream, offset + 4)
+            return 12 + unit_length
+        return 4 + initial_length
+
+    def _next_line_program_offset(self, offset: int) -> int | None:
+        """ Offset of the first line program after ``offset``, if known. """
+        candidates = [o for o in self._linetable_cache if o > offset]
+        candidates.extend(o for o in self._stmt_list_offsets if o > offset)
+        return min(candidates) if candidates else None
+
+    def _parse_line_program_at_offset(
+        self,
+        offset: int,
+        structs: DWARFStructs,
+        *,
+        cu_offset: int | None = None,
+    ) -> LineProgram:
         """ Given an offset to the .debug_line section, parse the line program
             starting at this offset in the section and return it.
             structs is the DWARFStructs object used to do this parsing.
+
+            cu_offset is used only to annotate diagnostics for a program that
+            cannot be fully decoded.
         """
 
         if offset in self._linetable_cache:
@@ -731,7 +800,10 @@ class DWARFInfo:
             stream=self.debug_line_sec.stream,
             structs=structs,
             program_start_offset=self.debug_line_sec.stream.tell(),
-            program_end_offset=end_offset)
+            program_end_offset=end_offset,
+            hard_end_offset=self._next_line_program_offset(offset),
+            section_name=self.debug_line_sec.name,
+            cu_offset=cu_offset)
 
         self._linetable_cache[offset] = lineprogram
         return lineprogram
