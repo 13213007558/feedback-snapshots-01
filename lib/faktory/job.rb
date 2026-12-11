@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "date"
+require "time"
 require "faktory/tracking"
 
 module Faktory
@@ -36,6 +38,67 @@ module Faktory
 
     def self.set(options)
       Setter.new(options)
+    end
+
+    # Canonicalizes a scheduled-time argument into an absolute Unix epoch
+    # (seconds as a Float) and renders the UTC RFC3339 value stored in the
+    # job payload's +at+ attribute. The same instant expressed with different
+    # client time zone representations resolves to the same epoch, so the
+    # broker releases the job at the agreed business point.
+    module Schedule
+      SECONDS_EPOCH_THRESHOLD = 1_000_000_000
+      MILLISECONDS_EPOCH_THRESHOLD = 1_000_000_000_000
+
+      def epoch(value, now: Time.now.to_f)
+        case value
+        when Time
+          value.to_f
+        when DateTime
+          date_time_epoch(value)
+        when Date
+          Time.utc(value.year, value.month, value.day).to_f
+        when String
+          string_epoch(value, now)
+        when Numeric
+          numeric_epoch(value.to_f, now)
+        else
+          if value.respond_to?(:to_f)
+            numeric_epoch(value.to_f, now)
+          elsif value.respond_to?(:to_time)
+            value.to_time.to_f
+          else
+            raise ArgumentError, "unsupported scheduled time: #{value.inspect}"
+          end
+        end
+      end
+
+      def rfc3339(epoch)
+        Time.at(epoch).utc.to_datetime.rfc3339(9)
+      end
+
+      def date_time_epoch(value)
+        wall = Time.utc(value.year, value.month, value.day, value.hour, value.min, value.sec)
+        wall.to_f - value.offset.to_f * 86_400
+      end
+
+      def string_epoch(string, now)
+        trimmed = string.strip
+        if trimmed.match?(/\A-?\d+(?:\.\d+)?\z/)
+          numeric_epoch(trimmed.to_f, now)
+        else
+          Time.parse(trimmed).to_f
+        end
+      rescue ArgumentError => ex
+        raise ArgumentError, "unparseable scheduled time #{string.inspect}: #{ex.message}"
+      end
+
+      def numeric_epoch(number, now)
+        return number / 1000.0 if number >= MILLISECONDS_EPOCH_THRESHOLD
+
+        number < SECONDS_EPOCH_THRESHOLD ? now + number : number
+      end
+
+      module_function :epoch, :rfc3339, :date_time_epoch, :string_epoch, :numeric_epoch
     end
 
     # this method is typically called within a batch job to reopen
@@ -81,12 +144,13 @@ module Faktory
       end
 
       # +interval+ must be a timestamp, numeric or something that acts
-      #   numeric (like an activesupport time interval).
+      #   numeric (like an activesupport time interval). Absolute times may
+      #   be supplied as a Time/DateTime, an ISO-8601 string carrying a
+      #   zone offset or a Unix epoch; they are canonicalized to UTC.
       def perform_in(interval, *args)
-        int = interval.to_f
         now = Time.now.to_f
-        ts = ((int < 1_000_000_000) ? now + int : int)
-        at = Time.at(ts).utc.to_datetime.rfc3339(9)
+        ts = Schedule.epoch(interval, now: now)
+        at = Schedule.rfc3339(ts)
 
         item = @opts.merge("args" => args, "at" => at)
 

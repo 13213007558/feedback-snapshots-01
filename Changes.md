@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Fix `Faktory::Job.perform_in`/`perform_at` scheduling of absolute times supplied as ISO-8601 strings with a timezone offset, `DateTime`/`Date` values or millisecond epochs. All representations of the same instant are now canonicalized to UTC before the `at` payload is serialized, so clients in different time zones schedule the job at the same agreed point and a future absolute time is no longer misread as a relative delay.
+
 ## 2.2.0
 
 - Add support for Active Job's transaction and iteration adapter hooks [#92]
