@@ -250,6 +250,88 @@ describe "Connection recovery" do
     end
   end
 
+  it "recovers a Consumer created with a queue name string under the queue's new server-generated name" do
+    with_open do |c|
+      ch = c.create_channel
+      q  = ch.queue("", exclusive: true)
+      # unlike a consumer created with the Queue object, one created with a
+      # queue name string does not observe the new name a recovered
+      # server-named queue gets
+      consumer = Bunny::Consumer.new(ch, q.name)
+      delivered = Queue.new
+      consumer.on_delivery { |_, _, payload| delivered << payload }
+      q.subscribe_with(consumer)
+
+      close_all_connections!
+      wait_for_recovery_with { connections.any? && ch.open? }
+
+      # a stale name closes the channel and cancels every other consumer on it
+      expect(ch).to be_open
+      expect(consumer.queue_name).to eq q.name
+      expect(c.topology_registry.consumers[consumer.consumer_tag]).not_to be_nil
+      expect(c.topology_registry.consumers[consumer.consumer_tag].queue_name).to eq q.name
+
+      q.publish("after recovery")
+      poll_until { !delivered.empty? }
+      expect(delivered.pop(timeout: 1)).to eq "after recovery"
+
+      q.delete
+    end
+  end
+
+  it "does not add a duplicate queue binding when a recovered server-named queue is renamed" do
+    with_open do |c|
+      ch = c.create_channel
+      x_name = "bunny.tests.recovery.binding.rename#{rand}"
+      x  = ch.direct(x_name, durable: true)
+      q  = ch.queue("", exclusive: true)
+      q.bind(x, routing_key: "reply")
+
+      expect(c.topology_registry.queue_bindings.size).to eq 1
+
+      close_all_connections!
+      wait_for_recovery_with { connections.any? && ch.open? }
+
+      expect(c.topology_registry.queues.keys).to include(q.name)
+      expect(c.topology_registry.queue_bindings.size).to eq 1
+      expect(c.topology_registry.queue_bindings.first.destination).to eq q.name
+
+      q.unbind(x, routing_key: "reply")
+      expect(c.topology_registry.queue_bindings.size).to eq 0
+
+      close_all_connections!
+      wait_for_recovery_with { connections.any? && ch.open? }
+
+      # an unbound reply queue must not be bound again by recovery
+      expect(c.topology_registry.queue_bindings.size).to eq 0
+      expect(c.topology_registry.queues.keys).to include(q.name)
+
+      q.delete
+      x.delete
+    end
+  end
+
+  it "does not recover consumers of a queue that was deleted after its consumer was cancelled" do
+    with_open do |c|
+      ch = c.create_channel
+      # the queue has to exist when it is deleted for the server to send
+      # a basic.cancel to the client
+      victim = ch.queue("bunny.test.recovery.cancelled.#{rand}", durable: true)
+      victim.subscribe { |_, _, _| }
+
+      victim.delete
+
+      poll_until { c.topology_registry.consumers.values.none? { |rc| rc.queue_name == victim.name } }
+      expect(c.topology_registry.queues[victim.name]).to be_nil
+
+      close_all_connections!
+      wait_for_recovery_with { connections.any? && ch.open? }
+
+      expect(ch).to be_open
+      expect(queue_names).not_to include(victim.name)
+    end
+  end
+
   it "recovers consumers" do
     with_open do |c|
       delivered = false

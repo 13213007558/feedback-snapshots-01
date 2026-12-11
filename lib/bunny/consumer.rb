@@ -117,5 +117,20 @@ module Bunny
         @queue
       end
     end
+
+    # Used by topology recovery: the recorded queue name is authoritative,
+    # a consumer created with a queue name string may be stale after a
+    # server-named queue was recovered under a new name.
+    # @param [String] value
+    # @private
+    def update_queue_name_to(value)
+      if @queue.is_a?(Bunny::Queue)
+        @queue.update_name_to(value)
+      else
+        @queue = value
+      end
+
+      self
+    end
   end
 end

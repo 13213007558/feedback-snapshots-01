@@ -1240,6 +1240,10 @@ module Bunny
     def recover_consumer(c)
       c.channel.maybe_reinitialize_consumer_pool!
       if c.callable.is_a?(Bunny::Consumer)
+        # The recorded name is authoritative: a server-named queue may have
+        # been recovered under a new name, while the Consumer instance still
+        # points at the name it was created with
+        c.callable.update_queue_name_to(c.queue_name)
         c.channel.basic_consume_with(c.callable)
       else
         c.channel.basic_consume(c.queue_name, c.consumer_tag, !c.manual_ack, c.exclusive, c.arguments) do |*args|

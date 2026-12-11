@@ -22,6 +22,18 @@ describe Bunny::Session do
       Bunny.new.recover_consumer(recorded_consumer_with(consumer))
     end
 
+    it "updates a Consumer created with a queue name string to the recorded queue name" do
+      consumer = Bunny::Consumer.new(channel, "amq.gen-original", "bunny-test-tag")
+      recorded = recorded_consumer_with(consumer)
+        .with_queue_name("amq.gen-recovered")
+
+      expect(channel).to receive(:basic_consume_with) do |c|
+        expect(c.queue_name).to eq "amq.gen-recovered"
+      end
+
+      Bunny.new.recover_consumer(recorded)
+    end
+
     it "calls basic_consume with a block when callable is a Proc" do
       callable = proc { |*args| args }
       expect(channel).to receive(:basic_consume).with("bunny.test.queue", "bunny-test-tag", true, false, {})

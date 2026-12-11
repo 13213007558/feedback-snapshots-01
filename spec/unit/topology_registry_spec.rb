@@ -306,6 +306,41 @@ describe Bunny::TopologyRegistry do
     expect(subject.exchange_bindings.size).to be ==(0)
   end
 
+  it "keeps queue bindings removable after a server-named queue name change" do
+    x_name = "bunny.topology_registry.x.fanout.rename-removal"
+    q_name = "amq.gen-original"
+    new_name = "amq.gen.recovered"
+
+    subject.record_queue_with(ch, q_name, true, false, false, false, {})
+    subject.record_queue_binding_with(ch, x_name, q_name, "reply", {})
+
+    subject.record_queue_name_change(q_name, new_name)
+
+    # a binding that was renamed must still be present in the set
+    binding = subject.queue_bindings.first
+    expect(binding.destination).to eq new_name
+    expect(subject.queue_bindings).to include(binding)
+    expect(subject.queue_bindings.size).to eq 1
+
+    # and it must be removable by its new destination
+    subject.delete_recorded_queue_binding(ch, x_name, new_name, "reply", {})
+    expect(subject.queue_bindings.size).to eq 0
+  end
+
+  it "does not duplicate a renamed queue binding when the same binding is recorded again" do
+    x_name = "bunny.topology_registry.x.fanout.rename-duplicates"
+    q_name = "amq.gen-original"
+    new_name = "amq.gen.recovered"
+
+    subject.record_queue_with(ch, q_name, true, false, false, false, {})
+    subject.record_queue_binding_with(ch, x_name, q_name, "reply", {})
+
+    subject.record_queue_name_change(q_name, new_name)
+    subject.record_queue_binding_with(ch, x_name, new_name, "reply", {})
+
+    expect(subject.queue_bindings.size).to eq 1
+  end
+
   it "can update binding destinations when server-named queue name changes" do
     x_name = "bunny.topology_registry.x.fanout.1"
     q1_name = "bunny.topology_registry.cq.10"
@@ -369,6 +404,35 @@ describe Bunny::TopologyRegistry do
     subject.delete_recorded_exchange_binding(ch, x_name, q_name, "#", {})
     expect(subject.exchange_bindings.size).to be ==(0)
     expect(subject.exchanges.size).to be ==(1)
+  end
+
+  it "drops recorded consumers when their queue is no longer recorded" do
+    q_name = "bunny.topology_registry.cq.dropped"
+    tag = "consumer_tag.dropped.001"
+    callable = proc { |*args| args }
+
+    subject.record_queue_with(ch, q_name, false, true, false, false, {})
+    subject.record_consumer_with(ch, tag, q_name, callable, true, false, {})
+
+    subject.delete_recorded_queue_named(q_name)
+
+    expect(subject.queues.size).to be ==(0)
+    expect(subject.consumers.size).to be ==(0)
+  end
+
+  it "keeps consumers of other queues when one queue is no longer recorded" do
+    q1_name = "bunny.topology_registry.cq.kept"
+    q2_name = "bunny.topology_registry.cq.dropped"
+    callable = proc { |*args| args }
+
+    subject.record_queue_with(ch, q1_name, false, true, false, false, {})
+    subject.record_queue_with(ch, q2_name, false, true, false, false, {})
+    subject.record_consumer_with(ch, "consumer_tag.kept.001", q1_name, callable, true, false, {})
+    subject.record_consumer_with(ch, "consumer_tag.dropped.001", q2_name, callable, true, false, {})
+
+    subject.delete_recorded_queue_named(q2_name)
+
+    expect(subject.consumers.keys).to eq ["consumer_tag.kept.001"]
   end
 
   it "clears all state on reset!" do

@@ -2037,7 +2037,7 @@ module Bunny
           @queues.delete(old_name)
 
           orig.update_name_to(new_name)
-          @queues[new_name] = orig.dup
+          @queues[new_name] = orig
         end
       end
     end
@@ -2207,6 +2207,9 @@ module Bunny
                   @last_consumer_tag = nil
                   @last_consumer = nil
                 end
+                # A cancelled consumer must not be re-subscribed by the next
+                # topology recovery, e.g. when its queue no longer exists
+                delete_recorded_consumer(method.consumer_tag)
                 consumer.handle_cancellation(method)
               end
             rescue Exception => e

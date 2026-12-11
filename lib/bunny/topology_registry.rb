@@ -110,6 +110,23 @@ module Bunny
           self.maybe_delete_recorded_auto_delete_exchange(b.source)
         end
       end
+
+      # Do not hold the queue lock while taking the consumer lock:
+      # consumer removal for auto-delete queues takes them in that order
+      self.delete_recorded_consumers_on_queue(name)
+    end
+
+    # A queue that is no longer recorded will not be recovered, so consumers
+    # recorded against it must not be recovered either: attempting to consume
+    # from a queue that no longer exists closes the channel and cancels every
+    # other consumer on it.
+    #
+    # @param [String] name
+    # @private
+    def delete_recorded_consumers_on_queue(name)
+      @consumer_mutex.synchronize do
+        @consumers.delete_if { |_, rc| rc.queue_name == name }
+      end
     end
 
     # @!endgroup
@@ -329,7 +346,7 @@ module Bunny
           @queues.delete(old_name)
 
           orig.update_name_to(new_name)
-          @queues[new_name] = orig.dup
+          @queues[new_name] = orig
         end
       end
 
@@ -345,9 +362,13 @@ module Bunny
     # @private
     def propagate_queue_name_change_to_bindings(old_name, new_name)
       @binding_mutex.synchronize do
-        @queue_bindings.each do |rb|
-          rb.update_destination_to(new_name) if rb.destination == old_name
+        # A renamed binding has a different hash, so the set that contains it
+        # has to be rebuilt; otherwise it cannot be looked up or removed again
+        renamed = @queue_bindings.map do |rb|
+          rb.destination == old_name ? rb.update_destination_to(new_name) : rb
         end
+
+        @queue_bindings = Set.new(renamed)
       end
     end
 
@@ -359,13 +380,17 @@ module Bunny
 
     # @param name [String] Auto-delete queue name
     def maybe_delete_recorded_auto_delete_queue(name)
-      @queue_mutex.synchronize do
-        if (q = @queues[name]) && q.auto_delete?
-          unless self.has_more_consumers_on_queue?(@consumers.values, name)
-            self.delete_recorded_queue(q)
-          end
-        end
+      q = @queue_mutex.synchronize { @queues[name] }
+      return unless q && q.auto_delete?
+
+      # Do not hold the queue lock while acquiring the consumer lock:
+      # consumer removal takes them in the opposite order
+      has_consumers = @consumer_mutex.synchronize do
+        self.has_more_consumers_on_queue?(@consumers.values, name)
       end
+      return if has_consumers
+
+      self.delete_recorded_queue(q)
     end
 
     # @param name [String] Auto-delete exchange name

@@ -1,6 +1,32 @@
 ## Changes between Bunny 3.6.0 and 3.7.0 (in development)
 
-No changes yet.
+### Server-Named Queue Consumers Use the Recovered Queue Name
+
+A `Bunny::Consumer` created with a queue name string kept using the name the
+queue had when it was declared. After a connection recovery a server-named
+queue (e.g. a per-session reply queue) gets a new name, so the consumer was
+re-subscribed to the old one. RabbitMQ rejects `basic.consume` on a queue that
+does not exist with a channel-level exception, which closes the channel and
+cancels every other consumer on it.
+
+Topology recovery now tells such consumers the name the queue was recovered
+under, and `Bunny::Channel` keeps the same `Bunny::Queue` instance when a
+recovered queue is renamed so consumer and bindings agree with it.
+
+### Queue Bindings Are No Longer Lost When a Server-Named Queue Is Renamed
+
+Renaming a recorded queue in place changed the hash of its bindings while they
+were stored in a `Set`, so such a binding could no longer be found or removed.
+Unbinding it, including during a subsequent recovery, did not take effect and
+the binding could be recovered twice.
+
+### Consumers of Removed Queues Are Not Recovered
+
+A consumer cancelled by the server (e.g. because its queue was deleted) was
+kept in the topology registry. If the queue was not recorded for recovery,
+recovery redeclared nothing but still re-subscribed the consumer, closing the
+channel. Cancelled consumers are now dropped from the registry, and so are
+consumers of a queue that is removed from it.
 
 
 ## Changes between Bunny 3.5.0 and 3.6.0 (Nov 9, 2026)
