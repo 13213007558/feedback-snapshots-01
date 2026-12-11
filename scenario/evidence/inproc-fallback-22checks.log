@@ -1,0 +1,31 @@
+SCENARIO_REPORT {"biz_port": 35719, "extension": "/tmp/lab-import/granian/_granian.cpython-313-aarch64-linux-gnu.so", "mode": "inproc", "new_metrics": 55221, "old_metrics": 43621, "pid": 1}
+[WARNING] Embedded server is experimental!
+SCENARIO_REPORT {"baseline": {"errors": [], "n": 600, "ok_requests": 600, "p99_ms": 4.794, "statuses": {"200": 600}, "wall_s": 0.46}, "check": "baseline-load-zero-errors", "ok": true}
+SCENARIO_REPORT {"body": "{\"ok\": true, \"seq\": 681, \"completed\": 681, \"pid\": 1}", "check": "keepalive-before-switch", "ok": true}
+SCENARIO_REPORT {"switch_receipt": {"accepted": null, "active": null, "address": "127.0.0.1", "completed": null, "drainable": false, "fd": null, "generation": 2, "port": 55221, "state": "active"}}
+SCENARIO_REPORT {"check": "switch-receipt-generation-2", "ok": true, "receipt": {"accepted": null, "active": null, "address": "127.0.0.1", "completed": null, "drainable": false, "fd": null, "generation": 2, "port": 55221, "state": "active"}}
+SCENARIO_REPORT {"check": "old-address-still-serves-after-switch", "ok": true, "scrape": {"bytes": 825, "content_type": "text/plain; version=0.0.4", "has_metrics_prefix": true, "ms": 0.11, "status": 200}}
+SCENARIO_REPORT {"check": "new-address-serves-after-switch", "ok": true, "scrape": {"bytes": 825, "content_type": "text/plain; version=0.0.4", "has_metrics_prefix": true, "ms": 0.09, "status": 200}}
+SCENARIO_REPORT {"check": "both-metric-fds-and-business-listen-present", "ok": true, "ports": [35719, 43621, 55221]}
+SCENARIO_REPORT {"check": "old-metrics-listener-fd-visible", "ok": true, "old_fd": 7, "old_inode": "11022381", "ports": [35719, 43621, 55221]}
+SCENARIO_REPORT {"p99": {"baseline_ms": 4.794, "during": {"errors": [], "n": 800, "ok_requests": 800, "p99_ms": 4.035, "wall_s": 0.67}, "during_block_ms": 4.035, "limit": 1.2, "ratio": 0.842}}
+SCENARIO_REPORT {"check": "business-zero-errors-while-old-receiver-blocked", "during": {"errors": [], "n": 800, "ok_requests": 800, "p99_ms": 4.035, "statuses": {"200": 800}, "wall_s": 0.67}, "ok": true}
+SCENARIO_REPORT {"check": "short-request-p99-within-1.2x", "ok": true, "ratio": 0.842}
+SCENARIO_REPORT {"check": "normal-scrape-on-blocked-generation-still-works", "ok": true, "scrape": {"bytes": 825, "content_type": "text/plain; version=0.0.4", "has_metrics_prefix": true, "ms": 0.11, "status": 200}}
+SCENARIO_REPORT {"check": "last-valid-scrape-ok", "ok": true, "scrape": {"bytes": 825, "content_type": "text/plain; version=0.0.4", "has_metrics_prefix": true, "ms": 0.07, "status": 200}}
+SCENARIO_REPORT {"withdraw_latency_after_last_scrape_s": 0.2512, "withdraw_receipt": {"accepted": null, "active": null, "address": "127.0.0.1", "completed": null, "drainable": false, "fd": null, "generation": 1, "port": 43621, "state": "stopped"}}
+SCENARIO_REPORT {"check": "old-address-stops-accepting", "ok": true, "stop_delay_after_last_scrape": 0.251}
+SCENARIO_REPORT {"check": "old-address-stop-within-1s-of-last-scrape", "delay_s": 0.251, "ok": true}
+SCENARIO_REPORT {"check": "previously-accepted-scrape-completes", "ok": true, "race": {"scrape": {"bytes": 825, "content_type": "text/plain; version=0.0.4", "has_metrics_prefix": true, "ms": 0.12, "status": 200}}}
+SCENARIO_REPORT {"drained_wait": true, "old_generation_after_withdraw": {"accepted": null, "active": null, "address": "127.0.0.1", "completed": null, "drainable": false, "fd": null, "generation": 1, "port": 43621, "state": "drained"}}
+SCENARIO_REPORT {"check": "old-generation-drained", "ok": true, "old_after": {"accepted": null, "active": null, "address": "127.0.0.1", "completed": null, "drainable": false, "fd": null, "generation": 1, "port": 43621, "state": "drained"}}
+SCENARIO_REPORT {"check": "old-listener-fd-closed", "ok": true, "old_fd_after": null, "old_inode_after": null, "ports": [35719, 55221]}
+SCENARIO_REPORT {"check": "new-metrics-and-business-listeners-survive-withdraw", "ok": true, "ports": [35719, 55221]}
+SCENARIO_REPORT {"check": "new-metrics-still-readable-after-withdraw", "ok": true}
+SCENARIO_REPORT {"check": "business-still-serving", "ok": true}
+SCENARIO_REPORT {"body": "{\"ok\": true, \"seq\": 1482, \"completed\": 1482, \"pid\": 1}", "check": "existing-business-keepalive-survives", "ok": true, "status": 200}
+SCENARIO_REPORT {"body_tail": "-34\nchunk-35\nchunk-36\nchunk-37\nchunk-38\nchunk-39\nstream-end\n", "check": "active-long-stream-completes-fully", "error": null, "ok": true, "stream_ms": 4933.3}
+SCENARIO_REPORT {"actual_delta": 1483, "check": "business-completion-count-matches-customer-results", "count0": 0, "count_end": 1483, "expected_delta": 1483, "ok": true}
+SCENARIO_REPORT {"count_reconcile": {"count0": 0, "count_end": 1483, "delta": 1483, "expected": 1483, "pid": 1, "pid_unchanged": true}}
+SCENARIO_REPORT {"all_ok": true, "passed": 22, "phase": "checks-summary", "total": 22}
+SCENARIO_REPORT {"drainable": false, "mode": "inproc", "outcome": "PASS"}

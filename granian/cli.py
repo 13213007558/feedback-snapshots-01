@@ -378,6 +378,11 @@ def option(*param_decls: str, cls: type[click.Option] | None = None, **attrs: An
 )
 @option('--metrics-port', type=int, default=9090, help='Metrics exporter port to bind to.')
 @option(
+    '--metrics-control-socket',
+    default=None,
+    help='Unix domain socket path for runtime metrics address switch/withdraw control.',
+)
+@option(
     '--reload/--no-reload',
     default=False,
     help="Enable auto reload on application's files changes (requires granian[reload] extra)",
@@ -495,6 +500,7 @@ def cli(
     metrics_scrape_interval: int,
     metrics_address: str,
     metrics_port: int,
+    metrics_control_socket: str | None,
     reload: bool,
     reload_paths: list[pathlib.Path] | None,
     reload_ignore_dirs: list[str] | None,
@@ -585,6 +591,7 @@ def cli(
         metrics_scrape_interval=metrics_scrape_interval,
         metrics_address=metrics_address,
         metrics_port=metrics_port,
+        metrics_control_path=metrics_control_socket,
         reload=reload,
         reload_paths=reload_paths,
         reload_ignore_paths=reload_ignore_paths,

@@ -1,0 +1,6 @@
+/opt/feedback-venv/lib/python3.13/site-packages/nameko/testing/pytest.py:101: UserWarning: For versions after 2.13.0, it is recommended to use the `nameko test` cli command. Nameko's pytest plugin no longer applies the eventlet monkeypatch as a pytest hook. This was removed to prevent polluting the environment in case a monkeypatch was not desired. 
+If you need to invoke pytest directly instead of using `nameko test`, you can install the pytest-eventlet plugin, which just performs the automatic monkeypatching that was removed from Nameko. Alternatively you can apply the monkeypatch manually in your conftest.py file.
+This warning can be suppressed with the --suppress-nameko-eventlet-notification pytest option.
+  warnings.warn(
+..                                                                       [100%]
+2 passed in 1.09s

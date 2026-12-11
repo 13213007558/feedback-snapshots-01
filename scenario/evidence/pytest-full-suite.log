@@ -1,0 +1,31 @@
+    ~~~~~~~~^^
+  File "/usr/lib/python3.13/multiprocessing/process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/tests/test_uds.py", line 21, in _serve
+    server.serve()
+    ~~~~~~~~~~~~^^
+  File "/tmp/lab-import/granian/server/mp.py", line 513, in serve
+    super().serve(spawn_target, target_loader, wrap_loader)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/lab-import/granian/server/common.py", line 815, in serve
+    serve_method(spawn_target, target_loader)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/lab-import/granian/server/common.py", line 643, in _serve
+    self.startup(spawn_target, target_loader)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/lab-import/granian/server/common.py", line 541, in startup
+    self._init_shared_socket()
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/tmp/lab-import/granian/server/mp.py", line 381, in _init_shared_socket
+    super()._init_shared_socket()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/tmp/lab-import/granian/server/common.py", line 339, in _init_shared_socket
+    self._shd = self._ssp.build()
+                ~~~~~~~~~~~~~~~^^
+RuntimeError: Address already in use (os error 98)
+=========================== short test summary info ============================
+FAILED tests/test_uds.py::test_uds_configurable_file_permission[mt] - Asserti...
+FAILED tests/test_uds.py::test_uds_configurable_file_permission[st] - Asserti...
+2 failed, 176 passed, 4 skipped in 58.82s
+LAB EXIT: 0

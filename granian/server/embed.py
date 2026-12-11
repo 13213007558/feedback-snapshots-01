@@ -128,6 +128,13 @@ class Server(AbstractServer[AsyncWorker]):
         static_path_mount: Sequence[Path] | None = None,
         static_path_dir_to_file: str | None = None,
         static_path_expires: int = 86400,
+        metrics_enabled: bool = False,
+        metrics_scrape_interval: int = 15,
+        metrics_address: str = '127.0.0.1',
+        metrics_port: int = 9090,
+        metrics_control_path: Path | str | None = None,
+        metrics_drain_timeout: float = 3.0,
+        metrics_connection_max_age: float = 30.0,
     ):
         super().__init__(
             target=target,
@@ -164,6 +171,13 @@ class Server(AbstractServer[AsyncWorker]):
             static_path_mount=static_path_mount,
             static_path_dir_to_file=static_path_dir_to_file,
             static_path_expires=static_path_expires,
+            metrics_enabled=metrics_enabled,
+            metrics_scrape_interval=metrics_scrape_interval,
+            metrics_address=metrics_address,
+            metrics_port=metrics_port,
+            metrics_control_path=metrics_control_path,
+            metrics_drain_timeout=metrics_drain_timeout,
+            metrics_connection_max_age=metrics_connection_max_age,
         )
         self.main_loop_interrupt = asyncio.Event()
 
@@ -423,6 +437,9 @@ class Server(AbstractServer[AsyncWorker]):
         self._call_hooks(self.hooks_startup)
         self._spawn_workers(spawn_target, target_loader)
 
+        if self.metrics_enabled:
+            self._start_metrics()
+
     async def _serve_loop(self, spawn_target, target_loader):
         while True:
             await self.main_loop_interrupt.wait()
@@ -437,6 +454,8 @@ class Server(AbstractServer[AsyncWorker]):
 
     async def shutdown(self, exit_code=0):
         logger.info('Shutting down granian')
+        if self.metrics_enabled:
+            self._stop_metrics()
         await self._stop_workers()
         self._call_hooks(self.hooks_shutdown)
         if self.bind_uds and self.bind_uds.exists():
@@ -473,10 +492,6 @@ class Server(AbstractServer[AsyncWorker]):
         if self.workers_rss:
             logger.error('The resource monitor is not supported in embedded mode')
             raise ConfigurationError('workers_max_rss')
-
-        if self.metrics_enabled:
-            logger.error('Metrics are not available in embedded mode')
-            raise ConfigurationError('metrics_enabled')
 
         if not spawn_target:
             spawn_target = default_spawners[self.interface]

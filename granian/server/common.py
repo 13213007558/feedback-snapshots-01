@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Generic, TypeVar
 
 from .._compat import _PY_312, _PYV
-from .._granian import MetricsAggregator, MetricsExporter, WorkerSignal
+from .._granian import MetricsAggregator
 from .._imports import dotenv, setproctitle, watchfiles
 from .._internal import build_env_loader, load_target
 from .._signals import set_main_signals
@@ -22,6 +22,7 @@ from ..errors import ConfigurationError, PidFileError
 from ..http import HTTP1Settings, HTTP2Settings
 from ..log import DEFAULT_ACCESSLOG_FMT, LogLevels, configure_logging, logger
 from ..net import SocketSpec, UnixSocketSpec
+from .metrics import MetricsManager, MetricsReceipt
 
 
 WT = TypeVar('WT')
@@ -140,6 +141,9 @@ class AbstractServer(Generic[WT]):
         metrics_scrape_interval: int = 15,
         metrics_address: str = '127.0.0.1',
         metrics_port: int = 9090,
+        metrics_control_path: Path | str | None = None,
+        metrics_drain_timeout: float = 3.0,
+        metrics_connection_max_age: float = 30.0,
         reload: bool = False,
         reload_paths: Sequence[Path] | None = None,
         reload_ignore_dirs: Sequence[str] | None = None,
@@ -198,6 +202,9 @@ class AbstractServer(Generic[WT]):
         self.metrics_scrape_interval = metrics_scrape_interval
         self.metrics_address = metrics_address
         self.metrics_port = metrics_port
+        self.metrics_control_path = Path(metrics_control_path) if metrics_control_path else None
+        self.metrics_drain_timeout = metrics_drain_timeout
+        self.metrics_connection_max_age = metrics_connection_max_age
         self.reload_paths = reload_paths or [Path.cwd()]
         self.reload_ignore_paths = reload_ignore_paths or ()
         self.reload_ignore_dirs = reload_ignore_dirs or ()
@@ -228,7 +235,8 @@ class AbstractServer(Generic[WT]):
         self._shd = None
         self._sfd = None
         self._metrics = MetricsAggregator(self.workers)
-        self._metrics_exporter = MetricsExporter(self._metrics)
+        self._metrics_manager: MetricsManager | None = None
+        self._metrics_generation: MetricsReceipt | None = None
         self.wrks: list[WT] = []
         self.main_loop_interrupt = threading.Event()
         self.interrupt_signal = False
@@ -476,14 +484,54 @@ class AbstractServer(Generic[WT]):
         pass
 
     def _start_metrics(self):
-        self._metrics_sig = WorkerSignal()
-        self._metrics_exporter.run(
-            SocketSpec(self.metrics_address, self.metrics_port, 128).build(),
-            self._metrics_sig,
+        self._metrics_manager = MetricsManager(
+            self._metrics,
+            drain_timeout=self.metrics_drain_timeout,
+            connection_max_age=self.metrics_connection_max_age,
         )
+        self._metrics_generation = self._metrics_manager.start(self.metrics_address, self.metrics_port)
+        if self.metrics_control_path is not None:
+            self._metrics_manager.start_control(self.metrics_control_path)
 
     def _stop_metrics(self):
-        self._metrics_sig.set()
+        if self._metrics_manager is not None:
+            self._metrics_manager.shutdown()
+            self._metrics_manager = None
+            self._metrics_generation = None
+
+    def metrics_switch(self, address: str | None = None, port: int | None = None) -> MetricsReceipt:
+        """Bring up a new metrics listen address without touching the business server.
+
+        The previous metrics generation keeps accepting scrapes until explicitly
+        withdrawn. The server process (and its business listeners/workers) is
+        never restarted.
+        """
+        if self._metrics_manager is None:
+            raise ConfigurationError('metrics are not enabled')
+        receipt = self._metrics_manager.switch(address, port)
+        self._metrics_generation = receipt
+        return receipt
+
+    def metrics_withdraw(
+        self,
+        address: str | None = None,
+        port: int | None = None,
+        generation: int | None = None,
+    ) -> MetricsReceipt:
+        """Withdraw a metrics address: stop accepting new connections and drain scrapes."""
+        if self._metrics_manager is None:
+            raise ConfigurationError('metrics are not enabled')
+        return self._metrics_manager.withdraw(generation=generation, address=address, port=port)
+
+    def metrics_status(self) -> dict[str, Any]:
+        if self._metrics_manager is None:
+            return {'enabled': False, 'generations': []}
+        return {'enabled': True, **self._metrics_manager.status()}
+
+    def metrics_wait_drained(self, timeout: float = 5.0, generation: int | None = None) -> bool:
+        if self._metrics_manager is None:
+            return True
+        return self._metrics_manager.wait_drained(timeout=timeout, generation=generation)
 
     def startup(self, spawn_target, target_loader):
         self.pid = os.getpid()

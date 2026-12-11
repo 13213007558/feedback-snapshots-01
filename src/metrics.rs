@@ -76,6 +76,66 @@ impl WorkerMetrics {
 
 pub(crate) type ArcWorkerMetrics = Arc<WorkerMetrics>;
 
+/// Live observability for one metrics listener generation.
+///
+/// The exporter thread updates the atomics while Python drives the generation
+/// lifecycle (switch/withdraw/drain). All fields are relaxed atomics: they are
+/// only used for bounded state observations, not for synchronization.
+#[pyclass(frozen, module = "granian._granian")]
+pub(crate) struct MetricsEndpointStats {
+    pub accepted: atomic::AtomicUsize,
+    pub active: atomic::AtomicUsize,
+    pub completed: atomic::AtomicUsize,
+    pub listener_fd: atomic::AtomicI32,
+    pub accepting: atomic::AtomicBool,
+    pub drained: atomic::AtomicBool,
+}
+
+impl MetricsEndpointStats {
+    pub fn new() -> Self {
+        Self {
+            accepted: 0.into(),
+            active: 0.into(),
+            completed: 0.into(),
+            listener_fd: (-1).into(),
+            accepting: false.into(),
+            drained: false.into(),
+        }
+    }
+}
+
+#[pymethods]
+impl MetricsEndpointStats {
+    #[new]
+    fn py_new() -> Self {
+        Self::new()
+    }
+
+    fn accepted(&self) -> usize {
+        self.accepted.load(atomic::Ordering::Relaxed)
+    }
+
+    fn active(&self) -> usize {
+        self.active.load(atomic::Ordering::Relaxed)
+    }
+
+    fn completed(&self) -> usize {
+        self.completed.load(atomic::Ordering::Relaxed)
+    }
+
+    fn listener_fd(&self) -> i32 {
+        self.listener_fd.load(atomic::Ordering::Relaxed)
+    }
+
+    fn accepting(&self) -> bool {
+        self.accepting.load(atomic::Ordering::Relaxed)
+    }
+
+    fn drained(&self) -> bool {
+        self.drained.load(atomic::Ordering::Relaxed)
+    }
+}
+
 #[pyclass(frozen, module = "granian._granian")]
 pub(crate) struct MetricsAggregator {
     data_m: MainMetrics,
@@ -84,7 +144,7 @@ pub(crate) struct MetricsAggregator {
 
 impl MetricsAggregator {
     pub fn collect(&self, id: usize, data: MetricsData) {
-        let mut aggr = self.data_w.lock().unwrap();
+        let mut aggr = self.data_w.lock().unwrap_or_else(|poison| poison.into_inner());
         aggr[id] = data;
     }
 
@@ -128,7 +188,7 @@ impl MetricsAggregator {
         ];
         let mut wrk: Vec<Vec<String>> = vec![vec![]; wrk_metrics.len()];
         {
-            let wrk_data = self.data_w.lock().unwrap();
+            let wrk_data = self.data_w.lock().unwrap_or_else(|poison| poison.into_inner());
             for (metric_idx, (metric_label, metric_type)) in wrk_metrics.iter().enumerate() {
                 wrk[metric_idx].push(format!("# TYPE {metric_label} {metric_type}"));
                 for (idx, values) in wrk_data.iter().enumerate() {
@@ -210,6 +270,52 @@ impl MetricsExporter {
             let local = tokio::task::LocalSet::new();
 
             crate::runtime::block_on_local(&rt, local, spawn_exporter(rt.handler(), exp, sock, sig));
+            Python::attach(|_| drop(rt));
+        });
+    }
+
+    /// Start an independently managed metrics listener generation.
+    ///
+    /// Unlike [`MetricsExporter::run`], the accept loop stops on `sig` without
+    /// tearing down already accepted scrape connections: the listener socket is
+    /// closed first (so the address stops accepting new connections) and the
+    /// generation then waits for in-flight scrapes to finish up to
+    /// `drain_timeout` seconds. Per-connection `connection_max_age` bounds
+    /// receivers that never read, so a stuck scrape cannot pin the generation
+    /// forever. Progress is published through `stats`.
+    #[allow(clippy::too_many_arguments)]
+    fn serve_generation(
+        pyself: Py<Self>,
+        py: Python,
+        sock: Py<crate::net::SocketHolder>,
+        sig: Py<crate::workers::WorkerSignal>,
+        stats: Py<MetricsEndpointStats>,
+        drain_timeout: f64,
+        connection_max_age: f64,
+    ) {
+        let sig = sig.get().arx.lock().unwrap().take().unwrap();
+        let pynone = py.None().into_any().into();
+        let exp = pyself.clone_ref(py);
+        let drain_timeout = std::time::Duration::from_secs_f64(drain_timeout.max(0.0));
+        let connection_max_age = std::time::Duration::from_secs_f64(connection_max_age.max(0.0));
+
+        std::thread::spawn(move || {
+            let rt = crate::runtime::init_runtime_st(1, 0, 0, pynone, None);
+            let local = tokio::task::LocalSet::new();
+
+            crate::runtime::block_on_local(
+                &rt,
+                local,
+                spawn_generation_exporter(
+                    rt.handler(),
+                    exp,
+                    sock,
+                    sig,
+                    stats,
+                    drain_timeout,
+                    connection_max_age,
+                ),
+            );
             Python::attach(|_| drop(rt));
         });
     }
@@ -408,9 +514,155 @@ fn spawn_exporter(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
+async fn spawn_generation_exporter(
+    runtime: runtime::RuntimeRef,
+    exporter: Py<MetricsExporter>,
+    sock: Py<crate::net::SocketHolder>,
+    mut sig: tokio::sync::watch::Receiver<bool>,
+    stats: Py<MetricsEndpointStats>,
+    drain_timeout: std::time::Duration,
+    connection_max_age: std::time::Duration,
+) {
+    use crate::runtime::Runtime;
+
+    let exp = Arc::new(exporter);
+    let stats = Arc::new(stats);
+
+    let listener_std = exp.get().tcp_listener(&sock);
+    let listener = match tokio::net::TcpListener::from_std(listener_std) {
+        Ok(listener) => listener,
+        Err(err) => {
+            log::error!("Metrics generation listener setup failed: {err:?}");
+            stats.get().drained.store(true, atomic::Ordering::Relaxed);
+            Python::attach(|_| {
+                drop(sock);
+                drop(exp);
+                drop(stats);
+            });
+            return;
+        }
+    };
+
+    #[cfg(unix)]
+    stats.get().listener_fd.store(
+        std::os::unix::io::AsRawFd::as_raw_fd(&listener),
+        atomic::Ordering::Relaxed,
+    );
+    #[cfg(windows)]
+    stats.get().listener_fd.store(0, atomic::Ordering::Relaxed);
+    stats.get().accepting.store(true, atomic::Ordering::Relaxed);
+
+    loop {
+        tokio::select! {
+            biased;
+            event = listener.accept() => {
+                match event {
+                    Ok((stream, _peer)) => {
+                        stats.get().accepted.fetch_add(1, atomic::Ordering::Relaxed);
+                        stats.get().active.fetch_add(1, atomic::Ordering::Relaxed);
+
+                        let io = hyper_util::rt::TokioIo::new(stream);
+                        let exp = exp.clone();
+                        let stats = stats.clone();
+                        let rth = runtime.clone();
+
+                        rth.spawn(async move {
+                            let mut connb = hyper_util::server::conn::auto::Builder::new(
+                                hyper_util::rt::TokioExecutor::new(),
+                            );
+                            connb
+                                .http1()
+                                .timer(hyper_util::rt::tokio::TokioTimer::new())
+                                .keep_alive(true)
+                                .header_read_timeout(Some(std::time::Duration::from_secs(5)));
+                            connb
+                                .http2()
+                                .timer(hyper_util::rt::tokio::TokioTimer::new())
+                                .keep_alive_interval(None)
+                                .keep_alive_timeout(core::time::Duration::from_secs(20));
+
+                            let service = hyper::service::service_fn(move |_req| {
+                                let data = exp.get().data();
+                                async move {
+                                    let mut response = hyper::Response::new(
+                                        http_body_util::Full::new(hyper::body::Bytes::from(data)),
+                                    );
+                                    response.headers_mut().append(
+                                        hyper::header::CONTENT_TYPE,
+                                        hyper::header::HeaderValue::from_static(
+                                            "text/plain; version=0.0.4",
+                                        ),
+                                    );
+                                    Ok::<
+                                        hyper::Response<http_body_util::Full<hyper::body::Bytes>>,
+                                        std::convert::Infallible,
+                                    >(response)
+                                }
+                            });
+
+                            let serving = connb.serve_connection(io, service);
+                            if connection_max_age.is_zero() {
+                                if let Err(err) = serving.await {
+                                    log::debug!("Metrics scrape connection ended: {err:?}");
+                                }
+                            } else {
+                                match tokio::time::timeout(connection_max_age, serving).await {
+                                    Ok(Ok(())) => {}
+                                    Ok(Err(err)) => {
+                                        log::debug!("Metrics scrape connection ended: {err:?}");
+                                    }
+                                    Err(_) => {
+                                        log::debug!("Metrics scrape connection reached max age");
+                                    }
+                                }
+                            }
+
+                            let endpoint_stats = stats.get();
+                            endpoint_stats.completed.fetch_add(1, atomic::Ordering::Relaxed);
+                            endpoint_stats.active.fetch_sub(1, atomic::Ordering::Relaxed);
+                        });
+                    }
+                    Err(err) => {
+                        log::debug!("Metrics exporter TCP handshake failed with error: {err:?}");
+                    }
+                }
+            },
+            _ = sig.changed() => break,
+        }
+    }
+
+    // Withdrawal: close the listening socket immediately so no new connection is
+    // accepted, while keeping the generation runtime alive for in-flight scrapes.
+    stats.get().accepting.store(false, atomic::Ordering::Relaxed);
+    stats.get().listener_fd.store(-1, atomic::Ordering::Relaxed);
+    drop(listener);
+
+    let deadline = std::time::Instant::now() + drain_timeout;
+    while stats.get().active.load(atomic::Ordering::Relaxed) > 0 {
+        if std::time::Instant::now() >= deadline {
+            log::warn!(
+                "Metrics generation drain timed out with {} scrape(s) still active",
+                stats.get().active.load(atomic::Ordering::Relaxed)
+            );
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    stats.get().drained.store(true, atomic::Ordering::Relaxed);
+
+    Python::attach(|_| {
+        drop(sock);
+        drop(exp);
+        drop(stats);
+        drop(runtime);
+    });
+}
+
 pub(crate) fn init_pymodule(module: &Bound<PyModule>) -> PyResult<()> {
     module.add_class::<MetricsAggregator>()?;
     module.add_class::<MetricsExporter>()?;
+    module.add_class::<MetricsEndpointStats>()?;
 
     Ok(())
 }

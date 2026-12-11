@@ -1,0 +1,33 @@
+SCENARIO_REPORT {"check": "control-socket-ping", "ok": true, "pong": {"ok": true, "pong": true}}
+SCENARIO_REPORT {"biz_port": 54729, "ctl": "/tmp/granian-metrics-switch-1.sock", "extension": "/tmp/lab-import/granian/_granian.cpython-313-aarch64-linux-gnu.so", "main_pid": 8, "mode": "cli", "new": 57553, "old": 48711}
+SCENARIO_REPORT {"check": "business-runs-in-worker-child", "main_pid": 8, "ok": true, "worker_pid": 10}
+SCENARIO_REPORT {"baseline": {"errors": [], "n": 600, "ok_requests": 600, "p99_ms": 3.796, "statuses": {"200": 600}, "wall_s": 0.42}, "check": "cli-baseline-zero-errors", "ok": true}
+SCENARIO_REPORT {"check": "cli-keepalive-before", "ok": true}
+SCENARIO_REPORT {"check": "cli-switch-via-control", "ok": true, "response": {"ok": true, "receipt": {"accepted": null, "active": null, "address": "127.0.0.1", "completed": null, "drainable": false, "fd": null, "generation": 2, "port": 57553, "state": "active"}}}
+SCENARIO_REPORT {"check": "cli-both-addresses-serve", "ok": true}
+SCENARIO_REPORT {"check": "cli-tree-listen-ports", "descendants": [10], "ok": true, "ports": [48711, 54729, 57553]}
+SCENARIO_REPORT {"cli_p99": {"baseline": 3.796, "during": 3.748, "ratio": 0.987}}
+SCENARIO_REPORT {"check": "cli-p99-isolation", "errors": [], "ok": true, "ratio": 0.987}
+SCENARIO_REPORT {"check": "cli-withdraw-via-control", "ok": true, "response": {"ok": true, "receipt": {"accepted": null, "active": null, "address": "127.0.0.1", "completed": null, "drainable": false, "fd": null, "generation": 1, "port": 48711, "state": "stopped"}}}
+SCENARIO_REPORT {"check": "cli-old-stop-within-1s", "delay": 0.0, "ok": true}
+SCENARIO_REPORT {"check": "cli-drain-ack", "drain": {"drained": true, "ok": true}, "ok": true}
+SCENARIO_REPORT {"check": "cli-listen-state-after-withdraw", "ok": true, "ports": [54729, 57553]}
+SCENARIO_REPORT {"check": "cli-new-metrics-ok", "ok": true}
+SCENARIO_REPORT {"check": "cli-keepalive-survives", "ok": true}
+SCENARIO_REPORT {"check": "cli-long-stream-complete", "error": null, "ok": true, "tail": "-24\nchunk-25\nchunk-26\nchunk-27\nchunk-28\nchunk-29\nstream-end\n"}
+SCENARIO_REPORT {"check": "main-process-pid-unchanged", "ok": true, "pid": 8, "poll": null}
+SCENARIO_REPORT {"all_ok": true, "passed": 16, "phase": "checks-summary", "total": 16}
+SCENARIO_REPORT {"main_pid": 8, "mode": "cli", "outcome": "PASS"}
+--- granian cli log tail ---
+[INFO] Starting granian (main PID: 8)
+[INFO] Listening at: http://127.0.0.1:54729
+[INFO] Spawning worker-1 with PID: 10
+[INFO] Metrics listener generation 1 on 127.0.0.1:48711 (drainable=False)
+[INFO] Metrics control socket listening at unix:/tmp/granian-metrics-switch-1.sock
+[INFO] Started worker-1
+[INFO] Metrics listener generation 2 on 127.0.0.1:57553 (drainable=False)
+[INFO] Shutting down granian
+[INFO] Stopping worker-1
+[INFO] Stopped worker-1
+[INFO] Granian shutdown completed, see ya!
+
