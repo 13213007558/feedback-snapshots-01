@@ -1,5 +1,18 @@
 # Unreleased
 
+- Add a generation-aware process-memory monitor (`Pitchfork::MemoryMonitor`,
+  `Pitchfork::MemoryLedger`, `Pitchfork::MemoryReport`) and the
+  `memory_alert` configuration.  Readings are attributed to the real PID and
+  generation from `/proc/<pid>/smaps_rollup`; PSS-based aggregation and
+  per-generation scoping keep shared CoW pages from being counted twice
+  across coexisting generations.  Withdrawn and reaped reports never feed
+  alerts, and debounce/cooldown/pending guards bound refork-candidate
+  actions.  The monitor runs in the monitor process on a slow timer, writes
+  an optional JSON status snapshot and supports runtime caliber and
+  withdrawal control files; it never signals workers or blocks requests.
+  `Pitchfork::MemInfo` now accepts an injectable proc root/reader/clock and
+  exposes the private/shared clean/dirty breakdown.
+
 # 0.19.0
 
 - Add `after_child_ready` hook.

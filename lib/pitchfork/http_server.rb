@@ -86,7 +86,7 @@ module Pitchfork
     # :stopdoc:
     attr_accessor :app, :timeout, :timeout_signal, :soft_timeout, :cleanup_timeout, :spawn_timeout, :worker_processes,
                   :before_fork, :after_worker_fork, :after_mold_fork, :before_service_worker_ready, :before_service_worker_exit,
-                  :listener_opts, :children, :poller,
+                  :listener_opts, :children, :poller, :memory_monitor,
                   :orig_app, :config, :ready_pipe, :early_hints, :setpgid, :restart_command, :restart_command_argv, :working_directory
     attr_writer   :after_worker_exit, :before_worker_exit, :after_worker_ready, :after_request_complete,
                   :refork_condition, :after_worker_timeout, :after_worker_hard_timeout, :after_monitor_ready, :after_child_ready, :refork_max_unavailable,
@@ -193,6 +193,8 @@ module Pitchfork
       end
       SharedMemory.preallocate_pages(worker_processes)
       Info.workers_count = worker_processes
+
+      @memory_monitor&.attach(self, logger: @logger)
 
       # This socketpair is used to wake us up from select(2) in #join when signals
       # are trapped.  See trap_deferred.
@@ -373,6 +375,8 @@ module Pitchfork
           restart_outdated_workers
         end
 
+        tick_memory_monitor
+
         # avoid murdering workers after our monitor process (or the
         # machine) comes out of suspend/hibernation
         if (@last_check + @timeout) >= (@last_check = Pitchfork.time_now)
@@ -386,6 +390,13 @@ module Pitchfork
         else
           sleep_time = @timeout/2.0 + 1
           @logger.debug("waiting #{sleep_time}s after suspend/hibernation")
+        end
+
+        # The memory sampler owns a slow cadence; wake the loop at least that
+        # often so due ticks and alert cooldowns are honored.  Without a
+        # memory monitor the original timeout-based sleep is untouched.
+        if @memory_monitor&.enabled? && sleep_time > @memory_monitor.interval
+          sleep_time = @memory_monitor.interval
         end
 
         monitor_sleep(sleep_time) if sleep
@@ -595,6 +606,10 @@ module Pitchfork
 
       run_callback!(@after_worker_exit, "after_worker_exit", self, worker, status)
 
+      # Drop the memory reading of the departed process so a finished old
+      # generation leaves no state behind in the monitoring ledger.
+      @memory_monitor&.reap_child(worker)
+
       if worker.mold? && @children.mold != worker && worker.version > (@children.mold&.version || 0)
         logger.error("#{worker.to_log} crashed before being ready, restart cancelled")
       end
@@ -698,6 +713,49 @@ module Pitchfork
         end
       end
     end
+
+    # Runs one due memory-sampling pass.  The cadence gate lives here so the
+    # monitor loop can wake on its normal schedule while the sampler itself
+    # stays at the configured interval.  Monitoring errors must never break
+    # the process manager loop.
+    def tick_memory_monitor
+      monitor = @memory_monitor
+      return unless monitor&.enabled?
+
+      now = Pitchfork.time_now
+      if @memory_monitor_due_at && now < @memory_monitor_due_at
+        return
+      end
+
+      begin
+        monitor.tick!(@children)
+      rescue => error
+        Pitchfork.log_error(@logger, "memory monitor error", error)
+      ensure
+        @memory_monitor_due_at = Pitchfork.time_now + monitor.interval
+      end
+    end
+
+    public
+
+    # Alert action sink used by the monitor (a separate collaborator):
+    # request a refork candidate through the exact same serialized path as
+    # SIGUSR2.  This never signals or kills workers; the subsequent rollout
+    # sends graceful TERM only to outdated workers, which stop accepting new
+    # connections and finish their in-flight requests.  Public because the
+    # {Pitchfork::MemoryMonitor} invokes it through its action callback.
+    def request_memory_candidate!(alert)
+      if SharedMemory.shutting_down? || !@respawn
+        logger.info("memory alert #{alert.summary} ignored: server is not accepting reforks")
+        return
+      end
+
+      logger.warn("memory alert #{alert.summary}; requesting a refork candidate")
+      @sig_queue << :USR2
+      awaken_monitor
+    end
+
+    private
 
     def after_fork_internal
       @promotion_lock.at_fork

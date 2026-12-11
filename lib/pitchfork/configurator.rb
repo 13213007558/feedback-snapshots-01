@@ -68,6 +68,7 @@ module Pitchfork
       :after_request_complete => nil,
       :early_hints => false,
       :refork_condition => nil,
+      :memory_monitor => nil,
       :check_client_connection => false,
       :rewindable_input => true,
       :client_body_buffer_size => Pitchfork::Const::MAX_BODY,
@@ -297,6 +298,58 @@ module Pitchfork
     # don't have this capability.
     def refork_after(limits)
       set[:refork_condition] = ReforkCondition::RequestsCount.new(limits)
+    end
+
+    # Enables periodic process-memory monitoring in the monitor process and
+    # configures the alert caliber used to decide whether a refork candidate
+    # should be requested.
+    #
+    # +limit_kb+ is the threshold in kB for the chosen +metric+.  When it is
+    # omitted the monitor still samples and writes the status snapshot but
+    # never raises an alert or requests a candidate.
+    #
+    # Options:
+    # * +metric+ — +:pss+ (default, shared pages apportioned once), +:rss+,
+    #   +:shared+ or +:private+.
+    # * +scope+ — +:current_generation+ (default) counts only the active
+    #   rollout generation, so an old generation still draining its streams
+    #   can never be folded into the new generation's figure; +:all+ counts
+    #   every live generation.
+    # * +interval+ — sampling period in seconds (default +2.0+).  Each tick
+    #   reads one +smaps_rollup+ per child, so the overhead is far below 5%
+    #   of one core.
+    # * +cooldown+ — minimum seconds between two alert actions (default
+    #   +30.0+); +debounce+ — consecutive breaching ticks required (default
+    #   +2+).  Together they prevent a noisy reading from producing a storm
+    #   of alerts and candidate spawns.
+    # * +status_path+ — when set, a JSON snapshot of the PID-attributed
+    #   readings, per-generation totals and recent alerts is atomically
+    #   rewritten there on every tick (the monitoring page data source).
+    # * +caliber_path+ — optional JSON file re-read when its content changes:
+    #   e.g. +{"metric":"shared","limit_kb":1048576,"scope":"all"}+ performs
+    #   a runtime alert-caliber switch without restarting the monitor.
+    # * +withdraw_path+ — optional JSON array of +{"pid":123}+ /
+    #   +{"id":"..."}+ reports to withdraw; withdrawn reports never feed an
+    #   alert.
+    #
+    # The memory path only reads +/proc+ in the monitor and requests the same
+    # graceful refork as +SIGUSR2+; it never signals or kills workers, so
+    # healthy processes and in-flight requests are left to finish.
+    #
+    # example:
+    #.  memory_alert 256_000, metric: :pss, status_path: "memory-status.json"
+    def memory_alert(limit_kb = nil, **options)
+      set[:memory_monitor] = MemoryMonitor.new(limit_kb, **options)
+    end
+
+    # Supplies an already built {Pitchfork::MemoryMonitor} instance, for
+    # example one wired with a custom sampler or action.
+    def memory_monitor(monitor)
+      unless monitor.respond_to?(:tick!) && monitor.respond_to?(:ledger)
+        raise ArgumentError, "memory_monitor=#{monitor.inspect} must be a Pitchfork::MemoryMonitor"
+      end
+
+      set[:memory_monitor] = monitor
     end
 
     # expands "unix:path/to/foo" to a socket relative to the current path

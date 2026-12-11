@@ -622,6 +622,74 @@ This can be useful to better handle issues with slow or broken `after_worker_for
 
 The default is `nil`, which means the behavior is disabled.
 
+## Memory Monitoring
+
+### `memory_alert`
+
+```ruby
+memory_alert 256_000,
+  metric: :pss,
+  scope: :current_generation,
+  interval: 2.0,
+  cooldown: 30.0,
+  debounce: 2,
+  status_path: "memory-status.json",
+  caliber_path: "memory-caliber.json",
+  withdraw_path: "memory-withdraw.json"
+```
+
+Enables a lightweight memory monitor running **in the monitor process**.
+Every `interval` seconds it reads one `/proc/<pid>/smaps_rollup` per live
+child (workers, molds and services), attributes the reading to that exact
+PID together with its `version`/`generation`/slot, and keeps a PID-keyed
+ledger.  The monitor never runs inside request handling and never signals
+or kills workers: when the threshold is crossed it requests a refork
+candidate through the same serialized path as `SIGUSR2`, so the normal
+graceful rollout drains in-flight requests on the old generation.
+
+`limit_kb` is the threshold in kB for `metric`.  When omitted the monitor
+only samples and writes the status snapshot; it never alerts.
+
+- `metric` — the alert caliber: `:pss` (default), `:rss`, `:shared` or
+  `:private`.  `PSS` apportions shared pages proportionally across the
+  processes mapping them, so summing PSS over workers of two coexisting
+  generations counts shared CoW pages once.  `:rss` and `:shared` are
+  per-process sums and therefore count the same shared pages once per
+  process; use them only when that over-count is the intended caliber.
+- `scope` — `:current_generation` (default) evaluates only the active
+  rollout coordinate, so an old generation still serving long downloads
+  is never folded into the new generation's figure.  `:all` evaluates
+  every live generation.
+- `debounce` — consecutive breaching ticks required before an alert
+  (default `2`); `cooldown` — minimum seconds between alert actions
+  (default `30`).  Together with a pending-promotion check they prevent a
+  noisy reading from producing repeated alerts and candidate spawns.
+- `status_path` — atomically rewritten JSON snapshot of the active
+  reports, per-generation totals, recent alerts and counters.  This is the
+  data source for a status page or an external collector.
+- `caliber_path` — optional JSON file re-read when its content changes,
+  e.g. `{"metric":"shared","limit_kb":1048576,"scope":"all"}`, allowing a
+  maintenance caliber switch (and switch back) without restarting.
+- `withdraw_path` — optional JSON array of `{"pid":123}` or
+  `{"id":"..."}` reports to withdraw.  Withdrawn reports leave the active
+  set and can never reach an alert.
+
+Reports are keyed by PID rather than worker slot because slots are reused
+by a new generation while old workers are still draining.  Publication is
+sequence-guarded so a delayed older sample cannot overwrite a newer
+reading.  Reports for reaped PIDs and retired generations are removed as
+children exit, and the ledger also prunes PIDs no longer tracked by the
+monitor; after old streams finish and their workers are reaped, no
+old-generation state remains.
+
+The sampling cost is a handful of small file reads and a parse of the
+kernel-aggregated rollup every few seconds; it stays well below 5% of one
+CPU core and adds no latency to short requests.
+
+A prebuilt `Pitchfork::MemoryMonitor` can be supplied with
+`memory_monitor(monitor)` (for example to inject a custom sampler or
+action).  The low-level reader is `Pitchfork::MemInfo`.
+
 ## Rack Features
 
 ### `early_hints`
