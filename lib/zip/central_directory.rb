@@ -39,6 +39,13 @@ module Zip
       read_central_directory_entries(io)
     end
 
+    # Entries whose platform attributes could not be verified while reading the
+    # central directory. These are still listed, but expose no type or
+    # permissions; the healthy entries around them are unaffected.
+    def incomplete_entries
+      @entry_set.reject(&:attributes_complete?)
+    end
+
     def write_to_stream(io, suppress_extra_fields: false) # :nodoc:
       cdir_offset = io.tell
       @entry_set.each do |entry|
@@ -134,6 +141,7 @@ module Zip
       end
 
       validate_size!(@size, size_in_bytes)
+      @cdir_size = size_in_bytes
 
       # The size of the record can be wrong, so only take the data we have.
       zip64_extensible_data_size =
@@ -173,6 +181,7 @@ module Zip
       @cdir_offset,
       comment_length = buffer.unpack('VvvvvVVv')
 
+      @cdir_size = size_in_bytes
       complete = !([number_of_this_disk, number_of_disk_with_start_of_cdir,
                     total_number_of_entries_in_cdir_on_this_disk, @size].any?(0xFFFF) ||
                     size_in_bytes == 0xFFFFFFFF || @cdir_offset == 0xFFFFFFFF)
@@ -201,27 +210,160 @@ module Zip
       raise Error, 'Zip consistency problem while reading central directory entry' if eof || io.eof?
 
       init_local_header_budget(io)
+      @archive_end = @local_header_budget
+      init_central_directory_region(io)
 
       @entry_set = EntrySet.new
+      pos = @cdir_offset
+
       @size.times do
-        entry = Entry.read_c_dir_entry(io)
-        break unless entry
+        break if pos >= @archive_end
 
-        offset = if entry.zip64?
-                   entry.extra[:zip64].relative_header_offset
-                 else
-                   entry.local_header_offset
-                 end
+        io.seek(pos, IO::SEEK_SET)
+        entry, following = read_c_dir_entry_in_region(io)
 
-        unless offset.nil?
-          io_save = io.tell
-          io.seek(offset, IO::SEEK_SET)
-          entry.read_extra_field(read_local_extra_field(io), local: true)
-          io.seek(io_save, IO::SEEK_SET)
+        if entry.nil?
+          # No readable record at this position. Skip to the next record
+          # signature so a later, independent entry is not lost.
+          pos = next_central_directory_signature(io, pos + 1)
+          break if pos.nil?
+
+          next
         end
 
+        attach_local_extra_field(io, entry) if entry.attributes_complete?
         @entry_set << entry
+        pos = following
+        break if pos.nil?
       end
+    end
+
+    # Read one central directory entry. Returns `[entry, following]`, where
+    # `following` is the position of the next record. A record that is cut
+    # short, or whose declared lengths run into a following record, is returned
+    # with no usable type or permissions rather than filled in with defaults
+    # inferred from unverifiable bytes.
+    def read_c_dir_entry_in_region(io) # :nodoc:
+      start = io.tell
+      region_left = central_directory_region_left(start)
+      return unconstrained_c_dir_entry(io) if region_left.nil?
+
+      return nil if region_left < 4
+
+      static_buf = io.read([::Zip::CDIR_ENTRY_STATIC_HEADER_LENGTH, region_left].min)
+      return nil unless static_buf && static_buf.bytesize >= 4
+      return nil unless static_buf.byteslice(0, 4).unpack1('V') ==
+                        ::Zip::CENTRAL_DIRECTORY_ENTRY_SIGNATURE
+
+      if static_buf.bytesize < ::Zip::CDIR_ENTRY_STATIC_HEADER_LENGTH
+        # The fixed part of the record is cut short: even the name cannot be
+        # read, so nothing can be attributed to it. Treat it as unreadable and
+        # let the caller resynchronise on later records.
+        return nil
+      end
+
+      name_length, extra_length, comment_length = static_buf.byteslice(28, 6).unpack('vvv')
+      declared_length = ::Zip::CDIR_ENTRY_STATIC_HEADER_LENGTH +
+                        name_length + extra_length + comment_length
+      record_end = start + declared_length
+
+      # The common, healthy case: the record ends exactly at the end of the
+      # directory or at the next record signature.
+      aligned = record_end == @cdir_region_end || record_signature_at?(io, record_end)
+      if aligned
+        io.seek(start, ::IO::SEEK_SET)
+        entry = Entry.read_c_dir_entry(io)
+        return entry.nil? ? nil : [entry, record_end]
+      end
+
+      # Otherwise the declared lengths do not line up with the next structure.
+      # Find where the next record actually begins; if it is inside the extent
+      # this record claims, the claimed lengths overlap it.
+      next_signature = next_central_directory_signature(io, start + 4)
+
+      # Build the damaged entry only from bytes that really belong to it: up to
+      # the next record, or the declared record end when nothing follows. No
+      # type or permissions are inferred from the bytes borrowed by the
+      # inflated lengths.
+      boundary = next_signature
+      name_bytes = boundary ? boundary - start - ::Zip::CDIR_ENTRY_STATIC_HEADER_LENGTH : 0
+      name_bytes = [[name_bytes, 0].max, name_length].min
+      io.seek(start, ::IO::SEEK_SET)
+      raw = io.read([name_bytes + ::Zip::CDIR_ENTRY_STATIC_HEADER_LENGTH, region_left].min) || ''.b
+      probe = Entry.new(io)
+      probe.unpack_c_dir_entry(static_buf)
+      entry = probe.read_partial_c_dir_entry(raw, name_bytes)
+      [entry, boundary]
+    end
+
+    # The number of bytes from `position` to the end of the central directory,
+    # or nil when the declared size is not a usable bound for this archive.
+    def central_directory_region_left(position) # :nodoc:
+      return nil if @cdir_region_end.nil? || @cdir_region_end > @archive_end
+      return nil if @cdir_region_end < @cdir_offset
+
+      @cdir_region_end - position
+    end
+
+    def unconstrained_c_dir_entry(io) # :nodoc:
+      entry = Entry.read_c_dir_entry(io)
+      [entry, entry && io.tell]
+    end
+
+    def record_signature_at?(io, position) # :nodoc:
+      return false if position + 4 > @archive_end
+
+      io_save = io.tell
+      io.seek(position, ::IO::SEEK_SET)
+      io.read(4) == [::Zip::CENTRAL_DIRECTORY_ENTRY_SIGNATURE].pack('V')
+    ensure
+      io.seek(io_save, ::IO::SEEK_SET) if io_save
+    end
+
+    # Find the next central directory record signature, bounded by the declared
+    # directory region (or the archive end). Returns the absolute position, or
+    # nil when there is no further record.
+    def next_central_directory_signature(io, from) # :nodoc:
+      return nil if from.nil?
+
+      limit = [@cdir_region_end, @archive_end].compact.min
+      signature = [::Zip::CENTRAL_DIRECTORY_ENTRY_SIGNATURE].pack('V')
+      position = from
+
+      while position + signature.bytesize <= limit
+        io.seek(position, ::IO::SEEK_SET)
+        chunk = io.read([limit - position, 65_536].min)
+        break if chunk.nil? || chunk.empty?
+
+        found = chunk.index(signature)
+        return position + found if found
+
+        position += [chunk.bytesize - signature.bytesize + 1, 1].max
+      end
+
+      nil
+    end
+
+    def attach_local_extra_field(io, entry) # :nodoc:
+      offset = if entry.zip64?
+                 entry.extra[:zip64].relative_header_offset
+               else
+                 entry.local_header_offset
+               end
+      return if offset.nil?
+
+      io_save = io.tell
+      io.seek(offset, IO::SEEK_SET)
+      entry.read_extra_field(read_local_extra_field(io), local: true)
+      io.seek(io_save, IO::SEEK_SET)
+    end
+
+    # The declared size of the central directory bounds every entry record and
+    # extra block. A record that runs past the end of that region, or whose
+    # own lengths exceed the bytes left in it, is damaged; it must not consume
+    # bytes belonging to a following structure.
+    def init_central_directory_region(io)
+      @cdir_region_end = @cdir_offset + @cdir_size if @cdir_size && @cdir_offset
     end
 
     # In a well-formed archive local headers do not overlap, so the total

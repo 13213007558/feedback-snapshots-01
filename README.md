@@ -215,6 +215,37 @@ On Windows the default file permissions are set to 0644 as suggested by the
 
 When modifying a zip archive the file permissions of the archive are preserved.
 
+### Reading entry platform metadata
+
+An entry's external attributes declare its type and, depending on the platform
+that wrote the archive, Unix permissions and/or DOS attributes. These are
+available without extracting the entry:
+
+```ruby
+Zip::File.open('foo.zip') do |zip_file|
+  zip_file.each do |entry|
+    # :file, :directory, :symlink, or nil when not declared.
+    entry.ftype
+
+    # Unix permission bits, or nil when the entry does not declare them. An
+    # explicit permission of 0 is reported as 0, not as missing.
+    entry.unix_permissions
+
+    # DOS attribute flags, or nil when the entry was not made on a DOS
+    # filesystem. The read-only flag is independent of the Unix permissions.
+    entry.dos_attributes
+    entry.dos_read_only?
+
+    # False when the archive's platform declaration could not be verified, for
+    # example because the central directory record was truncated. In that case
+    # no type or permissions are inferred.
+    entry.attributes_complete?
+
+    entry.platform_metadata # All of the above, with nil for anything undeclared.
+  end
+end
+```
+
 ### Reading a Zip file
 
 ```ruby

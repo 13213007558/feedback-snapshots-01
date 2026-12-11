@@ -22,6 +22,19 @@ module Zip
   FILE_TYPE_DIR     = 0o04
   FILE_TYPE_SYMLINK = 0o12
 
+  FILE_TYPE_MAP = {
+    FILE_TYPE_FILE    => :file,
+    FILE_TYPE_DIR     => :directory,
+    FILE_TYPE_SYMLINK => :symlink
+  }.freeze
+
+  FILE_TYPE_REVERSE_MAP = FILE_TYPE_MAP.invert.freeze
+
+  # DOS external file attributes are stored in the low byte of the external
+  # attributes word. The read-only bit is the only one this library reports.
+  DOS_ATTRIBUTE_READ_ONLY = 0x01
+  DOS_ATTRIBUTE_MASK      = 0xff
+
   FSTYPE_FAT      = 0
   FSTYPE_AMIGA    = 1
   FSTYPE_VMS      = 2

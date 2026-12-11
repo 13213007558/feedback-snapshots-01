@@ -30,6 +30,7 @@ module Zip
 
     attr_accessor :crc, :external_file_attributes, :fstype, :gp_flags,
                   :internal_file_attributes, :local_header_offset # :nodoc:
+    attr_reader :header_signature, :name_length, :extra_length, :comment_length # :nodoc:
 
     attr_reader :extra, :compression_level, :filepath # :nodoc:
 
@@ -49,7 +50,10 @@ module Zip
       @version_needed_to_extract = VERSION_NEEDED_TO_EXTRACT
       @version                   = VERSION_MADE_BY
 
-      @ftype           = nil          # unspecified or unknown
+      @ftype                  = nil # unspecified or unknown
+      @platform_type_checked  = false
+      @attributes_complete    = true
+      @extra_incomplete       = false
       @filepath        = nil
       @gp_flags        = 0
       if ::Zip.unicode_names
@@ -227,8 +231,76 @@ module Zip
       ftype == type
     end
 
-    def ftype # :nodoc:
-      @ftype ||= name_is_directory? ? :directory : :file
+    # The type of this entry: `:file`, `:directory` or `:symlink`. Returns
+    # `nil` when the archive declares a Unix filesystem type but the external
+    # attributes do not carry one of the known file types: such an entry has
+    # no trustworthy type, rather than a guessed one.
+    def ftype
+      return @ftype unless @ftype.nil?
+      # Entries read from the central directory have had their platform type
+      # decided above. If it is still nil the declaration was not usable, so
+      # do not infer one from the name.
+      return nil if @platform_type_checked
+
+      @ftype = name_is_directory? ? :directory : :file
+    end
+
+    # The Unix permissions from the central directory external attributes, or
+    # `nil` if the entry does not declare usable Unix permissions. An explicit
+    # permission of `0` is preserved as `0`.
+    def unix_permissions
+      return nil if @platform_type_checked && !attributes_complete?
+
+      @unix_perms
+    end
+
+    # Is this entry marked read-only by its DOS attributes? Returns `true` or
+    # `false` for entries made on a DOS filesystem, and `nil` for entries that
+    # don't carry DOS attributes at all (for example, Unix entries).
+    def dos_read_only?
+      attributes = attributes_complete? ? dos_attributes : nil
+      attributes.nil? ? nil : attributes & ::Zip::DOS_ATTRIBUTE_READ_ONLY != 0
+    end
+
+    # The low byte of the external attributes as a DOS attribute set, or `nil`
+    # when the entry was not made on a DOS-family filesystem.
+    def dos_attributes
+      return nil if @fstype == ::Zip::FSTYPE_UNIX
+
+      @external_file_attributes & ::Zip::DOS_ATTRIBUTE_MASK
+    end
+
+    # Was the platform declaration for this entry complete enough to expose a
+    # type and, for Unix entries, permissions? A truncated central directory
+    # record, or a Unix external attribute word without a known file type,
+    # leaves the declaration incomplete.
+    def attributes_complete?
+      @attributes_complete
+    end
+
+    # Mark an entry whose central directory record was cut short. No type or
+    # permissions are inferred for it, and its declared fields must not be
+    # trusted.
+    def mark_attributes_incomplete # :nodoc:
+      @platform_type_checked = true
+      @attributes_complete = false
+      @ftype = nil
+      @unix_perms = nil
+      self
+    end
+
+    # Values that describe the platform metadata of this entry. Every value is
+    # `nil` when the archive did not declare it, rather than a guessed default.
+    def platform_metadata
+      {
+        type: attributes_complete? ? ftype : nil,
+        unix_permissions: attributes_complete? ? unix_permissions : nil,
+        unix_uid: @unix_uid,
+        unix_gid: @unix_gid,
+        dos_attributes: attributes_complete? ? dos_attributes : nil,
+        dos_read_only: attributes_complete? ? dos_read_only? : nil,
+        complete: attributes_complete?
+      }
     end
 
     # Dynamic checkers
@@ -414,7 +486,7 @@ module Zip
 
       # We need to do this here because `initialize` has so many side-effects.
       # :-(
-      @ftype = name_is_directory? ? :directory : :file
+      ftype_from_local_entry
 
       extra = io.read(@extra_length)
       if extra && extra.bytesize != @extra_length
@@ -484,33 +556,41 @@ module Zip
     end
 
     def set_ftype_from_c_dir_entry # :nodoc:
-      @ftype = case @fstype
-               when ::Zip::FSTYPE_UNIX
-                 @unix_perms = (@external_file_attributes >> 16) & 0o7777
-                 case (@external_file_attributes >> 28)
-                 when ::Zip::FILE_TYPE_DIR
-                   :directory
-                 when ::Zip::FILE_TYPE_FILE
-                   :file
-                 when ::Zip::FILE_TYPE_SYMLINK
-                   :symlink
-                 else
-                   # Best case guess for whether it is a file or not.
-                   # Otherwise this would be set to unknown and that
-                   # entry would never be able to be extracted.
-                   if name_is_directory?
-                     :directory
-                   else
-                     :file
-                   end
-                 end
-               else
-                 if name_is_directory?
-                   :directory
-                 else
-                   :file
-                 end
-               end
+      @platform_type_checked = true
+
+      if @fstype == ::Zip::FSTYPE_UNIX
+        # The Unix external attributes carry a file type in the top four bits
+        # and the permission bits below it. A host type that the format does
+        # not define means the attribute word cannot be trusted, so neither a
+        # type nor permissions are exposed for it.
+        file_type = (@external_file_attributes >> 16) >> 12
+
+        if ::Zip::FILE_TYPE_MAP.key?(file_type)
+          @ftype = ::Zip::FILE_TYPE_MAP[file_type]
+          @unix_perms = (@external_file_attributes >> 16) & 0o7777
+          @attributes_complete = true
+        else
+          @ftype = nil
+          @unix_perms = nil
+          @attributes_complete = false
+        end
+      else
+        @ftype = name_is_directory? ? :directory : :file
+        @attributes_complete = true
+      end
+
+      @attributes_complete &&= !@extra_incomplete
+
+      # An entry whose record was cut short has no verifiable type or
+      # permissions, so nothing is inferred from the partial declaration.
+      return if @attributes_complete
+
+      @ftype = nil
+      @unix_perms = nil
+    end
+
+    def ftype_from_local_entry # :nodoc:
+      @ftype = name_is_directory? ? :directory : :file
     end
 
     def check_c_dir_entry_static_header_length(buf) # :nodoc:
@@ -553,12 +633,46 @@ module Zip
       end
       @name.tr!('\\', '/') # Normalise filepath separators after encoding set.
 
-      read_extra_field(io.read(@extra_length))
+      extra_buf = read_extra_field_bytes(io)
+      @extra_incomplete = extra_buf.nil? || extra_buf.bytesize != @extra_length
+      read_extra_field(extra_buf)
       @comment = io.read(@comment_length)
       check_c_dir_entry_comment_size
       set_ftype_from_c_dir_entry
       parse_zip64_extra(false)
       parse_aes_extra
+    end
+
+    # Read the declared extra block, never asking for more bytes than the
+    # stream actually holds. A damaged length in a small archive must not
+    # allocate a buffer the size of that declaration.
+    def read_extra_field_bytes(io) # :nodoc:
+      return io.read(@extra_length) if @extra_length.nil? || @extra_length.zero?
+      return io.read(@extra_length) unless io.respond_to?(:size)
+
+      available = io.size - io.tell
+      io.read([@extra_length, [available, 0].max].min)
+    end
+
+    # Read a central directory record that has already been identified but
+    # whose declared lengths do not line up with the following structure. Only
+    # the fixed header and the name bytes that belong to the record are kept;
+    # no type or permissions are exposed, so unverifiable bytes never become a
+    # usable default.
+    def read_partial_c_dir_entry(raw, name_bytes) # :nodoc:
+      @dirty = false
+      padded = raw.byteslice(0, raw.bytesize)
+                  .ljust(::Zip::CDIR_ENTRY_STATIC_HEADER_LENGTH, "\0".b)
+      unpack_c_dir_entry(padded)
+
+      @name = raw.byteslice(::Zip::CDIR_ENTRY_STATIC_HEADER_LENGTH, name_bytes) || ''
+      @name.tr!('\\', '/')
+      # A partial record has no trustworthy extra block or comment, so these
+      # are empty rather than read from bytes beyond the record.
+      @extra_length = 0
+      @comment_length = 0
+      @comment = ''
+      mark_attributes_incomplete
     end
 
     def file_stat(path) # :nodoc:
@@ -635,19 +749,13 @@ module Zip
 
       case @fstype
       when ::Zip::FSTYPE_UNIX
-        ft = case ftype
-             when :file
-               @unix_perms ||= 0o644
-               ::Zip::FILE_TYPE_FILE
-             when :directory
-               @unix_perms ||= 0o755
-               ::Zip::FILE_TYPE_DIR
-             when :symlink
-               @unix_perms ||= 0o755
-               ::Zip::FILE_TYPE_SYMLINK
-             end
+        ft = ::Zip::FILE_TYPE_REVERSE_MAP[ftype]
 
+        # Only fill in a default permission when the entry actually has a
+        # known type. An entry whose type could not be established from the
+        # attributes keeps no type or permissions.
         unless ft.nil?
+          @unix_perms = default_unix_permissions if @unix_perms.nil?
           @external_file_attributes = ((ft << 12) | (@unix_perms & 0o7777)) << 16
         end
       end
@@ -658,6 +766,12 @@ module Zip
       io << @name
       io << (@extra ? @extra.to_c_dir_bin : '')
       io << @comment
+    end
+
+    # The permissions written when an entry has a known type but no explicit
+    # permissions of its own.
+    def default_unix_permissions # :nodoc:
+      directory? ? 0o755 : 0o644
     end
 
     def ==(other) # :nodoc:

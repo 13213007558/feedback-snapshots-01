@@ -69,7 +69,8 @@ module Zip
     # default -> true.
     attr_accessor :restore_times
 
-    def_delegators :@cdir, :comment, :comment=, :each, :entries, :glob, :size
+    def_delegators :@cdir, :comment, :comment=, :each, :entries, :glob, :size,
+                   :incomplete_entries
 
     # Opens a zip archive. Pass create: true to create
     # a new archive if it doesn't exist already.
