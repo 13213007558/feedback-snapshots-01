@@ -174,15 +174,24 @@ class ASGIRouter:
         """Create a map of the app's routes.
 
         This map is used in the asgi router to route requests.
+
+        Rebuilding the trie starts a new route/middleware generation: the index and
+        trie nodes are replaced and the cached :meth:`_handle_routing` results are
+        dropped as well. A cached ``(path, method)`` result binds the resolved
+        ``asgi_app`` (and therefore the middleware stack) of the previous generation;
+        keeping it would route new requests through withdrawn middleware, so a
+        runtime sampling/observability switch or a dynamic route change would not take
+        effect until the cache entry was evicted. Requests already in flight keep the
+        app object they resolved before the rebuild and settle independently.
         """
-        if self._trie_initialized:  # pragma: no cover
-            self._mount_paths_regex = None
-            self._mount_routes = {}
-            self._plain_routes = set()
-            self._registered_routes = set()
-            self.root_route_map_node = create_node()
-            self.route_handler_index = {}
-            self.route_mapping = defaultdict(list)
+        self._mount_paths_regex = None
+        self._mount_routes = {}
+        self._plain_routes = set()
+        self._registered_routes = set()
+        self.root_route_map_node = create_node()
+        self.route_handler_index = {}
+        self.route_mapping = defaultdict(list)
+        self.handle_routing.cache_clear()
 
         for route in self.app.routes:
             add_route_to_trie(
@@ -203,6 +212,7 @@ class ASGIRouter:
                     for path in sorted(self._mount_routes, key=len, reverse=True)
                 )
             )
+        self._trie_initialized = True
 
     async def lifespan(self, receive: LifeSpanReceive, send: LifeSpanSend) -> None:
         """Handle the ASGI "lifespan" event on application startup and shutdown.
