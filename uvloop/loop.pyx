@@ -90,6 +90,194 @@ cdef inline socket_dec_io_ref(sock):
         sock._decref_socketios()
 
 
+cdef list __addrinfo_chain_to_pylist(system.addrinfo *chain):
+    cdef system.addrinfo *ptr = chain
+    result = []
+    while ptr != NULL:
+        if ptr.ai_addr.sa_family in (uv.AF_INET, uv.AF_INET6):
+            result.append((
+                _intenum_converter(ptr.ai_family, socket_AddressFamily),
+                _intenum_converter(ptr.ai_socktype, socket_SocketKind),
+                ptr.ai_protocol,
+                '',
+                __convert_sockaddr_to_pyaddr(ptr.ai_addr),
+            ))
+        ptr = ptr.ai_next
+    return result
+
+
+def _interleave_addrinfos(addrinfos, first_address_family_count=1):
+    """Interleave list of addrinfo tuples by family."""
+    # Group addresses by family
+    addrinfos_by_family = col_OrderedDict()
+    for addr in addrinfos:
+        family = addr[0]
+        if family not in addrinfos_by_family:
+            addrinfos_by_family[family] = []
+        addrinfos_by_family[family].append(addr)
+    addrinfos_lists = list(addrinfos_by_family.values())
+
+    reordered = []
+    if first_address_family_count > 1:
+        reordered.extend(addrinfos_lists[0][:first_address_family_count - 1])
+        del addrinfos_lists[0][:first_address_family_count - 1]
+    # Round-robin through the families, skipping exhausted ones.
+    max_len = 0
+    for addrinfos_list in addrinfos_lists:
+        max_len = max(max_len, len(addrinfos_list))
+    for i in range(max_len):
+        for addrinfos_list in addrinfos_lists:
+            if i < len(addrinfos_list):
+                reordered.append(addrinfos_list[i])
+    return reordered
+
+
+async def _he_connect_one(Loop loop, addrinfo, local_addrinfos, exceptions):
+    """Create, bind and connect one socket (a happy eyeballs attempt)."""
+    my_exceptions = []
+    exceptions.append(my_exceptions)
+    family, type_, proto, _, address = addrinfo
+    sock = None
+    try:
+        sock = socket_socket(family=family, type=type_, proto=proto)
+        sock.setblocking(False)
+        if local_addrinfos is not None:
+            for lfamily, _, _, _, laddr in local_addrinfos:
+                # skip local addresses of different family
+                if lfamily != family:
+                    continue
+                try:
+                    sock.bind(laddr)
+                    break
+                except OSError as exc:
+                    msg = (
+                        f'error while attempting to bind on '
+                        f'address {laddr!r}: {str(exc).lower()}'
+                    )
+                    exc = OSError(exc.errno, msg)
+                    my_exceptions.append(exc)
+            else:  # all bind attempts failed
+                if my_exceptions:
+                    raise my_exceptions.pop()
+                else:
+                    raise OSError(
+                        f'no matching local address with {family=} found')
+        socket_inc_io_ref(sock)
+        try:
+            fut = loop._sock_connect(sock, address)
+            if fut is not None:
+                await fut
+        finally:
+            socket_dec_io_ref(sock)
+        return sock
+    except OSError as exc:
+        my_exceptions.append(exc)
+        if sock is not None:
+            sock.close()
+        raise
+    except BaseException:
+        # Most notably CancelledError: a losing attempt releases its
+        # own socket, it must never touch the winner's.
+        if sock is not None:
+            sock.close()
+        raise
+
+
+async def _staggered_connect_race(Loop loop, addrinfos, local_addrinfos,
+                                  delay, exceptions):
+    """Connect to addrinfos with staggered starts; first success wins.
+
+    Each attempt appends a list of its errors to ``exceptions`` and owns
+    the socket it creates: losing or cancelled attempts close their own
+    socket, so the caller only ever sees the single winning socket.
+    Returns the winner's connected socket, or None if all attempts
+    failed.
+    """
+    coro_fns = [
+        ft_partial(
+            _he_connect_one, loop, addrinfo, local_addrinfos, exceptions)
+        for addrinfo in addrinfos
+    ]
+    coro_fns_iter = iter(coro_fns)
+    winner_result = None
+    unhandled_exceptions = []
+    running_tasks = set()
+    on_completed_fut = None
+
+    def task_done(task):
+        running_tasks.discard(task)
+        if (on_completed_fut is not None
+                and not on_completed_fut.done()
+                and not running_tasks):
+            on_completed_fut.set_result(None)
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            unhandled_exceptions.append(exc)
+
+    async def run_one_coro(ok_to_start, previous_failed):
+        await ok_to_start.wait()
+        # Wait for the previous attempt to fail, or for delay seconds
+        if previous_failed is not None:
+            try:
+                await aio_wait_for(previous_failed.wait(), delay)
+            except aio_TimeoutError:
+                pass
+        try:
+            coro_fn = next(coro_fns_iter)
+        except StopIteration:
+            return
+        this_failed = aio_Event()
+        next_ok_to_start = aio_Event()
+        next_task = loop.create_task(
+            run_one_coro(next_ok_to_start, this_failed))
+        running_tasks.add(next_task)
+        next_task.add_done_callback(task_done)
+        next_ok_to_start.set()
+        try:
+            result = await coro_fn()
+        except (SystemExit, KeyboardInterrupt):
+            raise
+        except BaseException:
+            this_failed.set()  # Kickstart the next attempt
+        else:
+            nonlocal winner_result
+            winner_result = result
+            # Cancel all other attempts.  Each of them releases only its
+            # own socket, so a stale cancellation cannot close the
+            # winning connection.
+            current_task = aio_current_task(loop)
+            for t in running_tasks:
+                if t is not current_task:
+                    t.cancel()
+
+    propagate_cancellation_error = None
+    ok_to_start = aio_Event()
+    first_task = loop.create_task(run_one_coro(ok_to_start, None))
+    running_tasks.add(first_task)
+    first_task.add_done_callback(task_done)
+    ok_to_start.set()
+    while running_tasks:
+        on_completed_fut = loop.create_future()
+        try:
+            await on_completed_fut
+        except aio_CancelledError as ex:
+            propagate_cancellation_error = ex
+            for task in running_tasks:
+                task.cancel(*ex.args)
+        on_completed_fut = None
+    if unhandled_exceptions:
+        raise unhandled_exceptions[0]
+    if propagate_cancellation_error is not None:
+        if winner_result is not None:
+            # The race was cancelled after a winner emerged; the caller
+            # never sees this socket, so release it here.
+            winner_result.close()
+        raise propagate_cancellation_error
+    return winner_result
+
+
 cdef inline run_in_context(context, method):
     Context_Enter(context)
     try:
@@ -1857,7 +2045,9 @@ cdef class Loop:
                                 family=0, proto=0, flags=0, sock=None,
                                 local_addr=None, server_hostname=None,
                                 ssl_handshake_timeout=None,
-                                ssl_shutdown_timeout=None):
+                                ssl_shutdown_timeout=None,
+                                happy_eyeballs_delay=None,
+                                interleave=None):
         """Connect to a TCP server.
 
         Create a streaming transport connection to a given Internet host and
@@ -1868,6 +2058,12 @@ cdef class Loop:
         This method is a coroutine which will try to establish the connection
         in the background.  When successful, the coroutine returns a
         (transport, protocol) pair.
+
+        If happy_eyeballs_delay is set and the host resolves to multiple
+        IP addresses, connections are attempted with staggered start
+        times (RFC 8305) and the first established connection wins;
+        interleave controls how many addresses of the first address
+        family are tried before interleaving addresses by family.
         """
         cdef:
             AddrInfo ai_local = None
@@ -1924,6 +2120,11 @@ cdef class Loop:
             if ssl_shutdown_timeout is not None:
                 raise ValueError(
                     'ssl_shutdown_timeout is only meaningful with ssl')
+
+        if happy_eyeballs_delay is not None and interleave is None:
+            # If using happy eyeballs, default to interleave addresses
+            # by family
+            interleave = 1
 
         if host is not None or port is not None:
             if sock is not None:
@@ -1987,64 +2188,99 @@ cdef class Loop:
                         'getaddrinfo() returned empty list for local_addr')
                 lai = ai_local.data
 
-            exceptions = []
-            rai_iter = rai
-            while rai_iter is not NULL:
-                tr = None
-                try:
-                    waiter = self._new_future()
-                    tr = TCPTransport.new(self, protocol, None, waiter,
-                                          context)
+            if happy_eyeballs_delay is not None:
+                he_infos = __addrinfo_chain_to_pylist(rai)
+            else:
+                he_infos = None
 
-                    if lai is not NULL:
-                        lai_iter = lai
-                        while lai_iter is not NULL:
-                            try:
-                                tr.bind(lai_iter.ai_addr)
-                                break
-                            except OSError as exc:
-                                exceptions.append(exc)
-                            lai_iter = lai_iter.ai_next
-                        else:
+            if he_infos is not None and len(he_infos) > 1:
+                # Happy eyeballs (RFC 8305): attempt connections to the
+                # resolved addresses with staggered start times.  The
+                # first established connection wins; losing attempts
+                # release their own sockets, so the caller only ever
+                # sees the single winning connection.
+                if lai is not NULL:
+                    he_local_infos = __addrinfo_chain_to_pylist(lai)
+                else:
+                    he_local_infos = None
+                if interleave:
+                    he_infos = _interleave_addrinfos(he_infos, interleave)
+                exceptions = []
+                sock = await _staggered_connect_race(
+                    self, he_infos, he_local_infos,
+                    happy_eyeballs_delay, exceptions)
+                if sock is None:
+                    exceptions = [
+                        exc for sub in exceptions for exc in sub]
+                    # If they all have the same str(), raise one.
+                    model = str(exceptions[0])
+                    if all(str(exc) == model for exc in exceptions):
+                        raise exceptions[0]
+                    # Raise a combined exception so the user can see all
+                    # the various error messages.
+                    raise OSError('Multiple exceptions: {}'.format(
+                        ', '.join(str(exc) for exc in exceptions)))
+
+            if sock is None:
+                exceptions = []
+                rai_iter = rai
+                while rai_iter is not NULL:
+                    tr = None
+                    try:
+                        waiter = self._new_future()
+                        tr = TCPTransport.new(self, protocol, None, waiter,
+                                              context)
+
+                        if lai is not NULL:
+                            lai_iter = lai
+                            while lai_iter is not NULL:
+                                try:
+                                    tr.bind(lai_iter.ai_addr)
+                                    break
+                                except OSError as exc:
+                                    exceptions.append(exc)
+                                lai_iter = lai_iter.ai_next
+                            else:
+                                tr._close()
+                                tr = None
+
+                                rai_iter = rai_iter.ai_next
+                                continue
+
+                        tr.connect(rai_iter.ai_addr)
+                        await waiter
+
+                    except OSError as exc:
+                        if tr is not None:
                             tr._close()
                             tr = None
+                        exceptions.append(exc)
+                    except (KeyboardInterrupt, SystemExit):
+                        raise
+                    except BaseException:
+                        if tr is not None:
+                            tr._close()
+                            tr = None
+                        raise
+                    else:
+                        break
 
-                            rai_iter = rai_iter.ai_next
-                            continue
+                    rai_iter = rai_iter.ai_next
 
-                    tr.connect(rai_iter.ai_addr)
-                    await waiter
-
-                except OSError as exc:
-                    if tr is not None:
-                        tr._close()
-                        tr = None
-                    exceptions.append(exc)
-                except (KeyboardInterrupt, SystemExit):
-                    raise
-                except BaseException:
-                    if tr is not None:
-                        tr._close()
-                        tr = None
-                    raise
                 else:
-                    break
+                    # If they all have the same str(), raise one.
+                    model = str(exceptions[0])
+                    if all(str(exc) == model for exc in exceptions):
+                        raise exceptions[0]
+                    # Raise a combined exception so the user can see all
+                    # the various error messages.
+                    raise OSError('Multiple exceptions: {}'.format(
+                        ', '.join(str(exc) for exc in exceptions)))
+        elif sock is None:
+            raise ValueError(
+                'host and port was not specified and no sock specified')
 
-                rai_iter = rai_iter.ai_next
-
-            else:
-                # If they all have the same str(), raise one.
-                model = str(exceptions[0])
-                if all(str(exc) == model for exc in exceptions):
-                    raise exceptions[0]
-                # Raise a combined exception so the user can see all
-                # the various error messages.
-                raise OSError('Multiple exceptions: {}'.format(
-                    ', '.join(str(exc) for exc in exceptions)))
-        else:
-            if sock is None:
-                raise ValueError(
-                    'host and port was not specified and no sock specified')
+        if sock is not None:
             if not _is_sock_stream(sock.type):
                 raise ValueError(
                     'A Stream Socket was expected, got {!r}'.format(sock))

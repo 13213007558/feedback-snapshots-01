@@ -585,6 +585,199 @@ class _TestTCP:
                     lambda: None, host='::', port=0,
                     ssl_handshake_timeout=SSL_HANDSHAKE_TIMEOUT))
 
+    def _start_dual_stack_servers(self, port_holder):
+        class ServerProto(asyncio.Protocol):
+            def connection_made(self, tr):
+                self.tr = tr
+                port_holder['made'].append(tr)
+
+            def connection_lost(self, exc):
+                port_holder['lost'].append(self.tr)
+
+        async def start():
+            s4 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s4.bind(('127.0.0.1', 0))
+            s4.listen(8)
+            port = s4.getsockname()[1]
+
+            s6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+            s6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            try:
+                s6.bind(('::1', port))
+            except OSError:
+                self.skipTest('IPv6 loopback is not available')
+            s6.listen(8)
+
+            srv4 = await self.loop.create_server(ServerProto, sock=s4)
+            srv6 = await self.loop.create_server(ServerProto, sock=s6)
+
+            infos = await self.loop.getaddrinfo(
+                'localhost', port, type=socket.SOCK_STREAM)
+            if len({info[0] for info in infos}) < 2:
+                srv4.close()
+                srv6.close()
+                self.skipTest(
+                    'localhost does not resolve to both IPv4 and IPv6')
+            return port, srv4, srv6
+
+        return start()
+
+    def test_create_connection_happy_eyeballs_1(self):
+        # Happy eyeballs (RFC 8305): the caller sees exactly one
+        # connection; losing attempts release their own sockets.
+        if not socket.has_ipv6:
+            self.skipTest('IPv6 is not available')
+        if self.implementation == 'asyncio' and \
+                sys.version_info < (3, 12):
+            self.skipTest('asyncio needs 3.12+ for happy_eyeballs_delay')
+
+        holder = {'made': [], 'lost': []}
+
+        async def run():
+            port, srv4, srv6 = await self._start_dual_stack_servers(holder)
+            try:
+                tr, proto = await self.loop.create_connection(
+                    MyBaseProto, 'localhost', port,
+                    happy_eyeballs_delay=0.0)
+                self.assertEqual(proto.state, 'CONNECTED')
+                # The selected connection is the session actually in use.
+                peer = tr.get_extra_info('peername')
+                self.assertIn(peer[0], ('127.0.0.1', '::1'))
+
+                # Let any losing attempt finish closing.
+                await asyncio.sleep(0.5)
+                # No more than one extra socket was created server-side
+                # and exactly one session is still alive.
+                self.assertLessEqual(len(holder['made']), 2)
+                self.assertEqual(
+                    len(holder['made']) - len(holder['lost']), 1)
+
+                tr.close()
+                await asyncio.sleep(0.1)
+                self.assertEqual(len(holder['made']), len(holder['lost']))
+            finally:
+                srv4.close()
+                srv6.close()
+
+        self.loop.run_until_complete(run())
+
+    def test_create_connection_happy_eyeballs_all_fail(self):
+        if not socket.has_ipv6:
+            self.skipTest('IPv6 is not available')
+        if self.implementation == 'asyncio' and \
+                sys.version_info < (3, 12):
+            self.skipTest('asyncio needs 3.12+ for happy_eyeballs_delay')
+
+        sock = socket.socket()
+        with sock:
+            sock.bind(('127.0.0.1', 0))
+            addr = sock.getsockname()
+
+        async def run():
+            infos = await self.loop.getaddrinfo(
+                'localhost', addr[1], type=socket.SOCK_STREAM)
+            if len({info[0] for info in infos}) < 2:
+                self.skipTest(
+                    'localhost does not resolve to both IPv4 and IPv6')
+            with self.assertRaisesRegex(OSError, 'Multiple exceptions'):
+                await self.loop.create_connection(
+                    MyBaseProto, 'localhost', addr[1],
+                    happy_eyeballs_delay=0.0)
+
+        self.loop.run_until_complete(run())
+
+    def test_create_connection_happy_eyeballs_cancel(self):
+        # Cancelling mid-connect releases all in-flight attempts.
+        if not socket.has_ipv6:
+            self.skipTest('IPv6 is not available')
+        if self.implementation == 'asyncio' and \
+                sys.version_info < (3, 12):
+            self.skipTest('asyncio needs 3.12+ for happy_eyeballs_delay')
+
+        holder = {'made': [], 'lost': []}
+
+        async def run():
+            port, srv4, srv6 = await self._start_dual_stack_servers(holder)
+            try:
+                fut = asyncio.ensure_future(
+                    self.loop.create_connection(
+                        MyBaseProto, 'localhost', port,
+                        happy_eyeballs_delay=0.25))
+                await asyncio.sleep(0)
+                fut.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await fut
+
+                await asyncio.sleep(0.5)
+                # No connection is left hanging server-side.
+                self.assertEqual(len(holder['made']), len(holder['lost']))
+            finally:
+                srv4.close()
+                srv6.close()
+
+        self.loop.run_until_complete(run())
+
+    def test_staggered_connect_race_cancel(self):
+        # uvloop-specific: a cancelled race releases the sockets of
+        # all in-flight attempts.
+        if self.implementation != 'uvloop':
+            self.skipTest('uvloop-specific test')
+        if not socket.has_ipv6:
+            self.skipTest('IPv6 is not available')
+        from uvloop.loop import _staggered_connect_race
+
+        holder = {'made': [], 'lost': []}
+
+        async def run():
+            port, srv4, srv6 = await self._start_dual_stack_servers(holder)
+            try:
+                addrinfos = [
+                    (socket.AF_INET6, socket.SOCK_STREAM, 6, '',
+                     ('::1', port, 0, 0)),
+                    (socket.AF_INET, socket.SOCK_STREAM, 6, '',
+                     ('127.0.0.1', port)),
+                ]
+                exceptions = []
+                race = asyncio.ensure_future(
+                    _staggered_connect_race(
+                        self.loop, addrinfos, None, 0.25, exceptions))
+                await asyncio.sleep(0)
+                race.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await race
+
+                await asyncio.sleep(0.5)
+                self.assertEqual(len(holder['made']), len(holder['lost']))
+            finally:
+                srv4.close()
+                srv6.close()
+
+        self.loop.run_until_complete(run())
+
+    def test_interleave_addrinfos(self):
+        if self.implementation != 'uvloop':
+            self.skipTest('uvloop-specific test')
+        from uvloop.loop import _interleave_addrinfos
+
+        infos = [
+            (socket.AF_INET6, 1, 6, '', ('::1', 80, 0, 0)),
+            (socket.AF_INET6, 1, 6, '', ('::2', 80, 0, 0)),
+            (socket.AF_INET, 1, 6, '', ('127.0.0.1', 80)),
+            (socket.AF_INET, 1, 6, '', ('127.0.0.2', 80)),
+        ]
+        self.assertEqual(
+            [a[0] for a in _interleave_addrinfos(infos, 1)],
+            [socket.AF_INET6, socket.AF_INET,
+             socket.AF_INET6, socket.AF_INET])
+        self.assertEqual(
+            [a[0] for a in _interleave_addrinfos(infos, 2)],
+            [socket.AF_INET6, socket.AF_INET6,
+             socket.AF_INET, socket.AF_INET])
+        self.assertEqual(
+            [a[4] for a in _interleave_addrinfos(infos, 1)],
+            [('::1', 80, 0, 0), ('127.0.0.1', 80),
+             ('::2', 80, 0, 0), ('127.0.0.2', 80)])
+
     def test_transport_shutdown(self):
         CNT = 0           # number of clients that were successful
         TOTAL_CNT = 100   # total number of clients that test will create
