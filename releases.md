@@ -1,5 +1,9 @@
 # Releases
 
+## Unreleased
+
+  - Graceful HTTP/2 server shutdown: when the server is asked to stop, each connection now sends a graceful `GOAWAY` and lets the streams it already accepted run to completion instead of resetting them, so in-flight requests and hijacked bidirectional streams (e.g. `CONNECT` tunnels) no longer lose their tail. Streams started by the peer after the `GOAWAY` cut-off are refused with `RST_STREAM(REFUSED_STREAM)` so they can be retried safely, and the connection is closed as soon as the drain finishes rather than lingering.
+
 ## v0.105.0
 
   - Respond with `400 Bad Request` for any `Protocol::HTTP::BadRequest` raised while parsing HTTP/1 or HTTP/2 requests, include the exception class name without reflecting request data, and avoid reporting them as unhandled server errors.

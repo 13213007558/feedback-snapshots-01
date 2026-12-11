@@ -35,6 +35,9 @@ module Async
 						
 						@reader = nil
 						
+						# The last remote stream id sent in a graceful GOAWAY, or nil if no graceful GOAWAY has been sent.
+						@goaway_sent = nil
+						
 						# Writing multiple frames at the same time can cause odd problems if frames are only partially written. So we use a semaphore to ensure frames are written in their entirety.
 						@write_frame_guard = Async::Semaphore.new(1)
 					end
@@ -99,10 +102,45 @@ module Async
 						super
 					end
 					
+					# Whether a graceful GOAWAY has been sent to the remote peer. We must not accept any new streams on this connection, but existing streams may still be in progress.
+					# @returns [Boolean] True if a graceful GOAWAY has been sent.
+					def goaway_sent?
+						!@goaway_sent.nil?
+					end
+					
+					# Tell the remote end that no new streams will be accepted. If the `error_code` is 0, this is a graceful shutdown: the connection is not closed immediately, but once the streams the remote peer has already started have been drained. The other end of the connection should not make any new streams, but existing streams may be completed.
+					def send_goaway(error_code = 0, message = "")
+						if error_code == 0
+							unless goaway_sent?
+								@goaway_sent = @remote_stream_id
+								
+								frame = ::Protocol::HTTP2::GoawayFrame.new
+								frame.pack(@goaway_sent, error_code, message)
+								
+								write_frame(frame)
+							end
+							
+							# If there is nothing left to drain, the connection is closed right away:
+							close_if_drained!
+						else
+							super
+						end
+					end
+					
+					# Streams started by the remote peer after a graceful GOAWAY was sent are refused, so for the purpose of processing their frames, they are considered closed.
+					def closed_stream_id?(id)
+						super || (goaway_sent? && valid_remote_stream_id?(id) && id > @goaway_sent)
+					end
+					
 					# The connection has finished draining the streams which the remote peer accepted before its graceful GOAWAY.
 					#
 					# The last of those streams can complete on the sending side, in a task other than the background reader - the response arrived first and the request body was still being written. The reader is then parked in a blocking read and will never notice that the connection is closed, so we stop it and let its `ensure` close the connection.
 					def close_if_drained!
+						# A graceful GOAWAY we sent ourselves drains the same way as one we received: once the streams accepted before it are gone, there is nothing left to read.
+						if goaway_sent? and @streams.empty?
+							close!
+						end
+						
 						super
 						
 						if self.closed? and (reader = @reader) and !reader.current?
