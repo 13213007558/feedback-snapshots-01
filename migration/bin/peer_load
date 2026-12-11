@@ -1,0 +1,94 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# One participant in the three-way production-writer / multi-worker exercise.
+# LAB_PEER decides the role. All peers share the two PostgreSQL instances.
+#
+# peer 0 = coordinator: provisions schema, runs a worker pool, waits for peers,
+#          then prints the global verification report.
+# peer 1..3 = producers: continuously dual-write legitimate jobs (including
+#          jobs with distinct parameters) and collect receipts.
+
+$LOAD_PATH.unshift(File.expand_path('../lib', __dir__))
+require 'json'
+require 'securerandom'
+require 'migration'
+
+peer = ENV.fetch('LAB_PEER', '0').to_i
+duration = Integer(ENV.fetch('LOAD_SECONDS', '8'))
+jobs_per_peer = Integer(ENV.fetch('JOBS_PER_PEER', '40'))
+
+stores = Migration.stores
+gateway = Migration::Gateway.new(stores: stores)
+fencer = gateway.fencer
+
+def payload(job_class, args, job_id = SecureRandom.uuid)
+  {
+    'job_class' => job_class,
+    'job_id' => job_id,
+    'queue_name' => 'default',
+    'priority' => nil,
+    'arguments' => args,
+    'kwargs' => {},
+    'enqueued_at' => Time.now.utc.iso8601,
+  }
+end
+
+# Barrier so producers never write while the coordinator is recreating the
+# schema. Producers simply poll until both stores report the v8 schema version.
+def schema_ready?(stores)
+  stores.all? { |s| s.schema_version == 8 }
+rescue PG::Error
+  false
+end
+
+def wait_for_schema(stores)
+  deadline = Time.now + 90
+  loop do
+    return if schema_ready?(stores)
+    raise 'schema never became ready' if Time.now > deadline
+    sleep 0.25
+  end
+end
+
+if peer.zero?
+  stores.each { |s| Migration::Schema.provision!(s, target_version: 8) }
+  puts JSON.generate(phase: 'provisioned', peers: ENV['LAB_PEERS'])
+
+  executor = Migration::Executor.new
+  worker = Migration::Worker.new(stores: stores, fencer: fencer, executor: executor)
+
+  deadline = Time.now + duration + 6
+  Thread.new { sleep duration + 4; worker.stop }
+  worker.run
+
+  report = {
+    phase: 'coordinator_report',
+    executions: worker.stats.executions,
+    duplicates: worker.stats.duplicates,
+    suppressed_after_cancel: worker.stats.suppressed_after_cancel,
+    runs: stores.sum { |s| s.exec('SELECT count(*) AS n FROM public.que_job_runs').first['n'].to_i },
+    pending: stores.sum { |s| s.exec('SELECT count(*) AS n FROM public.que_jobs WHERE finished_at IS NULL AND expired_at IS NULL').first['n'].to_i },
+    physical_rows: stores.sum { |s| s.exec('SELECT count(*) AS n FROM public.que_jobs').first['n'].to_i },
+    ledger_rows: stores.sum { |s| s.exec('SELECT count(*) AS n FROM public.que_job_ledger').first['n'].to_i },
+  }
+  puts "REPORT #{JSON.generate(report)}"
+else
+  wait_for_schema(stores)
+  receipts = []
+  jobs_per_peer.times do |i|
+    # Distinct parameters on every enqueue: these must never be deduped.
+    p = payload('LoadJob', [{ peer: peer, seq: i, nonce: SecureRandom.hex(4) }])
+    receipt = gateway.enqueue(p, mode: :dual)
+    raise 'rejected legitimate request' unless receipt.accepted?
+    receipts << receipt.to_h.slice(:idempotency_key, :accepted)
+  end
+  puts JSON.generate(phase: 'producer_done', peer: peer, enqueued: receipts.size)
+end
+
+begin
+  gateway.shutdown
+rescue StandardError
+  nil
+end
+stores.each(&:close)

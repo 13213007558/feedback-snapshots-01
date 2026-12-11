@@ -1,0 +1,14 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+$LOAD_PATH.unshift(File.expand_path('../lib', __dir__))
+require 'migration'
+
+# Provision both PostgreSQL instances to schema v8 (or a chosen version).
+target = (ARGV[0] || ENV.fetch('TARGET_VERSION', '8')).to_i
+Migration.stores.each do |store|
+  info = Migration::Schema.provision!(store, target_version: target)
+  puts JSON.generate(info)
+ensure
+  store.close
+end

@@ -1,0 +1,46 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+$LOAD_PATH.unshift(File.expand_path('../lib', __dir__))
+require 'json'
+require 'migration'
+
+stores = Migration.stores
+gateway = Migration::Gateway.new(stores: stores)
+fencer = gateway.fencer
+executor = Migration::Executor.new
+worker = Migration::Worker.new(stores: stores, fencer: fencer, executor: executor)
+
+def payload(klass, job_id, args)
+  {
+    'job_class' => klass,
+    'job_id' => job_id,
+    'queue_name' => 'default',
+    'priority' => nil,
+    'arguments' => args,
+    'kwargs' => {},
+  }
+end
+
+r1 = gateway.enqueue(payload('BillingJob', '11111111-0000-4000-8000-000000000001', [{ amount: 10 }]))
+r2 = gateway.enqueue(payload('BillingJob', '22222222-0000-4000-8000-000000000002', [{ amount: 20 }]))
+puts "receipt1=#{r1.to_json}"
+puts "receipt2=#{r2.to_json}"
+
+stores.each do |s|
+  rows = s.exec('SELECT packaging, count(*) FROM public.que_jobs GROUP BY packaging ORDER BY packaging').to_a
+  puts "store=#{s.name} rows=#{rows.inspect}"
+end
+
+worker.drain_all
+
+stores.each do |s|
+  pending = s.exec('SELECT count(*) AS n FROM public.que_jobs WHERE finished_at IS NULL AND expired_at IS NULL').first['n']
+  puts "store=#{s.name} pending_after=#{pending}"
+  runs = s.exec('SELECT count(*) AS n FROM public.que_job_runs').first['n']
+  puts "store=#{s.name} runs=#{runs}"
+end
+
+puts "executions=#{worker.stats.executions} duplicates=#{worker.stats.duplicates}"
+puts "executed_keys=#{worker.stats.executed_keys.inspect}"
+stores.each(&:close)
