@@ -110,7 +110,14 @@ class SignalWaiter:
         try:
             return await self.future
         finally:
-            self.signal.ctx.waiters.remove(self)
+            try:
+                self.signal.ctx.waiters.remove(self)
+            except ValueError:
+                # The waiter registry may have been swapped out from under
+                # us (for example, by an older router finalization). The
+                # waiter is no longer registered either way, so there is
+                # nothing left to release.
+                ...
 
     def matches(self, event, condition):
         return (
@@ -231,9 +238,14 @@ class SignalRouter(BaseRouter):
             signals = signals[::-1]
         try:
             for signal in signals:
-                for waiter in signal.ctx.waiters:
-                    if waiter.matches(event, condition):
-                        waiter.future.set_result(dict(params))
+                for waiter in tuple(signal.ctx.waiters):
+                    future = waiter.future
+                    if (
+                        future is not None
+                        and not future.done()
+                        and waiter.matches(event, condition)
+                    ):
+                        future.set_result(dict(params))
 
             for signal in signals:
                 requirements = signal.extra.requirements
@@ -314,7 +326,7 @@ class SignalRouter(BaseRouter):
     ) -> SignalWaiter | None:
         event_definition = self.format_event(event)
         name, trigger, _ = self._get_event_parts(event_definition)
-        signal = cast(Signal, self.name_index.get(name))
+        signal = self._get_signal(name, condition)
         if not signal:
             return None
 
@@ -327,6 +339,28 @@ class SignalRouter(BaseRouter):
             requirements=condition,
             exclusive=bool(exclusive),
         )
+
+    def _get_signal(
+        self, name: str, condition: dict[str, Any] | None = None
+    ) -> Signal | None:
+        """Find the signal that a waiter should attach to.
+
+        Multiple signals may share the same name (for example, when
+        several blueprints listen to the same event). Prefer the signal
+        whose requirements match the given condition so that the waiter
+        is attributed to the correct subscription. Fall back to the
+        named index when no exact match exists.
+        """
+        candidates = [
+            route for route in self.routes if route.name == name
+        ]
+        if not candidates:
+            return None
+        for route in candidates:
+            if route.extra.requirements == condition:
+                return cast(Signal, route)
+        signal = cast(Signal, self.name_index.get(name))
+        return signal or cast(Signal, candidates[-1])
 
     def _get_event_parts(self, event: str) -> tuple[str, str, str]:
         parts = self._build_event_parts(event)
@@ -353,6 +387,25 @@ class SignalRouter(BaseRouter):
     ) -> Signal:
         event_definition = self.format_event(event)
         name, trigger, event_string = self._get_event_parts(event_definition)
+
+        if condition:
+            # A condition-scoped subscription is unique per
+            # (event, condition). Re-subscribing replaces the handler in
+            # place instead of stacking a duplicate, so that a single
+            # dispatch does not run the same subscription twice, new
+            # events go to the current handler, and any in-flight
+            # waiters stay attached to their original signal.
+            for existing in self.routes:
+                if (
+                    existing.name == name
+                    and existing.extra.requirements == condition
+                ):
+                    existing.handler = handler
+                    existing.priority = priority
+                    existing.ctx.exclusive = exclusive
+                    existing.ctx.trigger = trigger
+                    existing.ctx.definition = event_definition
+                    return cast(Signal, existing)
 
         signal = super().add(
             event_string,
@@ -382,7 +435,8 @@ class SignalRouter(BaseRouter):
         Raises:
             RuntimeError: If the router is finalized outside of an event loop
         """  # noqa: E501
-        self.add(_blank, "sanic.__signal__.__init__")
+        if "sanic.__signal__.__init__" not in self.name_index:
+            self.add(_blank, "sanic.__signal__.__init__")
 
         try:
             self.ctx.loop = asyncio.get_running_loop()
@@ -390,7 +444,13 @@ class SignalRouter(BaseRouter):
             raise RuntimeError("Cannot finalize signals outside of event loop")
 
         for signal in self.routes:
-            signal.ctx.waiters = deque()
+            # Preserve any waiters that are already registered. A router
+            # may be reset and re-finalized while existing waiters are
+            # still pending (for example, when a subscription is changed
+            # at runtime), and those waiters must stay attached to their
+            # original signal until they complete or are cancelled.
+            if not hasattr(signal.ctx, "waiters"):
+                signal.ctx.waiters = deque()
 
         return super().finalize(do_compile=do_compile, do_optimize=do_optimize)
 

@@ -576,6 +576,105 @@ def test_bad_finalize(app):
 
 
 @pytest.mark.asyncio
+async def test_refinalize_preserves_in_flight_waiters(app):
+    bp = Blueprint("bp")
+
+    @bp.signal("foo.bar.baz")
+    def bp_signal(): ...
+
+    app.blueprint(bp)
+    app.signal_router.finalize()
+
+    event_task = asyncio.create_task(bp.event("foo.bar.baz"))
+    await asyncio.sleep(0)
+
+    # Changing a subscription at runtime resets and re-finalizes the
+    # router. Any waiter already registered must survive that.
+    app.signal_router.reset()
+    app.signal_router.finalize()
+
+    await bp.dispatch("foo.bar.baz")
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+    assert event_task.done()
+    event_task.result()
+
+
+@pytest.mark.asyncio
+async def test_refinalize_does_not_stack_init_signal(app):
+    @app.signal("foo.bar.baz")
+    def sync_signal(): ...
+
+    app.signal_router.finalize()
+    num_routes = len(app.signal_router.routes)
+
+    app.signal_router.reset()
+    app.signal_router.finalize()
+
+    assert len(app.signal_router.routes) == num_routes
+
+
+@pytest.mark.asyncio
+async def test_resubscription_replaces_handler(app):
+    bp = Blueprint("bp")
+    counter = 0
+
+    @bp.signal("foo.bar.baz")
+    def bp_signal():
+        nonlocal counter
+        counter += 1
+
+    app.blueprint(bp)
+    app.signal_router.finalize()
+
+    new_counter = 0
+
+    def new_signal():
+        nonlocal new_counter
+        new_counter += 1
+
+    app.signal_router.reset()
+    app.signal_router.add(
+        new_signal,
+        "foo.bar.baz",
+        condition={"__blueprint__": "bp"},
+        exclusive=False,
+    )
+    app.signal_router.finalize()
+
+    await bp.dispatch("foo.bar.baz")
+    await asyncio.sleep(0)
+
+    assert counter == 0
+    assert new_counter == 1
+
+
+@pytest.mark.asyncio
+async def test_bp_event_cancel_releases_waiter(app):
+    bp = Blueprint("bp")
+
+    @bp.signal("foo.bar.baz")
+    def bp_signal(): ...
+
+    app.blueprint(bp)
+    app.signal_router.finalize()
+
+    event_task = asyncio.create_task(bp.event("foo.bar.baz"))
+    await asyncio.sleep(0)
+    event_task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await event_task
+
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+    for signal in app.signal_router.routes:
+        assert len(signal.ctx.waiters) == 0
+
+
+@pytest.mark.asyncio
 async def test_event_not_exist(app):
     with pytest.raises(NotFound, match="Could not find signal does.not.exist"):
         await app.event("does.not.exist")

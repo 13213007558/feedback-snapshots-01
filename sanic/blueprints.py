@@ -555,17 +555,21 @@ class Blueprint(BaseSanic):
         return self._event(waiters, timeout)
 
     async def _event(self, waiters, timeout):
-        done, pending = await asyncio.wait(
-            [asyncio.create_task(waiter.wait()) for waiter in waiters],
-            return_when=asyncio.FIRST_COMPLETED,
-            timeout=timeout,
-        )
-        for task in pending:
-            task.cancel()
-        if not done:
-            raise TimeoutError()
-        (finished_task,) = done
-        return finished_task.result()
+        tasks = [asyncio.create_task(waiter.wait()) for waiter in waiters]
+        try:
+            done, pending = await asyncio.wait(
+                tasks,
+                return_when=asyncio.FIRST_COMPLETED,
+                timeout=timeout,
+            )
+            if not done:
+                raise TimeoutError()
+            (finished_task,) = done
+            return finished_task.result()
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
 
     @staticmethod
     def _extract_value(*values):
