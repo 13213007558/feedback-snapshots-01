@@ -60,6 +60,34 @@ describe Falcon::Body::RequestFinished do
 				
 				expect(metric.value).to be == 0
 			end
+			
+			it "closes the underlying body in a transient task and decrements the metric after it finishes" do
+				close_count = 0
+				body = Class.new(Protocol::HTTP::Body::Buffered) do
+					define_method(:close) do |error = nil|
+						close_count += 1
+						sleep(0.05)
+					end
+				end.new(["Hello World"])
+				response = Protocol::HTTP::Response[200, {"content-type" => "text/plain"}, body]
+				
+				metric.increment
+				subject.wrap(response, metric)
+				
+				# Closing should return without waiting for the body to finish:
+				start = Async::Clock.now
+				response.body.close
+				expect(Async::Clock.now - start).to be < 0.02
+				
+				# The body is still closing, so the request remains active:
+				expect(close_count).to be == 1
+				expect(metric.value).to be == 1
+				
+				sleep(0.1)
+				
+				expect(close_count).to be == 1
+				expect(metric.value).to be == 0
+			end
 		end
 		
 		with "empty body" do

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+  - Close response bodies in a transient task so a slow `rack.response_finished` callback no longer holds the protocol connection, its file descriptor, or its connection limit after the response has been sent. Each body is still closed exactly once, and `requests_active` remains elevated until the close completes.
   - Document that `falcon virtual` evaluates every `falcon.rb` in the proxy and redirect processes, so every user who owns a `falcon.rb` must be trusted to the same extent as the user running `falcon virtual`, and that an unprivileged `falcon virtual` requires every `falcon.rb` to be owned by that same user.
 
 ## v0.57.0
