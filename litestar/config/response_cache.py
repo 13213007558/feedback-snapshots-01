@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from litestar import Litestar
+    from litestar._response_cache import ResponseCacheManager
     from litestar.connection import Request
     from litestar.stores.base import Store
     from litestar.types import CacheKeyBuilder, HTTPScope
@@ -85,3 +86,11 @@ class ResponseCacheConfig:
     def get_store_from_app(self, app: Litestar) -> Store:
         """Get the store defined in :attr:`store` from an :class:`Litestar <.app.Litestar>` instance."""
         return app.stores.get(self.store)
+
+    def get_manager(self, app: Litestar) -> ResponseCacheManager:
+        """Get the process-local :class:`~litestar._response_cache.ResponseCacheManager` for an app.
+
+        The manager coordinates cache generations, revocation and single-flight fills
+        for responses cached under :attr:`store`.
+        """
+        return app.response_cache_manager

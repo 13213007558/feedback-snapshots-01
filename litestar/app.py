@@ -169,6 +169,7 @@ class Litestar(Router):
         "pdb_on_exception",
         "plugins",
         "response_cache_config",
+        "response_cache_manager",
         "route_handler_method_map",
         "route_map",
         "routes",
@@ -451,6 +452,11 @@ class Litestar(Router):
         self.openapi_config = config.openapi_config
         self.request_class: type[Request] = config.request_class or Request
         self.response_cache_config = config.response_cache_config
+        from litestar._response_cache import ResponseCacheManager
+
+        self.response_cache_manager = ResponseCacheManager(
+            key_builder=config.response_cache_config.key_builder
+        )
         self.state = config.state
         self.template_engine = config.template_config.engine_instance if config.template_config else None
         self.websocket_class: type[WebSocket] = config.websocket_class or WebSocket
@@ -632,6 +638,40 @@ class Litestar(Router):
     def from_scope(cls, scope: Scope) -> Litestar:
         """Retrieve the Litestar application from the current ASGI scope"""
         return scope["litestar_app"]
+
+    async def invalidate_response_cache(self, key: str) -> int:
+        """Revoke every cached response for ``key`` in this process.
+
+        The current generation for the key is advanced and its backing store entry is
+        removed. Responses that have already started streaming are not interrupted, but
+        in-flight fills are rejected and subsequent conditional requests follow the new
+        rules. Returns the new generation.
+
+        Args:
+            key: Cache key as produced by the configured key builder.
+        """
+        store = self.stores.get(self.response_cache_config.store)
+        return await self.response_cache_manager.invalidate(store, key)
+
+    async def recover_response_cache(self, key: str) -> int:
+        """Lift a previous revocation for ``key``.
+
+        Advances the key to a fresh generation with no accepted candidate, so the next
+        request fills it under the current rules. Returns the new generation.
+
+        Args:
+            key: Cache key as produced by the configured key builder.
+        """
+        store = self.stores.get(self.response_cache_config.store)
+        return await self.response_cache_manager.recover(store, key)
+
+    def response_cache_generation(self, key: str) -> int:
+        """Return the current in-process generation for cache ``key``."""
+        return self.response_cache_manager.current_generation(key)
+
+    def build_response_cache_key(self, request: Request) -> str:
+        """Build the response cache key for ``request`` using the configured key builder."""
+        return self.response_cache_manager.build_key(request)
 
     async def _call_lifespan_hook(self, hook: LifespanHook) -> None:
         ret = hook(self) if inspect.signature(hook).parameters else hook()  # type: ignore[call-arg]

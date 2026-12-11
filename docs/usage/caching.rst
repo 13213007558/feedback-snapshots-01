@@ -86,3 +86,45 @@ For example, you might want to cache only successful responses, or cache respons
     :caption: Using the cache_response_filter to customize caching behavior.
 
 In this example, the `custom_cache_response_filter` function caches only successful (2xx) responses.
+
+Conditional requests and validators
++++++++++++++++++++++++++++++++++++
+
+Every cached response carries an ``ETag`` validator. When a response already defines an
+``ETag`` header it is reused verbatim; otherwise Litestar computes a validator from the
+response summary and the cache generation the response belongs to.
+
+A request that sends a matching ``If-None-Match`` header is answered with
+``304 Not Modified`` and no body instead of re-sending the cached representation.
+Requests whose validator does not match receive the full response under the current
+cache rules.
+
+Revoking and recovering cached responses
+++++++++++++++++++++++++++++++++++++++++
+
+Cached entries are tracked per cache key and generation inside the running process.
+The generation is advanced whenever a key is revoked, so entries produced by retired
+work can never be served again even if they are still present in the backing store.
+
+Use :meth:`Litestar.invalidate_response_cache <.app.Litestar.invalidate_response_cache>`
+to revoke a key, and :meth:`Litestar.recover_response_cache <.app.Litestar.recover_response_cache>`
+to lift a revocation. Both are process-local and awaitable, and return the new generation.
+Use :meth:`Litestar.build_response_cache_key <.app.Litestar.build_response_cache_key>` to
+derive the key for a request:
+
+.. literalinclude:: /examples/caching/invalidation.py
+    :language: python
+    :caption: Revoking and recovering a cached response.
+
+Responses that have already started streaming are not interrupted by a revocation. An
+in-flight fill that loses the generation race is discarded rather than published, while
+the response the originating client is still receiving is allowed to finish.
+
+Concurrent requests
++++++++++++++++++++
+
+Concurrent requests for the same cold cache key share a single in-flight fill: only one
+handler invocation runs, and the other requests wait for its result instead of triggering
+duplicate expensive work. If that fill cannot be published (for example because the store
+is temporarily unavailable), the live response is still returned normally and subsequent
+requests retry the fill.

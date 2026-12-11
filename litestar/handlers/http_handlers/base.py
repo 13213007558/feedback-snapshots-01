@@ -5,8 +5,6 @@ from __future__ import annotations
 from enum import Enum
 from typing import TYPE_CHECKING, AnyStr, TypedDict, cast
 
-from msgspec.msgpack import decode as _decode_msgpack_plain
-
 from litestar._layers.utils import narrow_response_cookies, narrow_response_headers
 from litestar._request_parameters.validation import create_request_param_validaton_fn
 from litestar.connection import Request
@@ -64,6 +62,7 @@ if TYPE_CHECKING:
     from typing import Any
 
     from litestar import Litestar, Router
+    from litestar._response_cache import CachedResponse, ResponseCacheManager
     from litestar.background_tasks import BackgroundTask, BackgroundTasks
     from litestar.config.response_cache import CACHE_FOREVER
     from litestar.datastructures.cookie import Cookie
@@ -719,7 +718,6 @@ class HTTPRouteHandler(BaseRouteHandler):
             if self.cache:
                 if cached_response := await self._get_cached_response(request=request):
                     return cached_response
-                ScopeState.from_scope(request.scope).do_cache = True
             response_data = self.fn(**kwargs) if self.has_sync_callable else await self.fn(**kwargs)
             return await self.to_response(data=response_data, request=request)
 
@@ -728,12 +726,16 @@ class HTTPRouteHandler(BaseRouteHandler):
             if self.cache:
                 if cached_response := await self._get_cached_response(request=request):
                     return cached_response
-                ScopeState.from_scope(request.scope).do_cache = True
             response_data = self.fn(**kwargs) if self.has_sync_callable else await self.fn(**kwargs)
             return await self.to_response(data=response_data, request=request)
 
     async def _get_cached_response(self, request: Request) -> ASGIApp | None:
         """Retrieve and un-pickle the cached response, if existing.
+
+        Candidates are only accepted when they belong to the current generation for the
+        cache key. A concurrent in-flight fill is awaited instead of invoking the handler
+        a second time. When the request validates the candidate with ``If-None-Match``,
+        a ``304 Not Modified`` response is returned.
 
         Args:
             request: The :class:`Request <litestar.connection.Request>` instance
@@ -741,21 +743,64 @@ class HTTPRouteHandler(BaseRouteHandler):
         Returns:
             A cached response instance, if existing.
         """
+        from litestar._response_cache import StaleCacheEntry
+        from litestar.middleware._internal.response_cache import (
+            CACHE_TICKET_OWNER_SCOPE_KEY,
+            CACHE_TICKET_SCOPE_KEY,
+        )
 
         cache_config = request.app.response_cache_config
+        manager = request.app.response_cache_manager
         cache_key = (self.cache_key_builder or cache_config.key_builder)(request)
         store = cache_config.get_store_from_app(request.app)
 
-        if not (cached_response_data := await store.get(key=cache_key)):
-            return None
+        cached_response_data = await store.get(key=cache_key)
+        if cached_response_data is not None:
+            try:
+                cached = manager.load(cache_key, cached_response_data)
+            except StaleCacheEntry:
+                # revoked or incompatible entry: purge it and fall through to a fresh fill
+                await store.delete(cache_key)
+            else:
+                if cached is not None:
+                    return self._build_cached_response_app(request, cached, manager)
 
-        # we use the regular msgspec.msgpack.decode here since we don't need any of
-        # the added decoders
-        messages = _decode_msgpack_plain(cached_response_data)
+        # No usable candidate: join a single-flight fill in progress, or start one. The
+        # ticket is stashed on the scope so the response cache middleware can publish the
+        # candidate once the handler's response has finished streaming.
+        ticket, is_owner = manager.acquire_ticket(cache_key)
+        request.scope[CACHE_TICKET_SCOPE_KEY] = ticket
+        request.scope[CACHE_TICKET_OWNER_SCOPE_KEY] = is_owner
+        if not is_owner:
+            await ticket.wait()
+            cached = manager.resolve_waiter(cache_key, ticket)
+            if cached is not None:
+                return self._build_cached_response_app(request, cached, manager)
+            # the joined fill failed or was revoked: take ownership and fill the key
+            ticket, is_owner = manager.acquire_ticket(cache_key)
+            request.scope[CACHE_TICKET_SCOPE_KEY] = ticket
+            request.scope[CACHE_TICKET_OWNER_SCOPE_KEY] = is_owner
+
+        ScopeState.from_scope(request.scope).do_cache = True
+        return None
+
+    def _build_cached_response_app(
+        self,
+        request: Request,
+        cached: CachedResponse,
+        manager: ResponseCacheManager,
+    ) -> ASGIApp:
+        if manager.conditional_match(request, cached.etag):
+            not_modified = Response(
+                content=b"",
+                status_code=HTTP_304_NOT_MODIFIED,
+                headers={"etag": f'"{cached.etag}"'},
+            )
+            return cast("ASGIApp", not_modified.to_asgi_response(request=request))
 
         async def cached_response(scope: Scope, receive: Receive, send: Send) -> None:
             ScopeState.from_scope(scope).is_cached = True
-            for message in messages:
+            for message in cached.messages:
                 await send(message)
 
         return cached_response

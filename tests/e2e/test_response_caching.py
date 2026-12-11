@@ -339,7 +339,7 @@ async def test_compression_applies_before_cache() -> None:
 
     stored_value = await app.response_cache_config.get_store_from_app(app).get("GET/")
     assert stored_value
-    stored_messages = msgspec.msgpack.decode(stored_value)
+    stored_messages = msgspec.msgpack.decode(stored_value)[3]
     assert gzip.decompress(stored_messages[1]["body"]).decode() == return_value
 
 
