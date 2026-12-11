@@ -88,6 +88,21 @@ def as_socket_list(sockets):
     return [sock for sock in sockets if isinstance(sock, socket.socket)]
 
 
+def as_dict(value):
+    """Turn ``"key=value key=value"`` (or newline separated) into a dict.
+
+    Used for per-listener overrides, where ``key`` names a listen socket and
+    ``value`` is the setting to apply to the connections accepted there.
+    """
+    result = {}
+    for item in aslist(value):
+        key, sep, val = item.partition("=")
+        if not sep:
+            raise ValueError(f"Expected 'key=value', got {item!r}")
+        result[key.strip()] = val.strip()
+    return result
+
+
 class _str_marker(str):
     pass
 
@@ -150,6 +165,7 @@ class Adjustments:
         ("sockets", as_socket_list),
         ("channel_request_lookahead", int),
         ("server_name", str),
+        ("listen_channel_timeout", as_dict),
     )
 
     _param_map = dict(_params)
@@ -253,6 +269,11 @@ class Adjustments:
     # Maximum seconds to leave an inactive connection open.
     channel_timeout = 120
 
+    # Per-listener override of channel_timeout, keyed by the listen address
+    # that the entry point was configured with (e.g.
+    # {"127.0.0.1:8080": 30}). Listeners not named here keep channel_timeout.
+    listen_channel_timeout = {}
+
     # Boolean: turn off to not log premature client disconnects.
     log_socket_errors = True
 
@@ -354,8 +375,12 @@ class Adjustments:
             enabled_families = socket.AF_INET6
 
         wanted_sockets = []
+        listen_tokens = []
+        self.listen_tokens = []
         hp_pairs = []
         for i in self.listen:
+            self.listen_tokens.append(i)
+            token_first = len(wanted_sockets)
             if ":" in i:
                 host, port = i.rsplit(":", 1)
 
@@ -410,6 +435,10 @@ class Adjustments:
 
             except Exception:
                 raise ValueError("Invalid host/port specified.")
+
+            listen_tokens.extend([i] * (len(wanted_sockets) - token_first))
+
+        self.listen_sockinfo_tokens = listen_tokens
 
         if self.trusted_proxy_count is not None and self.trusted_proxy is None:
             raise ValueError(

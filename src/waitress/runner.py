@@ -232,6 +232,17 @@ Tuning options:
         Default is 120. 'Inactive' is defined as 'has received no data
         from the client and has sent no data to the client'.
 
+    --listen-channel-timeout=LIST
+        Per-listener override of --channel-timeout, given as a space or
+        newline separated list of 'listen-address=seconds' pairs. Listeners
+        not named here keep --channel-timeout, so a short timeout can be
+        applied to one entry point without affecting the others.
+
+        Example:
+
+            --listen=127.0.0.1:8080 --listen=/run/app.sock
+            --listen-channel-timeout=127.0.0.1:8080=10
+
     --channel-request-lookahead=INT
         Sets the amount of requests we can continue to read from the socket,
         while we are processing current requests. The default value won't allow

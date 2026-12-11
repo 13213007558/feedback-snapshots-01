@@ -28,6 +28,19 @@ from . import wasyncore
 from .proxy_headers import proxy_headers_middleware
 
 
+def _channel_timeout_for(adj, token):
+    """Look up the idle timeout for the listener configured as ``token``.
+
+    Falls back to the global ``channel_timeout`` when there is no override for
+    this entry point, so only the listeners named in
+    ``listen_channel_timeout`` are affected.
+    """
+    override = adj.listen_channel_timeout.get(token)
+    if override is None:
+        return adj.channel_timeout
+    return int(override)
+
+
 def create_server(
     application,
     map=None,
@@ -47,6 +60,11 @@ def create_server(
             "to return a WSGI app within your application."
         )
     adj = Adjustments(**kw)
+
+    # Snapshot of what the user asked for, before Adjustments expands
+    # ``listen`` into sockinfo tuples. Per-listener overrides are keyed by these
+    # strings, so "127.0.0.1:8080" matches regardless of how it resolved.
+    configured_listen = list(adj.listen_sockinfo_tokens)
 
     if map is None:  # pragma: nocover
         map = {}
@@ -70,8 +88,9 @@ def create_server(
 
     effective_listen = []
     last_serv = None
+    servers = []
     if not adj.sockets:
-        for sockinfo in adj.listen:
+        for sockindex, sockinfo in enumerate(adj.listen):
             # When TcpWSGIServer is called, it registers itself in the map. This
             # side-effect is all we need it for, so we don't store a reference to
             # or return it to the user.
@@ -84,6 +103,13 @@ def create_server(
                 adj=adj,
                 sockinfo=sockinfo,
             )
+            token = (
+                configured_listen[sockindex]
+                if sockindex < len(configured_listen)
+                else None
+            )
+            last_serv.channel_timeout = _channel_timeout_for(adj, token)
+            servers.append(last_serv)
             effective_listen.append(
                 (last_serv.effective_host, last_serv.effective_port)
             )
@@ -101,6 +127,7 @@ def create_server(
                 bind_socket=False,
                 sockinfo=sockinfo,
             )
+            servers.append(last_serv)
             effective_listen.append(
                 (last_serv.effective_host, last_serv.effective_port)
             )
@@ -115,6 +142,7 @@ def create_server(
                 bind_socket=False,
                 sockinfo=sockinfo,
             )
+            servers.append(last_serv)
             effective_listen.append(
                 (last_serv.effective_host, last_serv.effective_port)
             )
@@ -129,7 +157,9 @@ def create_server(
     # Return a class that has a utility function to print out the sockets it's
     # listening on, and has a .run() function. All of the TcpWSGIServers
     # registered themselves in the map above.
-    return MultiSocketServer(map, adj, effective_listen, dispatcher, log_info)
+    return MultiSocketServer(
+        map, adj, effective_listen, dispatcher, log_info, servers=servers
+    )
 
 
 # This class is only ever used if we have multiple listen sockets. It allows
@@ -145,12 +175,14 @@ class MultiSocketServer:
         effective_listen=None,
         dispatcher=None,
         log_info=None,
+        servers=None,
     ):
         self.adj = adj
         self.map = map
         self.effective_listen = effective_listen
         self.task_dispatcher = dispatcher
         self.log_info = log_info
+        self.servers = servers or []
 
     def print_listen(self, format_str):  # pragma: nocover
         for l in self.effective_listen:
@@ -164,12 +196,23 @@ class MultiSocketServer:
     def run(self):
         try:
             self.asyncore.loop(
-                timeout=self.adj.asyncore_loop_timeout,
+                timeout=self.loop_timeout,
                 map=self.map,
                 use_poll=self.adj.asyncore_use_poll,
             )
         except (SystemExit, KeyboardInterrupt):
             self.close()
+
+    def loop_timeout(self):
+        """Smallest poll timeout across all listeners.
+
+        Each listener runs its own maintenance and so may have its own idle
+        deadline. One shared loop has to wake for the earliest of them.
+        """
+        timeouts = [server.loop_timeout() for server in self.servers]
+        if not timeouts:
+            return self.adj.asyncore_loop_timeout
+        return min(timeouts)
 
     def close(self):
         self.task_dispatcher.shutdown()
@@ -225,6 +268,9 @@ class BaseWSGIServer(wasyncore.dispatcher):
         self.socktype = sockinfo[1]
         self.application = application
         self.adj = adj
+        # Per-listener idle timeout; create_server may override this for a
+        # named entry point, otherwise the global setting applies.
+        self.channel_timeout = adj.channel_timeout
         self.trigger = trigger.trigger(map)
         if dispatcher is None:
             dispatcher = ThreadedTaskDispatcher()
@@ -245,6 +291,7 @@ class BaseWSGIServer(wasyncore.dispatcher):
         self.effective_host, self.effective_port = self.getsockname()
         self.server_name = adj.server_name
         self.active_channels = {}
+        self.next_channel_cleanup = 0
         if _start:
             self.accept_connections()
 
@@ -264,7 +311,7 @@ class BaseWSGIServer(wasyncore.dispatcher):
     def readable(self):
         now = time.time()
         if now >= self.next_channel_cleanup:
-            self.next_channel_cleanup = now + self.adj.cleanup_interval
+            self.next_channel_cleanup = now + self.maintenance_interval(now)
             self.maintenance(now)
 
         if self.accepting:
@@ -323,7 +370,7 @@ class BaseWSGIServer(wasyncore.dispatcher):
     def run(self):
         try:
             self.asyncore.loop(
-                timeout=self.adj.asyncore_loop_timeout,
+                timeout=self.loop_timeout,
                 map=self._map,
                 use_poll=self.adj.asyncore_use_poll,
             )
@@ -333,6 +380,23 @@ class BaseWSGIServer(wasyncore.dispatcher):
     def pull_trigger(self):
         self.trigger.pull_trigger()
 
+    def loop_timeout(self):
+        """Return the poll timeout to use for the next trip round the loop.
+
+        The loop may otherwise sleep for ``asyncore_loop_timeout`` seconds,
+        which can exceed the time left before an idle connection is due. Cap
+        the sleep so maintenance runs close to the deadline.
+        """
+        timeout = self.adj.asyncore_loop_timeout
+        if not self.next_channel_cleanup:
+            return 0
+        # Floor the sleep so an idle channel that has to flush its last bytes
+        # can not make the loop spin on a zero timeout.
+        remaining = max(self.next_channel_cleanup - time.time(), 0.01)
+        if remaining < timeout:
+            return max(remaining, 0)
+        return timeout
+
     def set_socket_options(self, conn):
         pass
 
@@ -341,14 +405,72 @@ class BaseWSGIServer(wasyncore.dispatcher):
 
     def maintenance(self, now):
         """
-        Closes channels that have not had any activity in a while.
+        Marks channels that have not had any activity in a while for closing.
 
-        The timeout is configured through adj.channel_timeout (seconds).
+        The timeout is configured through adj.channel_timeout (seconds). Only
+        connections that are genuinely idle are touched: a connection with a
+        task queued or a partially received request is waiting for the client
+        or the application, so it is left alone. The close is tentative until
+        the channel gets a chance to flush, and any activity arriving in the
+        meantime cancels it.
         """
-        cutoff = now - self.adj.channel_timeout
+        cutoff = now - self.channel_timeout
+        for channel in list(self.active_channels.values()):
+            if getattr(channel, "idle_close", False):
+                # Already scheduled; its next writable trip will reclaim it.
+                continue
+            if self._channel_is_idle(channel) and channel.last_activity < cutoff:
+                if hasattr(channel, "idle_close"):
+                    # Tentative: any activity before it is processed cancels it.
+                    channel.idle_close = True
+                else:  # pragma: nocover - channel-like object without support
+                    channel.will_close = True
+
+                # Wake the loop so the channel flushes and closes promptly
+                # rather than on some later poll that happens to fire.
+                self.pull_trigger()
+
+    @staticmethod
+    def _channel_is_idle(channel):
+        is_idle = getattr(channel, "is_idle", None)
+        if is_idle is not None:
+            return is_idle()
+        # Fallback for channel-like objects (and older channels) that only
+        # expose the ``requests`` queue.
+        return not channel.requests
+
+    def maintenance_interval(self, now):
+        """Seconds until maintenance next needs to run.
+
+        Running maintenance only every ``cleanup_interval`` would let an idle
+        connection linger for up to that long past its deadline, so the next
+        check is also bounded by the earliest idle deadline among the active
+        channels. Channels already marked for closing are skipped: they are
+        reclaimed by their next writable trip, not by another sweep.
+        """
+        interval = self.adj.cleanup_interval
+        timeout = self.channel_timeout
         for channel in self.active_channels.values():
-            if (not channel.requests) and channel.last_activity < cutoff:
-                channel.will_close = True
+            if getattr(channel, "idle_close", False):
+                continue
+            if not self._channel_is_idle(channel):
+                continue
+            remaining = channel.last_activity + timeout - now
+            if remaining < interval:
+                interval = remaining
+        return max(interval, 0)
+
+    def note_channel_deadline(self, last_activity):
+        """Make sure the next sweep is not later than this channel's deadline.
+
+        A channel created or refreshed after a sweep would otherwise wait up to
+        a full ``cleanup_interval`` before its idle deadline is even looked at.
+        Pulling the wakeup in keeps reclamation within ``channel_timeout`` plus
+        a poll of the deadline, without scanning every channel on each poll.
+        """
+        deadline = last_activity + self.channel_timeout
+        if not self.next_channel_cleanup or deadline < self.next_channel_cleanup:
+            self.next_channel_cleanup = deadline
 
     def print_listen(self, format_str):  # pragma: no cover
         self.log_info(format_str.format(self.effective_host, self.effective_port))

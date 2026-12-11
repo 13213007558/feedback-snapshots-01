@@ -51,6 +51,85 @@ class TestHTTPChannel(unittest.TestCase):
         inst.total_outbufs_len = 3
         self.assertTrue(inst.writable())
 
+    def test_writable_when_idle_close_pending(self):
+        inst, sock, map = self._makeOneWithMap()
+        inst.idle_close = True
+        self.assertTrue(inst.writable())
+
+    def test_is_idle_true_when_nothing_in_flight(self):
+        inst, sock, map = self._makeOneWithMap()
+        inst.requests = []
+        inst.request = None
+        self.assertTrue(inst.is_idle())
+
+    def test_is_idle_false_with_queued_request(self):
+        inst, sock, map = self._makeOneWithMap()
+        inst.requests = [object()]
+        self.assertFalse(inst.is_idle())
+
+    def test_is_idle_false_with_partial_request(self):
+        inst, sock, map = self._makeOneWithMap()
+        inst.requests = []
+        inst.request = DummyParser()
+        inst.request.completed = False
+        self.assertFalse(inst.is_idle())
+
+    def test_is_idle_true_with_completed_request(self):
+        inst, sock, map = self._makeOneWithMap()
+        inst.requests = []
+        inst.request = DummyParser()
+        inst.request.completed = True
+        self.assertTrue(inst.is_idle())
+
+    def test_note_activity_clears_idle_close(self):
+        import time
+
+        inst, sock, map = self._makeOneWithMap()
+        inst.last_activity = 0
+        inst.idle_close = True
+        before = time.time()
+        inst.note_activity()
+        self.assertFalse(inst.idle_close)
+        self.assertGreaterEqual(inst.last_activity, before)
+
+    def test_handle_write_unmarks_idle_when_work_arrived(self):
+        # A channel marked for an idle close while new work appeared must not
+        # be torn down; the keep-alive state has to follow the real bytes.
+        inst, sock, map = self._makeOneWithMap()
+        inst.idle_close = True
+        inst.requests = [object()]
+        inst.handle_write()
+        self.assertFalse(inst.idle_close)
+        self.assertFalse(inst.will_close)
+
+    def test_handle_write_closes_when_still_idle(self):
+        inst, sock, map = self._makeOneWithMap()
+        inst.idle_close = True
+        inst.requests = []
+        inst.request = None
+        inst.handle_write()
+        self.assertFalse(inst.idle_close)
+        self.assertTrue(inst.will_close)
+
+    def test_handle_write_waits_for_outbuf_before_idle_close(self):
+        inst, sock, map = self._makeOneWithMap()
+        inst.idle_close = True
+        inst.requests = []
+        inst.request = None
+        inst.outbufs = [DummyBuffer(b"abc")]
+
+        class ShrinkingBuffer(DummyBuffer):
+            def get(self, *arg):
+                data = self.data
+                self.data = b""
+                return data
+
+        inst.outbufs = [ShrinkingBuffer(b"abc"), DummyBuffer(b"")]
+        inst.total_outbufs_len = 3
+        inst.handle_write()
+        # Output was flushed, then the idle close is honoured.
+        self.assertEqual(sock.sent, b"abc")
+        self.assertTrue(inst.will_close)
     def test_writable_nothing_in_outbuf(self):
         inst, sock, map = self._makeOneWithMap()
         self.assertFalse(inst.writable())

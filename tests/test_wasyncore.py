@@ -1386,6 +1386,41 @@ class Test_poll(unittest.TestCase):
         self.assertListEqual(dummy_select.selected, [([0], [], [0], 0.0)])
 
 
+class Test_loop(unittest.TestCase):
+    def test_callable_timeout_is_evaluated_each_poll(self):
+        from waitress import wasyncore
+
+        timeouts = []
+        values = iter([0.5, 0.25, 0.1])
+
+        def fake_poll(timeout, map):
+            timeouts.append(timeout)
+
+        old_poll = wasyncore.poll
+        wasyncore.poll = fake_poll
+        try:
+            wasyncore.loop(timeout=lambda: next(values), map={0: object()}, count=3)
+        finally:
+            wasyncore.poll = old_poll
+        self.assertListEqual(timeouts, [0.5, 0.25, 0.1])
+
+    def test_non_callable_timeout_is_unchanged(self):
+        from waitress import wasyncore
+
+        timeouts = []
+
+        def fake_poll(timeout, map):
+            timeouts.append(timeout)
+
+        old_poll = wasyncore.poll
+        wasyncore.poll = fake_poll
+        try:
+            wasyncore.loop(timeout=0.3, map={0: object()}, count=2)
+        finally:
+            wasyncore.poll = old_poll
+        self.assertListEqual(timeouts, [0.3, 0.3])
+
+
 class Test_poll2(unittest.TestCase):
     def _callFUT(self, timeout=0.0, map=None):
         from waitress.wasyncore import poll2

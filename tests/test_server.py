@@ -258,6 +258,129 @@ class TestWSGIServer(unittest.TestCase):
         inst.maintenance(10000)
         self.assertTrue(zombie.will_close)
 
+    def test_maintenance_skips_channel_with_partial_request(self):
+        inst = self._makeOneWithMap()
+
+        class PartialRequest:
+            completed = False
+
+        class DummyChannel:
+            requests = []
+
+            def is_idle(self):
+                return False
+
+        active = DummyChannel()
+        active.request = PartialRequest()
+        active.last_activity = 0
+        active.idle_close = False
+        inst.active_channels[100] = active
+        inst.maintenance(10000)
+        self.assertFalse(active.idle_close)
+
+    def test_maintenance_marks_idle_channel_tentatively(self):
+        inst = self._makeOneWithMap()
+
+        class DummyChannel:
+            requests = []
+
+            def is_idle(self):
+                return True
+
+        zombie = DummyChannel()
+        zombie.last_activity = 0
+        zombie.idle_close = False
+        inst.active_channels[100] = zombie
+        inst.maintenance(10000)
+        self.assertTrue(zombie.idle_close)
+        self.assertFalse(getattr(zombie, "will_close", False))
+
+    def test_maintenance_uses_per_listener_timeout(self):
+        inst = self._makeOneWithMap()
+        # Short deadline for this listener while the shared adjustment stays
+        # at its (much larger) default.
+        inst.channel_timeout = 5
+        self.assertGreater(inst.adj.channel_timeout, 5)
+
+        class DummyChannel:
+            requests = []
+
+            def is_idle(self):
+                return True
+
+        zombie = DummyChannel()
+        zombie.last_activity = 0
+        zombie.idle_close = False
+        inst.active_channels[100] = zombie
+        inst.maintenance(10)
+        self.assertTrue(zombie.idle_close)
+
+    def test_note_channel_deadline_pulls_wakeup_in(self):
+        inst = self._makeOneWithMap()
+        inst.channel_timeout = 5
+        inst.next_channel_cleanup = 1000
+        # A channel refreshed at t=100 is due at t=105, so the next sweep must
+        # not wait until 1000.
+        inst.note_channel_deadline(100)
+        self.assertEqual(inst.next_channel_cleanup, 105)
+
+    def test_note_channel_deadline_keeps_earlier_wakeup(self):
+        inst = self._makeOneWithMap()
+        inst.channel_timeout = 5
+        inst.next_channel_cleanup = 50
+        inst.note_channel_deadline(100)
+        self.assertEqual(inst.next_channel_cleanup, 50)
+
+    def test_maintenance_interval_bounded_by_deadline(self):
+        inst = self._makeOneWithMap()
+        inst.adj.cleanup_interval = 30
+        inst.channel_timeout = 5
+
+        class DummyChannel:
+            requests = []
+
+            def is_idle(self):
+                return True
+
+        channel = DummyChannel()
+        channel.last_activity = 100
+        inst.active_channels[100] = channel
+        # Deadline is 105; at now=103 only 2 seconds remain.
+        self.assertEqual(inst.maintenance_interval(103), 2)
+
+    def test_channel_timeout_overridden_per_listener(self):
+        from waitress.adjustments import Adjustments
+        from waitress.server import _channel_timeout_for
+
+        self.inst = None
+        adj = Adjustments(
+            listen="127.0.0.1:8080 127.0.0.1:8081",
+            channel_timeout="120",
+            listen_channel_timeout="127.0.0.1:8080=10",
+        )
+        self.assertEqual(_channel_timeout_for(adj, "127.0.0.1:8080"), 10)
+        self.assertEqual(_channel_timeout_for(adj, "127.0.0.1:8081"), 120)
+        self.assertEqual(_channel_timeout_for(adj, "unknown"), 120)
+
+    def test_create_server_applies_listener_overrides(self):
+        sock = DummySock()
+        task_dispatcher = DummyTaskDispatcher()
+        map = {}
+        from waitress.server import create_server
+
+        self.inst = create_server(
+            dummy_app,
+            listen="127.0.0.1:8080 127.0.0.1:8081",
+            map=map,
+            _dispatcher=task_dispatcher,
+            _start=False,
+            _sock=sock,
+            channel_timeout="120",
+            listen_channel_timeout="127.0.0.1:8080=7",
+        )
+        timeouts = [server.channel_timeout for server in self.inst.servers]
+        self.assertEqual(timeouts, [7, 120])
+
     def test_backward_compatibility(self):
         from waitress.adjustments import Adjustments
         from waitress.server import TcpWSGIServer, WSGIServer

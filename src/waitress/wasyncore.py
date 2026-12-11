@@ -235,13 +235,17 @@ def loop(timeout=30.0, use_poll=False, map=None, count=None):
     else:
         poll_fun = poll
 
+    # A callable timeout is evaluated before each poll so a server can shorten
+    # the sleep when maintenance is due sooner than the configured maximum.
+    next_timeout = timeout if callable(timeout) else None
+
     if count is None:  # pragma: no cover
         while map:
-            poll_fun(timeout, map)
+            poll_fun(next_timeout() if next_timeout else timeout, map)
 
     else:
         while map and count > 0:
-            poll_fun(timeout, map)
+            poll_fun(next_timeout() if next_timeout else timeout, map)
             count = count - 1
 
 

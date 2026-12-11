@@ -266,9 +266,22 @@ cleanup_interval
 channel_timeout
     Maximum seconds to leave an inactive connection open (integer).
     "Inactive" is defined as "has received no data from a client
-    and has sent no data to a client".
+    and has sent no data to a client". A connection with a request in
+    progress (a task queued or a request body still arriving) is never
+    considered inactive, however long the client takes to send the body.
 
     Default: ``120``
+
+listen_channel_timeout
+    Per-listener override of ``channel_timeout``, given as a mapping of the
+    listen address to the timeout for connections accepted there, for example
+    ``{"127.0.0.1:8080": 30}``. Listeners that are not named keep
+    ``channel_timeout``. This lets one entry point use a shorter idle deadline
+    without reclaiming connections on the others.
+
+    Default: ``{}``
+
+    .. versionadded:: 4.0.0
 
 log_socket_errors
     Set to ``False`` to not log premature client disconnect tracebacks.

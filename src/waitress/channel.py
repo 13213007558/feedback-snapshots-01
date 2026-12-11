@@ -44,6 +44,7 @@ class HTTPChannel(wasyncore.dispatcher):
     request = None
     last_activity = 0  # Time of last activity
     will_close = False  # set to True to close the socket.
+    idle_close = False  # set to True by maintenance, cancelled by activity
     close_when_flushed = False  # set to True to close the socket when flushed
     sent_continue = False  # used as a latch after sending 100 continue
     total_outbufs_len = 0  # total bytes ready to send
@@ -71,6 +72,12 @@ class HTTPChannel(wasyncore.dispatcher):
         self.addr = addr
         self.requests = []
 
+        # Make sure this new connection's idle deadline is noticed even if the
+        # last maintenance sweep is a long way off.
+        note_deadline = getattr(server, "note_channel_deadline", None)
+        if note_deadline is not None:
+            note_deadline(self.last_activity)
+
     def check_client_disconnected(self):
         """
         This method is inserted into the environment of any created task so it
@@ -80,12 +87,48 @@ class HTTPChannel(wasyncore.dispatcher):
 
         return not self.connected
 
+    def is_idle(self):
+        """Return True when nothing is in flight for this connection.
+
+        A connection that has a task queued or running, or that has received
+        only part of a request (headers or body), is not idle: it is waiting on
+        the client or the application, not on the client to make a new
+        request. Maintenance must not reclaim such a channel.
+        """
+        if self.requests:
+            return False
+        request = self.request
+        if request is not None and not request.completed:
+            return False
+        return True
+
+    def note_activity(self, cancel_idle=True):
+        """Record that work happened for this connection.
+
+        Any tentative idle close scheduled by maintenance is cancelled, so a
+        connection that becomes active again just before its deadline is kept
+        and its keep-alive state reflects the bytes that actually arrived.
+        Sending buffered output while draining an idle connection passes
+        ``cancel_idle=False``: that is the close in progress, not new work.
+        """
+        self.last_activity = time.time()
+        if cancel_idle:
+            self.idle_close = False
+            note_deadline = getattr(self.server, "note_channel_deadline", None)
+            if note_deadline is not None:
+                note_deadline(self.last_activity)
+
     def writable(self):
         # if there's data in the out buffer or we've been instructed to close
         # the channel (possibly by our server maintenance logic), run
         # handle_write
 
-        return self.total_outbufs_len > 0 or self.will_close or self.close_when_flushed
+        return (
+            self.total_outbufs_len > 0
+            or self.will_close
+            or self.idle_close
+            or self.close_when_flushed
+        )
 
     def handle_write(self):
         # Precondition: there's data in the out buffer to be sent, or
@@ -111,6 +154,15 @@ class HTTPChannel(wasyncore.dispatcher):
             flush = None
 
         self._flush_exception(flush)
+
+        if self.idle_close:
+            # Re-check after flushing so work that showed up while we were
+            # draining output still keeps the connection alive.
+            if not self.is_idle():
+                self.idle_close = False
+            elif not self.total_outbufs_len:
+                self.idle_close = False
+                self.will_close = True
 
         if self.close_when_flushed and not self.total_outbufs_len:
             self.close_when_flushed = False
@@ -164,7 +216,7 @@ class HTTPChannel(wasyncore.dispatcher):
             return
 
         if data:
-            self.last_activity = time.time()
+            self.note_activity()
             self.received(data)
         else:
             # Client disconnected.
@@ -300,7 +352,7 @@ class HTTPChannel(wasyncore.dispatcher):
                 break
 
         if sent:
-            self.last_activity = time.time()
+            self.note_activity(cancel_idle=False)
 
             return True
 
@@ -317,6 +369,7 @@ class HTTPChannel(wasyncore.dispatcher):
                     )
             self.total_outbufs_len = 0
             self.connected = False
+            self.idle_close = False
             self.outbuf_lock.notify()
         wasyncore.dispatcher.close(self)
 
@@ -513,7 +566,7 @@ class HTTPChannel(wasyncore.dispatcher):
         if self.connected:
             self.server.pull_trigger()
 
-        self.last_activity = time.time()
+        self.note_activity()
 
     def cancel(self):
         """Cancels all pending / active requests"""

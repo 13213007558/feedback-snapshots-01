@@ -76,6 +76,31 @@ class Test_as_socket_list(unittest.TestCase):
             sock.close()
 
 
+class Test_as_dict(unittest.TestCase):
+    def _callFUT(self, value):
+        from waitress.adjustments import as_dict
+
+        return as_dict(value)
+
+    def test_empty(self):
+        self.assertEqual(self._callFUT(""), {})
+
+    def test_space_separated(self):
+        self.assertEqual(
+            self._callFUT("127.0.0.1:8080=10 /run/app.sock=30"),
+            {"127.0.0.1:8080": "10", "/run/app.sock": "30"},
+        )
+
+    def test_newline_separated(self):
+        self.assertEqual(
+            self._callFUT("127.0.0.1:8080=10\n/run/app.sock=30"),
+            {"127.0.0.1:8080": "10", "/run/app.sock": "30"},
+        )
+
+    def test_missing_equals(self):
+        self.assertRaises(ValueError, self._callFUT, "127.0.0.1:8080")
+
+
 class TestAdjustments(unittest.TestCase):
     def _hasIPv6(self):  # pragma: nocover
         if not socket.has_ipv6:
@@ -123,6 +148,7 @@ class TestAdjustments(unittest.TestCase):
             connection_limit="1000",
             cleanup_interval="1100",
             channel_timeout="1200",
+            listen_channel_timeout="127.0.0.1:8080=30",
             log_socket_errors="true",
             max_request_header_size="1300",
             max_request_body_size="1400",
@@ -152,6 +178,7 @@ class TestAdjustments(unittest.TestCase):
         self.assertEqual(inst.connection_limit, 1000)
         self.assertEqual(inst.cleanup_interval, 1100)
         self.assertEqual(inst.channel_timeout, 1200)
+        self.assertEqual(inst.listen_channel_timeout, {"127.0.0.1:8080": "30"})
         self.assertTrue(inst.log_socket_errors)
         self.assertEqual(inst.max_request_header_size, 1300)
         self.assertEqual(inst.max_request_body_size, 1400)

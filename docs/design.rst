@@ -61,4 +61,10 @@ entirely.
 
 Periodic maintenance is done by the main thread (the thread handling I/O).
 If a channel hasn't sent or received any data in a while, the channel's
-connection is closed, and the channel is destroyed.
+connection is closed, and the channel is destroyed. A channel that is still
+receiving a request, or that has a request queued or being served, is not
+considered idle and is left alone. Each listener keeps its own idle deadline,
+so shortening ``channel_timeout`` for one entry point does not reclaim
+connections on another. The close is tentative: if data arrives before the
+channel gets a chance to act on it, the close is cancelled and the connection
+is kept.

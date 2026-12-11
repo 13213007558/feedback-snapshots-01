@@ -42,6 +42,17 @@ Backward Incompatibilities
 Bugfix
 ~~~~~~
 
+- Idle connection reclamation is now per listener. Previously the maintenance
+  sweep used the server-wide ``channel_timeout`` for every listener and
+  considered any channel with no queued requests idle, even one that was still
+  receiving a request body. Shortening the timeout for one entry point could
+  therefore reclaim an active connection on another. Each listener now keeps
+  its own ``channel_timeout`` (overridable per entry point with
+  ``listen_channel_timeout``), a channel with a request in flight is left
+  alone, activity that arrives before a tentative idle close is honoured
+  cancels it, and maintenance wakes up at the earliest idle deadline instead of
+  only every ``cleanup_interval``.
+
 - Ignore ``EBADF`` from ``select``/``poll`` when a socket is closed while
   the server is waiting for I/O, instead of crashing the worker loop.
   See https://github.com/Pylons/waitress/issues/468
