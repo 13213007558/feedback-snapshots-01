@@ -1,5 +1,6 @@
 Unreleased
 ==========
+* tpool: deliver worker results exactly once across the trampoline and killall drain paths, tolerate late results for timed-out calls, and bound per-wakeup draining to avoid sustained spurious wakeups
 
 0.41.4
 ======

@@ -280,6 +280,69 @@ class TestTpool(tests.LimitedTestCase):
         tpool.set_num_threads(5)
         self.assertEqual(5, tpool._nthreads)
 
+    def test_resolve_event_is_idempotent(self):
+        # A result reachable through both drain paths (read trampoline and
+        # the killall flush) must be delivered exactly once.
+        evt = eventlet.Event()
+        tpool._resolve_event(evt, 'value')
+        tpool._resolve_event(evt, 'value')
+        tpool._resolve_event(evt, 'value')
+        self.assertEqual(evt.wait(), 'value')
+
+    def test_resolve_late_result_does_not_raise(self):
+        # A worker that finishes after its caller timed out resolves an event
+        # that is already triggered. This must not raise and must not kill the
+        # trampoline coroutine that processes subsequent results.
+        evt = eventlet.Event()
+        evt.send('already-sent')
+        tpool._resolve_event(evt, 'late')
+        # subsequent tpool work keeps working, proving the reader survived
+        self.assertEqual(tpool.execute(lambda: 'next'), 'next')
+
+    def test_drain_response_queue_is_bounded_and_lossless(self):
+        import queue as stdlib_queue
+        rspq = stdlib_queue.Queue()
+        events = []
+        total = tpool._MAX_RESULTS_PER_WAKEUP * 2
+        for i in range(total):
+            evt = eventlet.Event()
+            events.append(evt)
+            rspq.put((evt, i))
+
+        first = tpool._drain_response_queue(
+            rspq, limit=tpool._MAX_RESULTS_PER_WAKEUP)
+        self.assertEqual(first, tpool._MAX_RESULTS_PER_WAKEUP)
+        self.assertEqual(rspq.qsize(), total - tpool._MAX_RESULTS_PER_WAKEUP)
+
+        second = tpool._drain_response_queue(rspq)
+        self.assertEqual(second, total - tpool._MAX_RESULTS_PER_WAKEUP)
+        self.assertTrue(rspq.empty())
+
+        delivered = sorted(evt.wait() for evt in events)
+        self.assertEqual(delivered, list(range(total)))
+
+    def test_timeout_then_execute_keeps_results_distinct(self):
+        blocking = eventlet.patcher.original('time')
+
+        def slow():
+            blocking.sleep(0.2)
+            return 'slow'
+
+        def fast():
+            return 'fast'
+
+        def scenario():
+            try:
+                with eventlet.Timeout(0.03):
+                    tpool.execute(slow)
+            except eventlet.Timeout:
+                pass
+            # the slow job's late result must never be handed back here
+            return tpool.execute(fast)
+
+        self.assertEqual(eventlet.spawn(scenario).wait(), 'fast')
+        eventlet.sleep(0.4)
+
 
 class TpoolLongTests(tests.LimitedTestCase):
     TEST_TIMEOUT = 60

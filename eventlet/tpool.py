@@ -48,6 +48,55 @@ _rsock = _wsock = None
 _setup_already = False
 _threads = []
 
+# Upper bound on how many finished results a single wakeup is allowed to
+# drain. Any leftovers stay in the response queue and are picked up on the
+# next wakeup, so a burst of completions can never pin the hub in an endless
+# drain loop (spurious wakeups) when little real work remains.
+_MAX_RESULTS_PER_WAKEUP = 256
+
+
+def _resolve_event(evt, result):
+    """Deliver a worker result to its waiting event exactly once.
+
+    A result may become reachable through more than one drain path - the
+    read trampoline and the shutdown flush in ``killall`` - and callers that
+    timed out of ``execute`` leave an event that can be resolved late by the
+    worker thread. Sending twice to the same ``event.Event`` is an error, so
+    make delivery idempotent and never let one bad result tear down the whole
+    reader coroutine.
+    """
+    if getattr(evt, '_tpool_resolved', False):
+        return
+    evt._tpool_resolved = True
+    try:
+        evt.send(result)
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except Exception:
+        # The waiter may have gone away (timeout/kill) or the event may
+        # already be triggered. Dropping this result is correct: nobody is
+        # waiting for it anymore and it must not affect unrelated jobs.
+        if not QUIET:
+            traceback.print_exc()
+
+
+def _drain_response_queue(rspq, limit=None):
+    """Move finished results off the native response queue onto their events.
+
+    Returns the number of results that were actually delivered. Each result
+    is delivered at most once even if two drain paths race.
+    """
+    delivered = 0
+    while limit is None or delivered < limit:
+        try:
+            (evt, result) = rspq.get(block=False)
+        except Empty:
+            break
+        _resolve_event(evt, result)
+        evt = result = None
+        delivered += 1
+    return delivered
+
 
 def tpool_trampoline():
     global _rspq
@@ -58,13 +107,10 @@ def tpool_trampoline():
         # FIXME: this is probably redundant since using sockets instead of pipe now
         except ValueError:
             break  # will be raised when pipe is closed
-        while not _rspq.empty():
-            try:
-                (e, rv) = _rspq.get(block=False)
-                e.send(rv)
-                e = rv = None
-            except Empty:
-                pass
+        # Drain in bounded batches: results that arrive while we are draining
+        # send their own wakeup byte, so anything left over is picked up on
+        # the next loop iteration instead of spinning here indefinitely.
+        _drain_response_queue(_rspq, limit=_MAX_RESULTS_PER_WAKEUP)
 
 
 def tworker():
@@ -311,13 +357,8 @@ def killall():
     del _threads[:]
 
     # return any remaining results
-    while (_rspq is not None) and not _rspq.empty():
-        try:
-            (e, rv) = _rspq.get(block=False)
-            e.send(rv)
-            e = rv = None
-        except Empty:
-            pass
+    if (_rspq is not None) and not _rspq.empty():
+        _drain_response_queue(_rspq)
 
     if _coro is not None:
         greenthread.kill(_coro)
