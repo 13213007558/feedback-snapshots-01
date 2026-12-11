@@ -412,6 +412,46 @@ class ServerTests(EvalShellMixin, LoggingTestCase, IsolatedTrioTestCase):
                 )
             self.assertEqual(server.connections, set())
 
+    async def test_update_config_keeps_connection_snapshot(self):
+        """Server captures the configuration when a connection is created."""
+        async with run_server(subprotocols=["chat"]) as server:
+            generation = server.config.generation
+            async with connect(get_uri(server), subprotocols=["chat"]) as client:
+                server.update_config(["chat", "superchat"])
+                await self.assertEval(
+                    client, "ws.config.generation", str(generation)
+                )
+                await self.assertEval(client, "ws.subprotocol", "chat")
+            self.assertEqual(server.config.subprotocols, ("chat", "superchat"))
+
+    async def test_config_rollback(self):
+        """Server rolls back its configuration."""
+        async with run_server(subprotocols=["chat"]) as server:
+            server.update_config(["superchat"])
+            self.assertEqual(server.config.subprotocols, ("superchat",))
+            server.rollback_config()
+            self.assertEqual(server.config.subprotocols, ("chat",))
+            self.assertEqual(server.config.generation, 3)
+
+    async def test_rollback_without_update(self):
+        """Server rejects rollback when no update happened."""
+        async with run_server(subprotocols=["chat"]) as server:
+            with self.assertRaises(ValueError):
+                server.rollback_config()
+
+    async def test_record_rejection(self):
+        """Server records the reason for rejecting a handshake."""
+        async with run_server(subprotocols=["chat"]) as server:
+            with self.assertRaises(InvalidStatus):
+                async with connect(get_uri(server), subprotocols=["superchat"]):
+                    self.fail("did not raise")
+            [rejection] = server.rejections
+            self.assertEqual(rejection.status_code, 400)
+            self.assertEqual(
+                rejection.reason, "invalid subprotocol; expected one of chat"
+            )
+            self.assertEqual(rejection.requested_subprotocols, ("superchat",))
+
     async def test_handshake_fails(self):
         """Server receives connection from client but the handshake fails."""
 

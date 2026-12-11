@@ -9,6 +9,7 @@ import warnings
 from collections.abc import Generator, Sequence
 from typing import Any, Callable, cast
 
+from .config import SubprotocolSnapshot
 from .datastructures import Headers, MultipleValuesError
 from .exceptions import (
     HeaderLineTooLong,
@@ -77,6 +78,9 @@ class ServerProtocol(Protocol):
         logger: Logger for this connection;
             defaults to ``logging.getLogger("websockets.server")``;
             see the :doc:`logging guide <../../topics/logging>` for details.
+        config: Configuration snapshot captured when the connection is created.
+            :meth:`select_subprotocol` uses it instead of ``subprotocols``. The
+            same snapshot is available as :attr:`config` for the application.
 
     """
 
@@ -96,6 +100,7 @@ class ServerProtocol(Protocol):
         state: State = CONNECTING,
         max_size: int | None | tuple[int | None, int | None] = 2**20,
         logger: LoggerLike | None = None,
+        config: SubprotocolSnapshot | None = None,
     ) -> None:
         super().__init__(
             side=SERVER,
@@ -105,7 +110,17 @@ class ServerProtocol(Protocol):
         )
         self.origins = origins
         self.available_extensions = extensions
-        self.available_subprotocols = subprotocols
+        # The configuration snapshot is captured when the connection is created
+        # and never changes afterwards. Subprotocol negotiation and application
+        # code therefore agree, even if the server configuration is updated
+        # while the opening handshake is waiting on an external check.
+        if config is None:
+            self.config = SubprotocolSnapshot(0, self._normalize_subprotocols(subprotocols))
+        else:
+            self.config = config
+        self.available_subprotocols = (
+            list(self.config.subprotocols) if self.config.subprotocols is not None else None
+        )
         if select_subprotocol is not None:
             # Bind select_subprotocol then shadow self.select_subprotocol.
             # Use setattr to work around https://github.com/python/mypy/issues/2427.
@@ -117,6 +132,12 @@ class ServerProtocol(Protocol):
         # True when a WebSocket handshake was attempted via accept();
         # False when a plain HTTP response sent by process_request().
         self.accept_called = False
+
+    @staticmethod
+    def _normalize_subprotocols(
+        subprotocols: Sequence[Subprotocol] | None,
+    ) -> tuple[Subprotocol, ...] | None:
+        return None if subprotocols is None else tuple(subprotocols)
 
     def accept(self, request: Request) -> Response:
         """
@@ -493,8 +514,12 @@ class ServerProtocol(Protocol):
                 to abort the handshake with an HTTP 400 error.
 
         """
+        # Use the snapshot captured when this connection was created. A
+        # configuration update must not change an in-flight handshake.
+        available_subprotocols = self.config.subprotocols
+
         # Server doesn't offer any subprotocols.
-        if not self.available_subprotocols:  # None or empty list
+        if not available_subprotocols:  # None or empty tuple
             return None
 
         # Server offers at least one subprotocol but client doesn't offer any.
@@ -503,14 +528,14 @@ class ServerProtocol(Protocol):
 
         # Server and client both offer subprotocols. Look for a shared one.
         proposed_subprotocols = set(subprotocols)
-        for subprotocol in self.available_subprotocols:
+        for subprotocol in available_subprotocols:
             if subprotocol in proposed_subprotocols:
                 return subprotocol
 
         # No common subprotocol was found.
         raise NegotiationError(
             "invalid subprotocol; expected one of "
-            + ", ".join(self.available_subprotocols)
+            + ", ".join(available_subprotocols)
         )
 
     def reject(self, status: StatusLike, text: str) -> Response:

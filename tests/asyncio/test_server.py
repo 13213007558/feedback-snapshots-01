@@ -1,4 +1,5 @@
 import asyncio
+import collections
 import dataclasses
 import hmac
 import http
@@ -106,6 +107,139 @@ class ServerTests(EvalShellMixin, LoggingTestCase, unittest.IsolatedAsyncioTestC
             str(raised.exception),
             "server rejected WebSocket connection: HTTP 400",
         )
+
+    async def test_update_config_keeps_connection_snapshot(self):
+        """Server captures the configuration when a connection is created."""
+
+        async def process_request(ws, request):
+            # Run the concurrency scenario after the initial handshake.
+            await asyncio.sleep(0)
+
+        async with serve(
+            *args,
+            subprotocols=["chat"],
+            process_request=process_request,
+        ) as server:
+            generation = server.config.generation
+            async with connect(get_uri(server), subprotocols=["chat"]) as client:
+                server.update_config(["chat", "superchat"])
+                await self.assertEval(
+                    client, "ws.config.generation", str(generation)
+                )
+                await self.assertEval(client, "ws.subprotocol", "chat")
+            self.assertEqual(server.config.subprotocols, ("chat", "superchat"))
+            self.assertEqual(server.config.generation, generation + 1)
+
+    async def test_update_config_doesnt_change_in_flight_handshake(self):
+        """Server keeps the snapshot of a handshake waiting on a slow hook."""
+        checks = asyncio.Event()
+        release = asyncio.Event()
+
+        async def process_request(ws, request):
+            if ws.protocol.config.generation == 1:
+                return None
+            checks.set()
+            await release.wait()
+
+        async with serve(
+            *args,
+            subprotocols=["chat"],
+            process_request=process_request,
+        ) as server:
+            # The first connection establishes generation 1.
+            async with connect(get_uri(server), subprotocols=["chat"]):
+                pass
+            server.update_config(["superchat"])
+            task = asyncio.ensure_future(
+                connect(get_uri(server), subprotocols=["chat"])
+            )
+            await asyncio.wait_for(checks.wait(), 1)
+            server.rollback_config()
+            release.set()
+            with self.assertRaises(InvalidStatus) as raised:
+                await task
+
+        # The handshake captured generation 2, which allows only superchat.
+        self.assertEqual(
+            str(raised.exception),
+            "server rejected WebSocket connection: HTTP 400",
+        )
+
+    async def test_config_rollback(self):
+        """Server rolls back its configuration."""
+        async with serve(*args, subprotocols=["chat"]) as server:
+            self.assertEqual(server.config.generation, 1)
+            server.update_config(["superchat"])
+            self.assertEqual(server.config.subprotocols, ("superchat",))
+            server.rollback_config()
+            self.assertEqual(server.config.subprotocols, ("chat",))
+            self.assertEqual(server.config.generation, 3)
+
+    async def test_rollback_without_update(self):
+        """Server rejects rollback when no update happened."""
+        async with serve(*args, subprotocols=["chat"]) as server:
+            with self.assertRaises(ValueError):
+                server.rollback_config()
+
+    async def test_record_rejection(self):
+        """Server records the reason for rejecting a handshake."""
+        async with serve(*args, subprotocols=["chat"]) as server:
+            self.assertEqual(list(server.rejections), [])
+            with self.assertRaises(InvalidStatus):
+                async with connect(get_uri(server), subprotocols=["superchat"]):
+                    self.fail("did not raise")
+            [rejection] = server.rejections
+            self.assertEqual(rejection.status_code, 400)
+            self.assertEqual(
+                rejection.reason,
+                "invalid subprotocol; expected one of chat",
+            )
+            self.assertEqual(rejection.requested_subprotocols, ("superchat",))
+            self.assertEqual(rejection.allowed_subprotocols, ("chat",))
+            self.assertEqual(rejection.generation, 1)
+
+    async def test_rejection_history_is_bounded(self):
+        """Server keeps a bounded history of rejections."""
+        async with serve(*args, subprotocols=["chat"]) as server:
+            server.rejections = collections.deque(maxlen=2)
+            for _ in range(3):
+                with self.assertRaises(InvalidStatus):
+                    async with connect(
+                        get_uri(server), subprotocols=["superchat"]
+                    ):
+                        self.fail("did not raise")
+            self.assertEqual(len(server.rejections), 2)
+
+    async def test_close_connections_released_on_cancellation(self):
+        """Server releases a connection when the client cancels a slow hook."""
+        checks = asyncio.Event()
+
+        async def process_request(ws, request):
+            checks.set()
+            await asyncio.sleep(60)  # pragma: no cover
+            return None
+
+        async with serve(*args, process_request=process_request) as server:
+            reader, writer = await asyncio.open_connection(*get_host_port(server))
+            writer.write(
+                f"GET / HTTP/1.1\r\n"
+                f"Host: localhost\r\n"
+                f"Upgrade: websocket\r\n"
+                f"Connection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                f"Sec-WebSocket-Version: 13\r\n"
+                f"\r\n".encode()
+            )
+            await writer.drain()
+            await asyncio.wait_for(checks.wait(), 1)
+            writer.close()
+            await writer.wait_closed()
+            for _ in range(100):
+                if not server.handler_tasks:
+                    break
+                await asyncio.sleep(0.01)
+            self.assertEqual(server.handler_tasks, set())
+            reader.feed_eof()
 
     async def test_select_subprotocol_raises_exception(self):
         """Server returns an error if select_subprotocol raises an exception."""

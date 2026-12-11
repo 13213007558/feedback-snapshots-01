@@ -407,6 +407,44 @@ class ServerTests(EvalShellMixin, LoggingTestCase, unittest.TestCase):
 
             shutdown_thread.join()
 
+    def test_update_config_keeps_connection_snapshot(self):
+        """Server captures the configuration when a connection is created."""
+        with run_server(subprotocols=["chat"]) as server:
+            generation = server.config.generation
+            with connect(get_uri(server), subprotocols=["chat"]) as client:
+                server.update_config(["chat", "superchat"])
+                self.assertEval(client, "ws.config.generation", str(generation))
+                self.assertEval(client, "ws.subprotocol", "chat")
+            self.assertEqual(server.config.subprotocols, ("chat", "superchat"))
+
+    def test_config_rollback(self):
+        """Server rolls back its configuration."""
+        with run_server(subprotocols=["chat"]) as server:
+            server.update_config(["superchat"])
+            self.assertEqual(server.config.subprotocols, ("superchat",))
+            server.rollback_config()
+            self.assertEqual(server.config.subprotocols, ("chat",))
+            self.assertEqual(server.config.generation, 3)
+
+    def test_rollback_without_update(self):
+        """Server rejects rollback when no update happened."""
+        with run_server(subprotocols=["chat"]) as server:
+            with self.assertRaises(ValueError):
+                server.rollback_config()
+
+    def test_record_rejection(self):
+        """Server records the reason for rejecting a handshake."""
+        with run_server(subprotocols=["chat"]) as server:
+            with self.assertRaises(InvalidStatus):
+                with connect(get_uri(server), subprotocols=["superchat"]):
+                    self.fail("did not raise")
+            [rejection] = server.rejections
+            self.assertEqual(rejection.status_code, 400)
+            self.assertEqual(
+                rejection.reason, "invalid subprotocol; expected one of chat"
+            )
+            self.assertEqual(rejection.requested_subprotocols, ("superchat",))
+
     def test_shutdown_rejects_connecting_connections(self):
         """Server rejects connecting connections with HTTP 503."""
 

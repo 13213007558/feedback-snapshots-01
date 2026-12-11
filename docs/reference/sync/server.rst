@@ -30,6 +30,14 @@ Running a server
 
     .. autoattribute:: connections
 
+    ``Server`` also records why opening handshakes were rejected:
+
+    .. autoattribute:: rejections
+
+    .. automethod:: update_config
+
+    .. automethod:: rollback_config
+
     .. automethod:: serve_forever
 
     .. automethod:: shutdown
@@ -81,6 +89,8 @@ Using a connection
     .. autoattribute:: response
 
     .. autoproperty:: subprotocol
+
+    .. autoproperty:: config
 
     The following attributes are available after the closing handshake,
     once the WebSocket connection is closed:

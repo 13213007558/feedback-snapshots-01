@@ -66,6 +66,23 @@ Bug fixes
 * Fixed a regression in 17.3 where :meth:`~sync.connection.Connection.close` in
   the sync implementation could hang on Linux.
 
+Added
+.....
+
+* :class:`~asyncio.server.Server` now captures an immutable configuration
+  snapshot for each connection. :meth:`~asyncio.server.Server.update_config`
+  and :meth:`~asyncio.server.Server.rollback_config` change the subprotocol
+  allowlist for new connections without affecting opening handshakes or
+  established sessions. :attr:`~asyncio.server.ServerConnection.config` exposes
+  the snapshot used for the handshake. The same APIs are available in the
+  threading and trio implementations.
+* :class:`~asyncio.server.Server` records rejected handshakes in
+  :attr:`~asyncio.server.Server.rejections`, including the reason and the
+  configuration generation used for the decision.
+* Async ``process_request`` and ``process_response`` hooks are canceled when
+  the client disconnects during the opening handshake, releasing resources
+  immediately instead of waiting for the hook to return.
+
 .. _17.4:
 
 17.4

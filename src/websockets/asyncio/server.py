@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import collections
 import hmac
 import http
 import logging
@@ -10,7 +11,8 @@ from collections.abc import Awaitable, Coroutine, Generator, Iterable, Sequence
 from types import TracebackType
 from typing import Any, Callable, Mapping, Self, cast
 
-from ..exceptions import InvalidHeader
+from ..config import Rejection, SubprotocolConfig, SubprotocolSnapshot, make_rejection
+from ..exceptions import HandshakeAborted, InvalidHeader
 from ..extensions.base import ServerExtensionFactory
 from ..extensions.permessage_deflate import enable_server_permessage_deflate
 from ..frames import CloseCode
@@ -35,6 +37,13 @@ __all__ = [
     "Server",
     "basic_auth",
 ]
+
+
+# Number of recently rejected handshakes kept for diagnostics.
+REJECTION_HISTORY = 256
+
+# Maximum time spent waiting for a canceled handshake hook to unwind.
+HOOK_CANCEL_TIMEOUT = 1.0
 
 
 class ServerConnection(Connection):
@@ -89,6 +98,18 @@ class ServerConnection(Connection):
         self.handler: Callable[[ServerConnection], Awaitable[None]]  # see route()
         self.handler_kwargs: Mapping[str, Any]  # see route()
 
+    @property
+    def config(self) -> SubprotocolSnapshot:
+        """
+        Configuration snapshot captured when this connection was created.
+
+        Subprotocol negotiation used this snapshot, and application code can
+        read it to handle the first message with the same version. Updates or
+        rollbacks of the server configuration don't change it.
+
+        """
+        return self.protocol.config
+
     def respond(self, status: StatusLike, text: str) -> Response:
         """
         Create a plain text HTTP response.
@@ -142,9 +163,10 @@ class ServerConnection(Connection):
 
             if process_request is not None:
                 try:
-                    response = process_request(self, self.request)
-                    if isinstance(response, Awaitable):
-                        response = await response
+                    response = await self.run_hook(process_request, self, self.request)
+                except HandshakeAborted as exc:
+                    self.protocol.handshake_exc = exc
+                    return
                 except Exception as exc:
                     self.protocol.handshake_exc = exc
                     self.logger.error("process_request failed", exc_info=True)
@@ -169,9 +191,12 @@ class ServerConnection(Connection):
 
             if process_response is not None:
                 try:
-                    response = process_response(self, self.request, self.response)
-                    if isinstance(response, Awaitable):
-                        response = await response
+                    response = await self.run_hook(
+                        process_response, self, self.request, self.response
+                    )
+                except HandshakeAborted as exc:
+                    self.protocol.handshake_exc = exc
+                    return
                 except Exception as exc:
                     self.protocol.handshake_exc = exc
                     self.logger.error("process_response failed", exc_info=True)
@@ -199,10 +224,61 @@ class ServerConnection(Connection):
                     "Server is shutting down.\n",
                 )
 
+            if self.response.status_code != http.HTTPStatus.SWITCHING_PROTOCOLS:
+                self.server.record_rejection(
+                    self.request,
+                    self.response,
+                    self.protocol.handshake_exc,
+                    self.config,
+                    self.remote_address,
+                )
+
             # Don't respond if the connection was closed during the handshake.
             if self.state is CONNECTING:
                 async with self.send_context(expected_state=CONNECTING):
                     self.protocol.send_response(self.response)
+
+    async def run_hook(
+        self,
+        hook: Callable[..., Awaitable[Response | None] | Response | None],
+        *args: Any,
+    ) -> Response | None:
+        """
+        Run a ``process_request`` or ``process_response`` hook.
+
+        The hook may be a function or a coroutine. It receives the connection
+        as first argument so it can read the configuration snapshot for this
+        connection.
+
+        If the peer disconnects while the hook is awaiting an external check,
+        the hook is cancelled immediately so that its resources are released
+        without waiting for the check to complete.
+
+        """
+        response = hook(*args)
+        if isinstance(response, Awaitable):
+            hook_task = self.loop.create_task(response)
+            try:
+                await asyncio.wait(
+                    [hook_task, self.connection_lost_waiter],
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            except asyncio.CancelledError:
+                await self.abort_hook(hook_task)
+                raise
+            if not hook_task.done():
+                await self.abort_hook(hook_task)
+                raise HandshakeAborted("connection closed during handshake")
+            response = hook_task.result()
+        return response
+
+    async def abort_hook(self, hook_task: asyncio.Task[Any]) -> None:
+        """Cancel a pending hook and give it a moment to release resources."""
+        hook_task.cancel()
+        # Don't wait forever on a hook that ignores cancellation. The caller
+        # aborts the transport right after this, so resources are released
+        # even if the hook is still unwinding.
+        await asyncio.wait([hook_task], timeout=HOOK_CANCEL_TIMEOUT)
 
     def process_event(self, event: Event) -> None:
         """
@@ -253,6 +329,7 @@ class Server:
         create_server: Callable[[], Coroutine[Any, Any, asyncio.Server]],
         handler: Callable[[ServerConnection], Coroutine[Any, Any, None]],
         logger: LoggerLike | None = None,
+        config: SubprotocolConfig | None = None,
     ) -> None:
         self.create_server = create_server
         self.handler = handler
@@ -260,9 +337,20 @@ class Server:
             logger = logging.getLogger("websockets.server")
         self.logger = logger
 
+        # Subprotocol allowlist shared by all connections. Connections capture
+        # an immutable snapshot when they're created.
+        if config is None:
+            config = SubprotocolConfig()
+        self.config = config
+
         # Keep track of active connections and connection handler tasks.
         self.all_connections: set[ServerConnection] = set()
         self.handler_tasks: set[asyncio.Task[None]] = set()
+
+        # Recently rejected opening handshakes, oldest first.
+        self.rejections: collections.deque[Rejection] = collections.deque(
+            maxlen=REJECTION_HISTORY
+        )
 
         # Task responsible for closing the server and terminating connections.
         self.close_task: asyncio.Task[None] | None = None
@@ -270,6 +358,54 @@ class Server:
         # Completed when the server is closed and connections are terminated.
         loop = asyncio.get_running_loop()
         self.handlers_waiter: asyncio.Future[None] = loop.create_future()
+
+    def update_config(self, subprotocols: Sequence[Subprotocol] | None) -> None:
+        """
+        Update the subprotocol allowlist for new connections.
+
+        Connections that already started their opening handshake keep the
+        snapshot they captured, so their subprotocol and the version used by
+        the handler don't change. Established sessions aren't affected.
+
+        """
+        self.config.update(subprotocols)
+        self.logger.info(
+            "subprotocol configuration updated to generation %d",
+            self.config.generation,
+        )
+
+    def rollback_config(self) -> None:
+        """
+        Restore the subprotocol allowlist that was in effect before the last
+        update. Existing connections aren't affected.
+
+        """
+        self.config.rollback()
+        self.logger.info(
+            "subprotocol configuration rolled back to generation %d",
+            self.config.generation,
+        )
+
+    def record_rejection(
+        self,
+        request: Request | None,
+        response: Response,
+        exception: BaseException | None,
+        snapshot: SubprotocolSnapshot,
+        remote_address: Any,
+    ) -> None:
+        """Record a rejected opening handshake for diagnostics."""
+        rejection = make_rejection(
+            request, response, exception, snapshot, remote_address
+        )
+        self.rejections.append(rejection)
+        self.logger.info(
+            "connection rejected (%d %s) with subprotocol generation %d: %s",
+            response.status_code,
+            response.reason_phrase,
+            snapshot.generation,
+            rejection.reason,
+        )
 
     @property
     def connections(self) -> set[ServerConnection]:
@@ -710,6 +846,11 @@ def serve(
                 assert protocol is connection.protocol
                 return select_subprotocol(connection, subprotocols)
 
+        # Capture the configuration for this connection exactly once. The
+        # subprotocol selected below and the handler reading connection.config
+        # therefore belong to the same generation.
+        snapshot = server.config.snapshot()
+
         # This is a protocol in the Sans-I/O implementation of websockets.
         protocol = ServerProtocol(
             origins=origins,
@@ -718,6 +859,7 @@ def serve(
             select_subprotocol=protocol_select_subprotocol,
             max_size=max_size,
             logger=logger,
+            config=snapshot,
         )
         # This is a connection in websockets and a protocol in asyncio.
         connection = create_connection(
@@ -770,12 +912,18 @@ def serve(
             # an unexpected error occurs.
             connection.transport.abort()
 
+        except BaseException:
+            # Cancellation during the handshake or a slow external check must
+            # release the transport immediately, before the task goes away.
+            connection.transport.abort()
+            raise
+
         finally:
             server.handler_tasks.discard(asyncio.current_task())
 
     # The server variable is captured by the closure of conn_handler() and
     # protocol_factory().
-    server = Server(create_server, protocol_handler, logger)
+    server = Server(create_server, protocol_handler, logger, SubprotocolConfig(subprotocols))
     return server
 
 

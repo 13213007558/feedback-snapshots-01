@@ -77,6 +77,7 @@ __all__ = [
     "DuplicateParameter",
     "InvalidParameterName",
     "InvalidParameterValue",
+    "HandshakeAborted",
     "ProtocolError",
     "PayloadTooBig",
     "InvalidState",
@@ -385,6 +386,15 @@ class InvalidUpgrade(InvalidHeader):
 class NegotiationError(InvalidHandshake):
     """
     Raised when negotiating an extension or a subprotocol fails.
+
+    """
+
+
+class HandshakeAborted(InvalidHandshake):
+    """
+    Raised when the opening handshake stops because the peer disconnected.
+
+    Internal signal; not sent to clients.
 
     """
 

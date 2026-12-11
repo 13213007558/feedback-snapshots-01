@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import collections
 import functools
 import http
 import logging
@@ -13,6 +14,7 @@ import trio
 import trio.abc
 
 from ..asyncio.server import basic_auth
+from ..config import Rejection, SubprotocolConfig, SubprotocolSnapshot, make_rejection
 from ..extensions.base import ServerExtensionFactory
 from ..extensions.permessage_deflate import enable_server_permessage_deflate
 from ..frames import CloseCode
@@ -33,6 +35,10 @@ __all__ = [
     "Server",
     "basic_auth",
 ]
+
+
+# Number of recently rejected handshakes kept for diagnostics.
+REJECTION_HISTORY = 256
 
 
 class ServerConnection(Connection):
@@ -90,6 +96,17 @@ class ServerConnection(Connection):
         self.username: str  # see basic_auth()
         self.handler: Callable[[ServerConnection], Awaitable[None]]  # see route()
         self.handler_kwargs: Mapping[str, Any]  # see route()
+
+    @property
+    def config(self) -> SubprotocolSnapshot:
+        """
+        Configuration snapshot captured when this connection was created.
+
+        Subprotocol negotiation used this snapshot, and application code can
+        read it to handle the first message with the same version.
+
+        """
+        return self.protocol.config
 
     def respond(self, status: StatusLike, text: str) -> Response:
         """
@@ -198,6 +215,15 @@ class ServerConnection(Connection):
                     "Server is shutting down.\n",
                 )
 
+            if self.response.status_code != http.HTTPStatus.SWITCHING_PROTOCOLS:
+                self.server.record_rejection(
+                    self.request,
+                    self.response,
+                    self.protocol.handshake_exc,
+                    self.config,
+                    self.remote_address,
+                )
+
             # Don't respond if the connection was closed during the handshake.
             if self.state is CONNECTING:
                 async with self.send_context(expected_state=CONNECTING):
@@ -236,12 +262,24 @@ class Server(trio.abc.AsyncResource):
         listeners: list[trio.SocketListener],
         handler: Callable[[trio.abc.Stream], Coroutine[Any, Any, None]],
         logger: LoggerLike | None = None,
+        config: SubprotocolConfig | None = None,
     ) -> None:
         self.listeners = listeners
         self.handler = handler
         if logger is None:
             logger = logging.getLogger("websockets.server")
         self.logger = logger
+
+        # Subprotocol allowlist shared by all connections. Connections capture
+        # an immutable snapshot when they're created.
+        if config is None:
+            config = SubprotocolConfig()
+        self.config = config
+
+        # Recently rejected opening handshakes, oldest first.
+        self.rejections: collections.deque[Rejection] = collections.deque(
+            maxlen=REJECTION_HISTORY
+        )
 
         # Keep track of active connections.
         # Trio keeps track of connection handler tasks.
@@ -267,6 +305,53 @@ class Server(trio.abc.AsyncResource):
             for connection in self.all_connections
             if connection.protocol.state is OPEN
         }
+
+    def update_config(self, subprotocols: Sequence[Subprotocol] | None) -> None:
+        """
+        Update the subprotocol allowlist for new connections.
+
+        Connections that already started their opening handshake keep the
+        snapshot they captured. Established sessions aren't affected.
+
+        """
+        self.config.update(subprotocols)
+        self.logger.info(
+            "subprotocol configuration updated to generation %d",
+            self.config.generation,
+        )
+
+    def rollback_config(self) -> None:
+        """
+        Restore the subprotocol allowlist that was in effect before the last
+        update. Existing connections aren't affected.
+
+        """
+        self.config.rollback()
+        self.logger.info(
+            "subprotocol configuration rolled back to generation %d",
+            self.config.generation,
+        )
+
+    def record_rejection(
+        self,
+        request: Request | None,
+        response: Response,
+        exception: BaseException | None,
+        snapshot: SubprotocolSnapshot,
+        remote_address: Any,
+    ) -> None:
+        """Record a rejected opening handshake for diagnostics."""
+        rejection = make_rejection(
+            request, response, exception, snapshot, remote_address
+        )
+        self.rejections.append(rejection)
+        self.logger.info(
+            "connection rejected (%d %s) with subprotocol generation %d: %s",
+            response.status_code,
+            response.reason_phrase,
+            snapshot.generation,
+            rejection.reason,
+        )
 
     async def serve_forever(
         self,
@@ -609,6 +694,9 @@ async def serve(
                             assert protocol is connection.protocol
                             return select_subprotocol(connection, subprotocols)
 
+                    # Capture the configuration for this connection once.
+                    snapshot = server.config.snapshot()
+
                     # Initialize WebSocket protocol.
                     protocol = ServerProtocol(
                         origins=origins,
@@ -617,6 +705,7 @@ async def serve(
                         select_subprotocol=protocol_select_subprotocol,
                         max_size=max_size,
                         logger=logger,
+                        config=snapshot,
                     )
 
                     # Initialize WebSocket connection.
@@ -657,5 +746,5 @@ async def serve(
                 await trio.aclose_forcefully(stream)
 
     # The server variable is captured by the closure of conn_handler().
-    server = Server(listeners, stream_handler, logger)
+    server = Server(listeners, stream_handler, logger, SubprotocolConfig(subprotocols))
     await server.serve_forever(task_status=task_status)
