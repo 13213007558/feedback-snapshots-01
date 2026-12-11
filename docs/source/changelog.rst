@@ -15,6 +15,24 @@ Fixed
   broker, so a socket timeout while fetching, acking or nacking is reported
   as a closed connection instead of an unexpected error.
   (`#894`_, `#895`_, `@HardMax71`_, `@LincolnPuzey`_)
+* Cancelling a batch of async actors no longer leaves their coroutines
+  running on the shared event loop.  When a worker thread is interrupted,
+  the coroutine is cancelled and, if it keeps ignoring
+  ``asyncio.CancelledError``, it is cancelled again and finally abandoned
+  after a bounded grace period so it can never keep the event loop busy.
+  The worker's original ``Interrupt`` is always propagated instead of being
+  masked by a cleanup timeout, even when the cancelled coroutine takes a
+  long time to wind down.
+
+Added
+^^^^^
+
+* ``EventLoopThread`` now supervises and accounts for every coroutine it
+  runs.  ``jobs()``, ``job_events()`` and ``event_history()`` expose each
+  job's lifecycle (including thread occupancy and cancellation/abandonment)
+  and ``loop_stats()`` reports event-loop wakeups and scheduling lag, making
+  busy-loop regressions and wakeup attribution observable without restarting
+  the worker process.
 
 .. _#894: https://github.com/Bogdanp/dramatiq/issues/894
 .. _#895: https://github.com/Bogdanp/dramatiq/pull/895

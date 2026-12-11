@@ -176,6 +176,17 @@ is still equal to the number of worker threads (8 threads by default).
 This is because each worker thread waits for the result of an asynchronous actor
 (same as a synchronous actor) before starting the next message.
 
+When an async actor is interrupted (for example by the time limit or a
+shutdown notification), its coroutine is cancelled on the event loop.
+The event loop supervises each cancellation: coroutines that ignore
+``asyncio.CancelledError`` are cancelled again and, if they still refuse
+to terminate after a bounded grace period, abandoned so they cannot keep
+the shared event loop busy or delay later, healthy messages.  Every
+coroutine is tracked with a lifecycle audit trail and event-loop
+wakeup/lag statistics, available from the
+:class:`~dramatiq.asyncio.EventLoopThread` via ``jobs()``,
+``event_history()`` and ``loop_stats()``.
+
 Error Reporting
 ---------------
 
