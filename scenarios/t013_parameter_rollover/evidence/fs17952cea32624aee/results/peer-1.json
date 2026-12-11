@@ -1,0 +1,30 @@
+{
+  "role": "new",
+  "peer": 1,
+  "side": "new",
+  "status": "ok",
+  "seeded_pair_numbers": 20,
+  "seeded_new_batch": 24,
+  "seeded_migration_legacy": 10,
+  "ledger_count": 215,
+  "producer": {
+    "produced": 148,
+    "enqueue_samples": 148,
+    "p50_ms": 1.668,
+    "p95_ms": 2.976,
+    "max_ms": 24.352
+  },
+  "worker": {
+    "processed": 202,
+    "format_rejections": 0,
+    "error_classes": {}
+  },
+  "db_summary": [
+    {
+      "queue_name": "archive",
+      "total": "202",
+      "finished": "202",
+      "errored": "0"
+    }
+  ]
+}

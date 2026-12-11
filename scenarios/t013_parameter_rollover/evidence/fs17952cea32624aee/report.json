@@ -1,0 +1,400 @@
+{
+  "question_id": "feedback-20261210-system-storage-400-T013",
+  "title": "ActiveJob 参数版本滚动切换",
+  "experiment": "fs17952cea32624aee",
+  "generated_at": "2026-12-11T20:56:36.337Z",
+  "passed": true,
+  "checks": [
+    {
+      "id": "peers",
+      "requirement": "四个客户端角色都完成并写出结果",
+      "result": "met",
+      "peers": [
+        {
+          "peer": 0,
+          "role": "old",
+          "status": "ok"
+        },
+        {
+          "peer": 1,
+          "role": "new",
+          "status": "ok"
+        },
+        {
+          "peer": 2,
+          "role": "reload",
+          "status": "ok"
+        },
+        {
+          "peer": 3,
+          "role": "bench",
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "id": "artifact-files",
+      "requirement": "台账中每个产物文件都存在，且字节摘要与该代原件的确定性产物一致",
+      "result": "met",
+      "ledger_rows": 383,
+      "mismatches": []
+    },
+    {
+      "id": "same-number-pairs",
+      "requirement": "20 个同号请求在两库分别按旧版/新版参数产出与原件相符的摘要，且不跨代落文件",
+      "result": "met",
+      "pairs": 20,
+      "failures": [],
+      "evidence": [
+        {
+          "request_no": "ARCH-0001",
+          "old_legacy": true,
+          "new_new": true,
+          "cross_file_old_has_new": false,
+          "cross_file_new_has_legacy": false
+        },
+        {
+          "request_no": "ARCH-0002",
+          "old_legacy": true,
+          "new_new": true,
+          "cross_file_old_has_new": false,
+          "cross_file_new_has_legacy": false
+        },
+        {
+          "request_no": "ARCH-0003",
+          "old_legacy": true,
+          "new_new": true,
+          "cross_file_old_has_new": false,
+          "cross_file_new_has_legacy": false
+        },
+        {
+          "request_no": "ARCH-0004",
+          "old_legacy": true,
+          "new_new": true,
+          "cross_file_old_has_new": false,
+          "cross_file_new_has_legacy": false
+        },
+        {
+          "request_no": "ARCH-0005",
+          "old_legacy": true,
+          "new_new": true,
+          "cross_file_old_has_new": false,
+          "cross_file_new_has_legacy": false
+        }
+      ]
+    },
+    {
+      "id": "seeded-batches",
+      "requirement": "目标库预置的一批新版（24）与新 worker 兼容读取的旧版迁移批（10）全部与原件相符",
+      "result": "met",
+      "new_batch_count": 24,
+      "new_batch_ok": 24,
+      "legacy_migration_count": 10,
+      "legacy_migration_ok": 10
+    },
+    {
+      "id": "continuous-delivery",
+      "requirement": "两套库 archive 队列的合法旧版/新版持续投递全部完成、零错误且各执行一次",
+      "result": "met",
+      "summaries": {
+        "old": {
+          "queue_name": "archive",
+          "total": "168",
+          "finished": "168",
+          "errored": "0",
+          "exec_once": "168"
+        },
+        "new": {
+          "queue_name": "archive",
+          "total": "202",
+          "finished": "202",
+          "errored": "0",
+          "exec_once": "202"
+        }
+      }
+    },
+    {
+      "id": "deterministic-rejection",
+      "requirement": "未知格式、结构损坏、解码器契约失败和错代格式都被确定拒绝：专属错误、终态、仅一次执行",
+      "result": "met",
+      "rejected_rows": 8,
+      "failures": []
+    },
+    {
+      "id": "same-number-cross-generation",
+      "requirement": "同号 CROSS 请求交旧代 worker 时：旧版各出正确产物，新版被清晰拒绝而非反解成默认对象或串用旧产物",
+      "result": "met",
+      "legacy_artifacts_ok": 3,
+      "new_ledger_rows": 0,
+      "rejected_new": [
+        {
+          "job_id": "1ed7c23b-fc30-4ba7-9b61-dca7e9dd14bb",
+          "request_no": "CROSS-0001",
+          "error_class": "GoodJob::Job::UnsupportedParameterFormatError",
+          "names_format": true,
+          "terminal": true,
+          "executions_count": "1"
+        },
+        {
+          "job_id": "19c45d91-a82b-4b6b-aa10-1fdc1d76a029",
+          "request_no": "CROSS-0002",
+          "error_class": "GoodJob::Job::UnsupportedParameterFormatError",
+          "names_format": true,
+          "terminal": true,
+          "executions_count": "1"
+        },
+        {
+          "job_id": "29810c9d-9a4f-4dd9-874c-2dc408bef48f",
+          "request_no": "CROSS-0003",
+          "error_class": "GoodJob::Job::UnsupportedParameterFormatError",
+          "names_format": true,
+          "terminal": true,
+          "executions_count": "1"
+        }
+      ]
+    },
+    {
+      "id": "smooth-reload",
+      "requirement": "重载为同时注册两代解码器的 worker 后，同号两代 CROSS2 作业全部零失败且产物相符",
+      "result": "met",
+      "expected": 8,
+      "summary": {
+        "total": "8",
+        "finished": "8",
+        "errored": "0",
+        "exec_once": "8"
+      }
+    },
+    {
+      "id": "enqueue-p95",
+      "requirement": "目标侧健康入队 P95（带版本标记的新版路径）不超过切换前标准入队 P95 的 1.25 倍",
+      "result": "met",
+      "benchmark": {
+        "baseline": {
+          "count": 400,
+          "p50_ms": 0.552,
+          "p95_ms": 0.715,
+          "p99_ms": 1.047,
+          "mean_ms": 0.564,
+          "max_ms": 1.463
+        },
+        "switch": {
+          "count": 400,
+          "p50_ms": 0.557,
+          "p95_ms": 0.77,
+          "p99_ms": 1.474,
+          "mean_ms": 0.585,
+          "max_ms": 2.874
+        },
+        "ratio_p95": 1.0769,
+        "threshold": 1.25,
+        "rounds": 4,
+        "per_round": 100,
+        "note": "alternating rounds under concurrent NEW-side load"
+      },
+      "threshold": 1.25
+    }
+  ],
+  "peers": [
+    {
+      "role": "old",
+      "peer": 0,
+      "side": "old",
+      "status": "ok",
+      "seeded_pair_numbers": 20,
+      "seeded_rejections": 4,
+      "producer": {
+        "produced": 148,
+        "enqueue_samples": 148,
+        "p50_ms": 1.605,
+        "p95_ms": 2.469,
+        "max_ms": 18.776
+      },
+      "worker": {
+        "processed": 172,
+        "format_rejections": 4,
+        "error_classes": {
+          "GoodJob::Job::UnsupportedParameterFormatError": 4
+        }
+      },
+      "db_summary": [
+        {
+          "queue_name": "archive",
+          "total": "168",
+          "finished": "168",
+          "errored": "0"
+        },
+        {
+          "queue_name": "reject",
+          "total": "4",
+          "finished": "4",
+          "errored": "4"
+        }
+      ]
+    },
+    {
+      "role": "new",
+      "peer": 1,
+      "side": "new",
+      "status": "ok",
+      "seeded_pair_numbers": 20,
+      "seeded_new_batch": 24,
+      "seeded_migration_legacy": 10,
+      "ledger_count": 215,
+      "producer": {
+        "produced": 148,
+        "enqueue_samples": 148,
+        "p50_ms": 1.668,
+        "p95_ms": 2.976,
+        "max_ms": 24.352
+      },
+      "worker": {
+        "processed": 202,
+        "format_rejections": 0,
+        "error_classes": {}
+      },
+      "db_summary": [
+        {
+          "queue_name": "archive",
+          "total": "202",
+          "finished": "202",
+          "errored": "0"
+        }
+      ]
+    },
+    {
+      "role": "reload",
+      "peer": 2,
+      "side": "new",
+      "status": "ok",
+      "phases": {
+        "reject2": {
+          "worker": {
+            "processed": 4,
+            "format_rejections": 4,
+            "error_classes": {
+              "GoodJob::Job::UnsupportedParameterFormatError": 4
+            }
+          },
+          "rows": [
+            {
+              "error": "GoodJob::Job::UnsupportedParameterFormatError: Unsupported parameter format \"archive-params/future-v9\" for job \"321e1c7a-620e-4511-8eb3-d42d622d8ccc\"; this work",
+              "executions_count": 1
+            },
+            {
+              "error": "GoodJob::Job::UnsupportedParameterFormatError: Malformed ActiveJob payload for job \"5bf319a7-0a73-4d0f-a901-c914f58bee22\": \"arguments\" must be an Array, got Str",
+              "executions_count": 1
+            },
+            {
+              "error": "GoodJob::Job::UnsupportedParameterFormatError: legacy-v1 payload is missing the 'archive.req' string for job \"423de534-755d-4084-9f22-4ab022704d90\"",
+              "executions_count": 1
+            },
+            {
+              "error": "GoodJob::Job::UnsupportedParameterFormatError: new-v2 payload is missing the 'archive_params.requestNumber' string for job \"77b50c35-e488-4fe9-81c8-30f0fde20aa9",
+              "executions_count": 1
+            }
+          ]
+        },
+        "cross_legacy_only": {
+          "worker": {
+            "processed": 6,
+            "format_rejections": 3,
+            "error_classes": {
+              "GoodJob::Job::UnsupportedParameterFormatError": 3
+            }
+          },
+          "rows": [
+            {
+              "job_class": "NewArchiveExportJob",
+              "error": "GoodJob::Job::UnsupportedParameterFormatError: Unsupported parameter format \"archive-params/new-v2\" for job \"1ed7c23b-fc30-4ba7-9b61-dca7e9dd14bb\"; this worker has no decoder registered for it (known ",
+              "executions_count": 1
+            },
+            {
+              "job_class": "LegacyArchiveExportJob",
+              "error": "",
+              "executions_count": 1
+            },
+            {
+              "job_class": "LegacyArchiveExportJob",
+              "error": "",
+              "executions_count": 1
+            },
+            {
+              "job_class": "LegacyArchiveExportJob",
+              "error": "",
+              "executions_count": 1
+            },
+            {
+              "job_class": "NewArchiveExportJob",
+              "error": "GoodJob::Job::UnsupportedParameterFormatError: Unsupported parameter format \"archive-params/new-v2\" for job \"19c45d91-a82b-4b6b-aa10-1fdc1d76a029\"; this worker has no decoder registered for it (known ",
+              "executions_count": 1
+            },
+            {
+              "job_class": "NewArchiveExportJob",
+              "error": "GoodJob::Job::UnsupportedParameterFormatError: Unsupported parameter format \"archive-params/new-v2\" for job \"29810c9d-9a4f-4dd9-874c-2dc408bef48f\"; this worker has no decoder registered for it (known ",
+              "executions_count": 1
+            }
+          ]
+        },
+        "cross2_reloaded": {
+          "worker": {
+            "processed": 8,
+            "format_rejections": 0,
+            "error_classes": {}
+          },
+          "ledger_count": 8
+        }
+      }
+    },
+    {
+      "role": "bench",
+      "peer": 3,
+      "side": "new",
+      "status": "ok",
+      "benchmark": {
+        "baseline": {
+          "count": 400,
+          "p50_ms": 0.552,
+          "p95_ms": 0.715,
+          "p99_ms": 1.047,
+          "mean_ms": 0.564,
+          "max_ms": 1.463
+        },
+        "switch": {
+          "count": 400,
+          "p50_ms": 0.557,
+          "p95_ms": 0.77,
+          "p99_ms": 1.474,
+          "mean_ms": 0.585,
+          "max_ms": 2.874
+        },
+        "ratio_p95": 1.0769,
+        "threshold": 1.25,
+        "rounds": 4,
+        "per_round": 100,
+        "note": "alternating rounds under concurrent NEW-side load"
+      },
+      "correctness": {
+        "worker": {
+          "processed": 2,
+          "format_rejections": 0,
+          "error_classes": {}
+        },
+        "ledger": [
+          [
+            "BENCHOK-0001",
+            "legacy",
+            "45b2efd2a094b02828e3c87ee68ec9769b47513b2ec4774a72c0c66d6bfdd1cf"
+          ],
+          [
+            "BENCHOK-0002",
+            "new",
+            "4c5b4f0648a3ebc290e0e81ba8be56110421a88a9923a141144e2a4b0c4b12af"
+          ]
+        ]
+      }
+    }
+  ],
+  "ledger_count": 383,
+  "artifact_root": "/work/scenarios/t013_parameter_rollover/run/fs17952cea32624aee/artifacts"
+}

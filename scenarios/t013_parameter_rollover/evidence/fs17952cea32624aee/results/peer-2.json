@@ -1,0 +1,84 @@
+{
+  "role": "reload",
+  "peer": 2,
+  "side": "new",
+  "status": "ok",
+  "phases": {
+    "reject2": {
+      "worker": {
+        "processed": 4,
+        "format_rejections": 4,
+        "error_classes": {
+          "GoodJob::Job::UnsupportedParameterFormatError": 4
+        }
+      },
+      "rows": [
+        {
+          "error": "GoodJob::Job::UnsupportedParameterFormatError: Unsupported parameter format \"archive-params/future-v9\" for job \"321e1c7a-620e-4511-8eb3-d42d622d8ccc\"; this work",
+          "executions_count": 1
+        },
+        {
+          "error": "GoodJob::Job::UnsupportedParameterFormatError: Malformed ActiveJob payload for job \"5bf319a7-0a73-4d0f-a901-c914f58bee22\": \"arguments\" must be an Array, got Str",
+          "executions_count": 1
+        },
+        {
+          "error": "GoodJob::Job::UnsupportedParameterFormatError: legacy-v1 payload is missing the 'archive.req' string for job \"423de534-755d-4084-9f22-4ab022704d90\"",
+          "executions_count": 1
+        },
+        {
+          "error": "GoodJob::Job::UnsupportedParameterFormatError: new-v2 payload is missing the 'archive_params.requestNumber' string for job \"77b50c35-e488-4fe9-81c8-30f0fde20aa9",
+          "executions_count": 1
+        }
+      ]
+    },
+    "cross_legacy_only": {
+      "worker": {
+        "processed": 6,
+        "format_rejections": 3,
+        "error_classes": {
+          "GoodJob::Job::UnsupportedParameterFormatError": 3
+        }
+      },
+      "rows": [
+        {
+          "job_class": "NewArchiveExportJob",
+          "error": "GoodJob::Job::UnsupportedParameterFormatError: Unsupported parameter format \"archive-params/new-v2\" for job \"1ed7c23b-fc30-4ba7-9b61-dca7e9dd14bb\"; this worker has no decoder registered for it (known ",
+          "executions_count": 1
+        },
+        {
+          "job_class": "LegacyArchiveExportJob",
+          "error": "",
+          "executions_count": 1
+        },
+        {
+          "job_class": "LegacyArchiveExportJob",
+          "error": "",
+          "executions_count": 1
+        },
+        {
+          "job_class": "LegacyArchiveExportJob",
+          "error": "",
+          "executions_count": 1
+        },
+        {
+          "job_class": "NewArchiveExportJob",
+          "error": "GoodJob::Job::UnsupportedParameterFormatError: Unsupported parameter format \"archive-params/new-v2\" for job \"19c45d91-a82b-4b6b-aa10-1fdc1d76a029\"; this worker has no decoder registered for it (known ",
+          "executions_count": 1
+        },
+        {
+          "job_class": "NewArchiveExportJob",
+          "error": "GoodJob::Job::UnsupportedParameterFormatError: Unsupported parameter format \"archive-params/new-v2\" for job \"29810c9d-9a4f-4dd9-874c-2dc408bef48f\"; this worker has no decoder registered for it (known ",
+          "executions_count": 1
+        }
+      ]
+    },
+    "cross2_reloaded": {
+      "worker": {
+        "processed": 8,
+        "format_rejections": 0,
+        "error_classes": {}
+      },
+      "ledger_count": 8
+    }
+  }
+}

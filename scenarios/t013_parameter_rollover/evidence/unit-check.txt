@@ -1,0 +1,21 @@
+standard envelope passes through
+  - unstamped arguments are validated and untouched in shape
+legacy v1 generation decodes losslessly
+  - legacy envelope -> canonical ruby args -> AJ wire -> ruby
+new v2 generation decodes same business number with different params
+  - new envelope for ARCH-0001 yields the NEW artifacts parameters
+unknown format is a deterministic rejection
+  - unregistered marker raises UnsupportedParameterFormatError with format id
+    raised GoodJob::Job::UnsupportedParameterFormatError: Unsupported parameter format "archive-params/future-v9" for job "jx"; this worker has no decoder registered for it (known formats: archive-params/legacy-v1, arc
+malformed envelopes are rejected
+  - arguments as a Hash raises
+    raised GoodJob::Job::UnsupportedParameterFormatError: Malformed ActiveJob payload for job "jm": "arguments" must be an Array, got Hash ({"nope"=>true})
+  - non-Hash payload raises
+    raised GoodJob::Job::UnsupportedParameterFormatError: Serialized ActiveJob parameters must be a Hash, got Array
+  - marker without metadata hash is treated as standard and arguments validated
+    raised GoodJob::Job::UnsupportedParameterFormatError: Malformed ActiveJob payload for job "k": "arguments" must be an Array, got String ("broken")
+decoder contract
+  - decoder returning non-Array raises
+    raised GoodJob::Job::UnsupportedParameterFormatError: Parameter format "bad/decoder" decoder must return an Array of arguments, got Hash for job nil
+
+PARAMETER_FORMAT_UNIT_OK

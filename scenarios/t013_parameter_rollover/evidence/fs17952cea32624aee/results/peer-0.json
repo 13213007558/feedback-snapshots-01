@@ -1,0 +1,36 @@
+{
+  "role": "old",
+  "peer": 0,
+  "side": "old",
+  "status": "ok",
+  "seeded_pair_numbers": 20,
+  "seeded_rejections": 4,
+  "producer": {
+    "produced": 148,
+    "enqueue_samples": 148,
+    "p50_ms": 1.605,
+    "p95_ms": 2.469,
+    "max_ms": 18.776
+  },
+  "worker": {
+    "processed": 172,
+    "format_rejections": 4,
+    "error_classes": {
+      "GoodJob::Job::UnsupportedParameterFormatError": 4
+    }
+  },
+  "db_summary": [
+    {
+      "queue_name": "archive",
+      "total": "168",
+      "finished": "168",
+      "errored": "0"
+    },
+    {
+      "queue_name": "reject",
+      "total": "4",
+      "finished": "4",
+      "errored": "4"
+    }
+  ]
+}

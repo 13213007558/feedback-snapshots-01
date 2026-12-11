@@ -1,0 +1,48 @@
+{
+  "role": "bench",
+  "peer": 3,
+  "side": "new",
+  "status": "ok",
+  "benchmark": {
+    "baseline": {
+      "count": 400,
+      "p50_ms": 0.552,
+      "p95_ms": 0.715,
+      "p99_ms": 1.047,
+      "mean_ms": 0.564,
+      "max_ms": 1.463
+    },
+    "switch": {
+      "count": 400,
+      "p50_ms": 0.557,
+      "p95_ms": 0.77,
+      "p99_ms": 1.474,
+      "mean_ms": 0.585,
+      "max_ms": 2.874
+    },
+    "ratio_p95": 1.0769,
+    "threshold": 1.25,
+    "rounds": 4,
+    "per_round": 100,
+    "note": "alternating rounds under concurrent NEW-side load"
+  },
+  "correctness": {
+    "worker": {
+      "processed": 2,
+      "format_rejections": 0,
+      "error_classes": {}
+    },
+    "ledger": [
+      [
+        "BENCHOK-0001",
+        "legacy",
+        "45b2efd2a094b02828e3c87ee68ec9769b47513b2ec4774a72c0c66d6bfdd1cf"
+      ],
+      [
+        "BENCHOK-0002",
+        "new",
+        "4c5b4f0648a3ebc290e0e81ba8be56110421a88a9923a141144e2a4b0c4b12af"
+      ]
+    ]
+  }
+}

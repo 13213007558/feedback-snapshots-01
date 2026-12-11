@@ -31,6 +31,13 @@ module GoodJob
     # Raised when Active Job data cannot be deserialized
     ActiveJobDeserializationError = Class.new(StandardError)
 
+    # Raised when a Job's serialized parameters use a parameter-format
+    # generation that this worker cannot decode deterministically. This is the
+    # explicit rejection boundary for rolling parameter-version switches:
+    # unsupported or malformed envelopes fail instead of being silently bound
+    # to default +perform+ arguments.
+    UnsupportedParameterFormatError = Class.new(ActiveJobDeserializationError)
+
     self.table_name = 'good_jobs'
     self.advisory_lockable_column = 'id'
     self.implicit_order_column = 'created_at'
@@ -792,7 +799,7 @@ module GoodJob
       rescue ActiveJob::DeserializationError
         raise unless ignore_deserialization_errors
       end
-    rescue NameError
+    rescue NameError, ActiveJobDeserializationError
       raise unless ignore_deserialization_errors
     end
 
@@ -1061,12 +1068,11 @@ module GoodJob
     end
 
     def active_job_data
-      serialized_params.deep_dup
-                       .tap do |job_data|
-        job_data["provider_job_id"] = id
-        job_data["good_job_concurrency_key"] = concurrency_key if concurrency_key
-        job_data["good_job_labels"] = Array(labels) if labels.present?
-      end
+      job_data = serialized_params.deep_dup
+      job_data["provider_job_id"] = id
+      job_data["good_job_concurrency_key"] = concurrency_key if concurrency_key
+      job_data["good_job_labels"] = Array(labels) if labels.present?
+      GoodJob::ParameterFormat.resolve!(job_data)
     end
 
     def preserve_job_record?(result)
