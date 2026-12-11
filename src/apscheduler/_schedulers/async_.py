@@ -1154,8 +1154,40 @@ class AsyncScheduler:
                         self.identity, self.lease_duration, limit
                     )
                     for job in jobs:
-                        task = await self.data_store.get_task(job.task_id)
-                        func = self._get_task_callable(task)
+                        # Resolve everything needed to launch the job before it is
+                        # counted among the running jobs. A failure here means the job
+                        # never started, so its slot has to be released right away or it
+                        # would stay reserved forever, blocking the other jobs of this
+                        # task.
+                        try:
+                            task = await self.data_store.get_task(job.task_id)
+                            func = self._get_task_callable(task)
+                            job_executor = self.job_executors[job.executor]
+                        except BaseException as exc:
+                            if isinstance(exc, Exception):
+                                self.logger.exception(
+                                    "Job %s could not be started", job.id
+                                )
+                            else:
+                                self.logger.error(
+                                    "Job %s could not be started due to %s",
+                                    job.id,
+                                    exc.__class__.__name__,
+                                )
+
+                            result = JobResult.from_job(
+                                job,
+                                JobOutcome.error,
+                                exception=exc,
+                            )
+                            await self.data_store.release_job(
+                                self.identity, job, result
+                            )
+                            if not isinstance(exc, Exception):
+                                raise
+
+                            continue
+
                         self._running_jobs.add(job)
                         task_group.start_soon(
                             self._run_job,
@@ -1182,14 +1214,9 @@ class AsyncScheduler:
                 await self.data_store.release_job(self.identity, job, result)
                 return
 
-            try:
-                job_executor = self.job_executors[executor]
-            except KeyError:
-                return
-
             token = current_job.set(job)
             try:
-                retval = await job_executor.run_job(func, job)
+                retval = await self.job_executors[executor].run_job(func, job)
             except get_cancelled_exc_class():
                 self.logger.info("Job %s was cancelled", job.id)
                 with CancelScope(shield=True):

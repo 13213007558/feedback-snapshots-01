@@ -1030,6 +1030,154 @@ class TestAsyncScheduler:
                 await scheduler.add_job("dummyjob")
                 await scheduler.run_until_stopped()
 
+    async def test_job_failing_to_start_releases_task_slot(self) -> None:
+        """
+        A job that fails before it starts (its executor does not exist) must still
+        release the per-task running job slot it had reserved, and record its own
+        error result. Otherwise the slot stays leaked and blocks every other job of
+        the same task.
+
+        """
+        scheduler = AsyncScheduler()
+        released_events: list[JobReleased] = []
+        finished = anyio.Event()
+
+        async def healthy_job() -> None:
+            finished.set()
+
+        with fail_after(3):
+            async with scheduler:
+                scheduler.subscribe(
+                    lambda event: released_events.append(event), {JobReleased}
+                )
+                await scheduler.configure_task(
+                    "broken",
+                    func=lambda: None,
+                    job_executor="nonexistent",
+                    max_running_jobs=1,
+                )
+                await scheduler.configure_task(
+                    "healthy", func=healthy_job, max_running_jobs=1
+                )
+                first_id = await scheduler.add_job(
+                    "broken", result_expiration_time=15
+                )
+                second_id = await scheduler.add_job(
+                    "broken", result_expiration_time=15
+                )
+                await scheduler.add_job("healthy", result_expiration_time=15)
+                await scheduler.start_in_background()
+                await finished.wait()
+                await sleep(0.2)
+
+                # No slot remains reserved and no job is left running or waiting
+                tasks = {task.id: task for task in await scheduler.get_tasks()}
+                assert tasks["broken"].running_jobs == 0
+                assert tasks["healthy"].running_jobs == 0
+                assert not scheduler._running_jobs
+                assert not await scheduler.get_jobs()
+
+                # Both pre-start failures produced their own error result
+                first_result = await scheduler.get_job_result(first_id)
+                second_result = await scheduler.get_job_result(second_id)
+                assert first_result.outcome is JobOutcome.error
+                assert second_result.outcome is JobOutcome.error
+                error_events = [
+                    event
+                    for event in released_events
+                    if event.outcome is JobOutcome.error
+                ]
+                assert len(error_events) == 2
+                await scheduler.stop()
+
+    async def test_unresolvable_callable_does_not_crash_worker(self) -> None:
+        """
+        Failing to resolve the callable of an acquired job must be handled as a
+        pre-start failure instead of crashing the whole job processing loop, which
+        would strand every acquired job and leak their slots.
+
+        """
+        scheduler = AsyncScheduler()
+        with fail_after(3):
+            async with scheduler:
+                await scheduler.configure_task(
+                    "ghost", func=lambda: None, max_running_jobs=1
+                )
+                # Force CallableLookupError when the worker tries to launch the job
+                scheduler._task_callables.clear()
+                first_id = await scheduler.add_job("ghost", result_expiration_time=15)
+                second_id = await scheduler.add_job("ghost", result_expiration_time=15)
+                await scheduler.start_in_background()
+                await sleep(0.3)
+
+                # The worker loop is still running and no slot was leaked
+                assert scheduler.state is RunState.started
+                tasks = {task.id: task for task in await scheduler.get_tasks()}
+                assert tasks["ghost"].running_jobs == 0
+                assert not await scheduler.get_jobs()
+                assert (
+                    await scheduler.get_job_result(first_id)
+                ).outcome is JobOutcome.error
+                assert (
+                    await scheduler.get_job_result(second_id)
+                ).outcome is JobOutcome.error
+                await scheduler.stop()
+
+    async def test_freed_slot_starts_exactly_one_waiting_job(self) -> None:
+        """
+        When a running job releases its single per-task slot, the freed slot is taken
+        by exactly one of the waiting jobs rather than being lost or handed out more
+        than once. The started (slow) job and the waiting job keep their distinct
+        identities and results.
+
+        """
+        scheduler = AsyncScheduler(max_concurrent_jobs=10)
+        started = anyio.Event()
+        release = anyio.Event()
+
+        async def slow_job() -> None:
+            started.set()
+            await release.wait()
+
+        with fail_after(5):
+            async with scheduler:
+                await scheduler.configure_task(
+                    "slow", func=slow_job, max_running_jobs=1
+                )
+                first_id = await scheduler.add_job("slow", result_expiration_time=15)
+                second_id = await scheduler.add_job(
+                    "slow", result_expiration_time=15
+                )
+                await scheduler.start_in_background()
+                await started.wait()
+
+                # The first job owns the only slot; the second is still queued
+                tasks = {task.id: task for task in await scheduler.get_tasks()}
+                assert tasks["slow"].running_jobs == 1
+                assert {job.id for job in scheduler._running_jobs} == {first_id}
+                queued_ids = {
+                    job.id for job in await scheduler.get_jobs()
+                } - {job.id for job in scheduler._running_jobs}
+                assert queued_ids == {second_id}
+
+                # Releasing the slot lets the single waiting job run and finish
+                release.set()
+                while any(
+                    job.id == second_id for job in await scheduler.get_jobs()
+                ):
+                    await sleep(0.05)
+                await sleep(0.2)
+
+                tasks = {task.id: task for task in await scheduler.get_tasks()}
+                assert tasks["slow"].running_jobs == 0
+                assert (
+                    await scheduler.get_job_result(first_id)
+                ).outcome is JobOutcome.success
+                assert (
+                    await scheduler.get_job_result(second_id)
+                ).outcome is JobOutcome.success
+                await scheduler.stop()
+
     @pytest.mark.parametrize(
         "trigger_type, run_job",
         [
