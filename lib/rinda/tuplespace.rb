@@ -72,6 +72,16 @@ module Rinda
     end
 
     ##
+    # +true+ if this entry has a finite expiry time that the keeper
+    # should track.  Entries created without an expiry time expire in
+    # the far future (see #make_expires) and entries without an expiry
+    # time do not need to be tracked.
+
+    def finite_expiry?
+      !@expires.nil? && @expires.to_i < 2**31 - 1
+    end
+
+    ##
     # Reset the expiry time according to +sec_or_renewer+.
     #
     # +nil+::    it is set to expire in the far future.
@@ -327,6 +337,20 @@ module Rinda
     end
 
     ##
+    # The nearest finite expiry time among the entries in the
+    # TupleBag, or +nil+ if there is none.
+
+    def next_expires
+      nearest = nil
+      @enum.each do |tuple|
+        next unless tuple.finite_expiry?
+        expires = tuple.expires
+        nearest = expires if nearest.nil? || expires < nearest
+      end
+      nearest
+    end
+
+    ##
     # Add +tuple+ to the TupleBag.
 
     def push(tuple)
@@ -428,11 +452,12 @@ module Rinda
     include MonitorMixin
 
     ##
-    # Creates a new TupleSpace.  +period+ is used to control how often to look
-    # for dead tuples after modifications to the TupleSpace.
+    # Creates a new TupleSpace.  +period+ is the maximum number of
+    # seconds the keeper thread sleeps between scans for dead tuples;
+    # it wakes earlier when an entry is due to expire or when a new
+    # entry with an earlier expiry is added.
     #
-    # If no dead tuples are found +period+ seconds after the last
-    # modification, the TupleSpace will stop looking for dead tuples.
+    # If no entries can expire, the keeper thread stops.
 
     def initialize(period=60)
       super()
@@ -442,6 +467,7 @@ module Rinda
       @notify_waiter = TupleBag.new
       @period = period
       @keeper = nil
+      @keeper_cond = new_cond
     end
 
     ##
@@ -458,7 +484,7 @@ module Rinda
           notify_event('delete', entry.value)
         else
           @bag.push(entry)
-          start_keeper if entry.expires
+          start_keeper if entry.finite_expiry?
           @read_waiter.find_all_template(entry).each do |template|
             template.read(tuple)
           end
@@ -496,7 +522,7 @@ module Rinda
 
         begin
           @take_waiter.push(template)
-          start_keeper if template.expires
+          start_keeper if template.finite_expiry?
           while true
             raise RequestCanceledError if template.canceled?
             raise RequestExpiredError if template.expired?
@@ -528,7 +554,7 @@ module Rinda
 
         begin
           @read_waiter.push(template)
-          start_keeper if template.expires
+          start_keeper if template.finite_expiry?
           template.wait
           raise RequestCanceledError if template.canceled?
           raise RequestExpiredError if template.expired?
@@ -568,6 +594,7 @@ module Rinda
       template = NotifyTemplateEntry.new(self, event, tuple, sec)
       synchronize do
         @notify_waiter.push(template)
+        start_keeper if template.finite_expiry?
       end
       template
     end
@@ -611,28 +638,59 @@ module Rinda
 
     ##
     # Creates a thread that scans the tuplespace for expired tuples.
+    #
+    # If a keeper thread is already running it is signaled so that it
+    # recomputes its wakeup schedule from the current expiry times.
 
     def start_keeper
-      return if @keeper && @keeper.alive?
+      if @keeper
+        if @keeper.alive?
+          @keeper_cond.signal
+          return
+        end
+        @keeper = nil
+      end
       @keeper = Thread.new do
-        while true
-          sleep(@period)
-          synchronize do
-            break unless need_keeper?
+        synchronize do
+          loop do
             keep_clean
+            wait = next_keeper_wait
+            break if wait.nil?
+            @keeper_cond.wait(wait)
           end
+          @keeper = nil
         end
       end
+    end
+
+    ##
+    # Seconds until the keeper thread should scan for dead tuples:
+    # the time until the nearest expiry, capped at +period+.  Returns
+    # +nil+ when no entry can expire, meaning the keeper is not
+    # needed.
+
+    def next_keeper_wait
+      now = Time.now
+      wait = nil
+      [@bag, @read_waiter, @take_waiter, @notify_waiter].each do |bag|
+        expires = bag.next_expires
+        next unless expires
+        remaining = expires - now
+        remaining = 0 if remaining < 0
+        remaining = @period if remaining > @period
+        wait = remaining if wait.nil? || remaining < wait
+      end
+      wait
     end
 
     ##
     # Checks the tuplespace to see if it needs cleaning.
 
     def need_keeper?
-      return true if @bag.has_expires?
-      return true if @read_waiter.has_expires?
-      return true if @take_waiter.has_expires?
-      return true if @notify_waiter.has_expires?
+      return true if @bag.next_expires
+      return true if @read_waiter.next_expires
+      return true if @take_waiter.next_expires
+      return true if @notify_waiter.next_expires
     end
 
   end
