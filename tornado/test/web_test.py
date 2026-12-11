@@ -31,7 +31,7 @@ from tornado.escape import (
     to_unicode,
     utf8,
 )
-from tornado.httpclient import HTTPClientError
+from tornado.httpclient import HTTPClientError, HTTPRequest
 from tornado.httputil import format_timestamp
 from tornado.iostream import IOStream
 from tornado.locks import Event
@@ -1840,6 +1840,151 @@ class StaticFileTest(WebTestCase):
         )
         response = self.get_and_head("/root_static" + urllib.parse.quote(path))
         self.assertEqual(response.code, 200)
+
+
+class StaticFileGenerationTest(WebTestCase):
+    """A response's validators and body must describe one version of the
+    file, even if the file is updated or replaced while it is being served.
+    """
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        super().setUp()
+        StaticFileHandler.reset()
+        self.addCleanup(StaticFileHandler.reset)
+
+    def get_handlers(self):
+        return [("/files/(.*)", StaticFileHandler, dict(path=self.temp_dir.name))]
+
+    def get_app_kwargs(self):
+        return dict()
+
+    def write(self, name, data):
+        path = os.path.join(self.temp_dir.name, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        return path
+
+    def rewrite(self, name, data):
+        # In-place rewrite, like an editor that saves without replacing
+        # the file. The length is deliberately unchanged in these tests.
+        with open(os.path.join(self.temp_dir.name, name), "r+b") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+
+    def test_same_length_update_changes_etag(self):
+        self.write("same.txt", b"AAAA")
+        first = self.fetch("/files/same.txt")
+        self.assertEqual(first.body, b"AAAA")
+        self.rewrite("same.txt", b"BBBB")
+        second = self.fetch("/files/same.txt")
+        self.assertEqual(second.body, b"BBBB")
+        self.assertNotEqual(first.headers["Etag"], second.headers["Etag"])
+
+    def test_stale_if_range_does_not_resume_into_new_bytes(self):
+        self.write("range.txt", b"0123456789")
+        first = self.fetch("/files/range.txt", headers={"Range": "bytes=0-3"})
+        self.assertEqual(first.body, b"0123")
+        self.rewrite("range.txt", b"abcdefghij")
+        # The old validator no longer matches, so the whole new file is
+        # sent rather than the requested range of the new bytes.
+        second = self.fetch(
+            "/files/range.txt",
+            headers={"Range": "bytes=4-7", "If-Range": first.headers["Etag"]},
+        )
+        self.assertEqual(second.code, 200)
+        self.assertEqual(second.body, b"abcdefghij")
+        self.assertNotIn("Content-Range", second.headers)
+
+    def test_replaced_file_does_not_reuse_cached_version(self):
+        path = self.write("replace.txt", b"OLDOLDOLD")
+        first = self.fetch("/files/replace.txt")
+        with open(path + ".new", "wb") as f:
+            f.write(b"NEWNEWNEW")
+        os.replace(path + ".new", path)
+        second = self.fetch(
+            "/files/replace.txt",
+            headers={"If-None-Match": first.headers["Etag"]},
+        )
+        self.assertEqual(second.code, 200)
+        self.assertEqual(second.body, b"NEWNEWNEW")
+        self.assertNotEqual(first.headers["Etag"], second.headers["Etag"])
+
+    def test_head_and_get_share_validators(self):
+        self.write("head.txt", b"hello")
+        get = self.fetch("/files/head.txt")
+        head = self.fetch("/files/head.txt", method="HEAD")
+        self.assertEqual(head.headers["Etag"], get.headers["Etag"])
+        self.assertEqual(head.headers["Content-Length"], "5")
+
+    def test_get_version_reflects_replacement(self):
+        # Atomic replacement (the usual way a new release is published)
+        # gives the path a new identity, so a cached version is never
+        # reused for the new file.
+        self.write("version.txt", b"1111")
+        settings = dict(static_path=self.temp_dir.name)
+        first = StaticFileHandler.get_version(settings, "version.txt")
+        new = os.path.join(self.temp_dir.name, "version.new")
+        with open(new, "wb") as f:
+            f.write(b"2222")
+        os.replace(new, os.path.join(self.temp_dir.name, "version.txt"))
+        second = StaticFileHandler.get_version(settings, "version.txt")
+        self.assertNotEqual(first, second)
+        self.assertEqual(second, hashlib.sha512(b"2222").hexdigest())
+
+    def test_snapshot_is_not_affected_by_later_update(self):
+        # A response describes one version: its bytes and ETag both come
+        # from the same snapshot, and a later update is only visible to
+        # later requests.
+        self.write("snap.txt", b"before")
+        response = self.fetch("/files/snap.txt")
+        self.assertEqual(response.body, b"before")
+        self.rewrite("snap.txt", b"after!")
+        newer = self.fetch("/files/snap.txt")
+        self.assertEqual(newer.body, b"after!")
+        self.assertNotEqual(response.headers["Etag"], newer.headers["Etag"])
+
+    def test_streamed_file_serves_opened_version(self):
+        # Files above _SNAPSHOT_BUFFER_SIZE are streamed from the
+        # descriptor opened for the response. Replacing the path while the
+        # download is in progress does not change the bytes it receives.
+        import asyncio
+
+        size = StaticFileHandler._SNAPSHOT_BUFFER_SIZE + 1
+        path = self.write("large.bin", b"O" * size)
+        chunks = []
+        response_started = asyncio.Event()
+
+        def on_chunk(chunk):
+            chunks.append(chunk)
+            response_started.set()
+
+        async def fetch_slowly():
+            client = self.get_http_client()
+            request = HTTPRequest(
+                self.get_url("/files/large.bin"),
+                streaming_callback=on_chunk,
+            )
+            future = client.fetch(request)
+            # Let the response start (its headers, including the validators
+            # for the open descriptor, are sent first) before replacing the
+            # file.
+            while not response_started.is_set():
+                await asyncio.sleep(0.001)
+            with open(path + ".new", "wb") as f:
+                f.write(b"N" * size)
+            os.replace(path + ".new", path)
+            response = await future
+            return response
+
+        response = self.io_loop.run_sync(fetch_slowly)
+        self.assertEqual(response.code, 200)
+        self.assertEqual(b"".join(chunks), b"O" * size)
+        newer = self.fetch("/files/large.bin")
+        self.assertEqual(newer.body, b"N" * size)
+        self.assertNotEqual(response.headers["Etag"], newer.headers["Etag"])
 
 
 @unittest.skipIf(os.name != "posix", "non-posix OS")

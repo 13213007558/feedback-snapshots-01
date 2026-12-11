@@ -1081,6 +1081,7 @@ tornado.web.StaticFileHandler.head: method(self, path)
 tornado.web.StaticFileHandler.initialize: method(self, path, default_filename=None, allowed_symlink_directory=None)
 tornado.web.StaticFileHandler.make_static_url: classmethod(cls, settings, path, include_version=True)
 tornado.web.StaticFileHandler.modified: attribute
+tornado.web.StaticFileHandler.on_finish: method(self)
 tornado.web.StaticFileHandler.parse_url_path: method(self, url_path)
 tornado.web.StaticFileHandler.path: attribute
 tornado.web.StaticFileHandler.reset: classmethod(cls)

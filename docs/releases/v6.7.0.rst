@@ -456,6 +456,15 @@ Type annotation changes
     ``None``, instead of causing an error.
   - A request path containing a null byte (such as ``/static/foo%00``) is now a 404 instead
     of a 500 with a logged traceback (a regression in 6.5.9).
+  - Each response now describes a single version of the file. The validators (``Etag``,
+    ``If-Range``, ``If-None-Match``, and the size and modification time derived from it)
+    and the bytes sent are taken from one descriptor opened when the request starts, so a
+    file that is updated or replaced while a response is in flight no longer produces an
+    ``Etag`` or a ``304`` for one version and body bytes for another. This also covers a
+    same-length in-place rewrite, where the old implementation could reuse a stale cached
+    version. Files up to `~.StaticFileHandler._SNAPSHOT_BUFFER_SIZE` bytes are read into
+    memory at the start of the request; larger files are streamed from the descriptor
+    that was opened, so a slow download finishes with the version it started with.
 
 `tornado.websocket`
 ~~~~~~~~~~~~~~~~~~~

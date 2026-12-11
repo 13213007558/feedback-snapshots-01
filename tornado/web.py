@@ -59,6 +59,7 @@ the executor do not refer to Tornado objects.
 import asyncio
 import base64
 import binascii
+import dataclasses
 import datetime
 import email.utils
 import functools
@@ -166,6 +167,31 @@ class _ArgDefaultMarker:
 
 
 _ARG_DEFAULT = _ArgDefaultMarker()
+
+
+@dataclasses.dataclass(frozen=True)
+class _FileGeneration:
+    """Identifies one version of a file, as seen by one open descriptor.
+
+    Two requests may open the same path and find different generations:
+    an atomic replacement gives a new inode, and an in-place rewrite keeps
+    the inode but changes the modification time and size. Both are
+    distinguished here, so that a cached version hash is only reused for
+    the bytes it was computed from.
+    """
+
+    path: str
+    st_dev: int
+    st_ino: int
+    st_size: int
+    st_mtime_ns: int
+    st_ctime_ns: int
+
+
+@dataclasses.dataclass
+class _StaticVersion:
+    generation: _FileGeneration
+    hash: str | None
 
 
 class RequestHandler:
@@ -3124,8 +3150,22 @@ class StaticFileHandler(RequestHandler):
     #: .. versionadded:: 6.6
     MAX_CACHED_VERSIONS = 10000
 
-    # Ordered from least to most recently used.
-    _static_hashes: dict[str, str | None] = {}
+    #: The largest file whose contents are read into memory when a request
+    #: starts. Files up to this size get an ``Etag`` computed from exactly
+    #: the bytes that will be sent, and a body that cannot change while the
+    #: response is being written, even if the file is rewritten in place.
+    #: Larger files are streamed from the descriptor opened at the start of
+    #: the request, which also keeps serving the opened version if the path
+    #: is replaced. Subclasses may change it.
+    #:
+    #: .. versionadded:: 6.7
+    _SNAPSHOT_BUFFER_SIZE = 256 * 1024
+
+    # Ordered from least to most recently used. Each entry records the
+    # identity and contents of the file it was computed from, so a file
+    # that is updated or replaced in place is never served with the
+    # previous generation's hash.
+    _static_hashes: dict[str, "_StaticVersion"] = {}
     _lock = threading.Lock()  # protects _static_hashes
 
     # A single directory or a list of them. None means "not set", in which
@@ -3162,6 +3202,23 @@ class StaticFileHandler(RequestHandler):
         self.absolute_path = self.validate_absolute_path(self.root, absolute_path)
         if self.absolute_path is None:
             return
+
+        # Everything below must describe one version of the file, even if
+        # the path is replaced while the response is being prepared or
+        # sent. For the default content implementation that is achieved by
+        # opening the file once and keeping the descriptor (or, for small
+        # files, the bytes read from it) for the whole response. The
+        # validators are set before the headers, and the body is served
+        # from the same snapshot or descriptor afterwards.
+        self._close_content()
+        self._content_file = None
+        self._content_snapshot = None
+        self._generation = None
+        if type(self)._uses_default_content():
+            # Open the file now: its descriptor is the generation that the
+            # size, modification time, ETag, and body all describe. For
+            # HEAD, only its identity is needed, so the body is not read.
+            self._open_content_snapshot(read_body=include_body)
 
         self.modified = self.get_modified_time()
         self.set_headers()
@@ -3228,9 +3285,7 @@ class StaticFileHandler(RequestHandler):
         self.set_header("Content-Length", content_length)
 
         if include_body:
-            content = self.get_content(self.absolute_path, start, end)
-            if isinstance(content, bytes):
-                content = [content]
+            content = self._iter_content(start, end)
             remaining = content_length
             for chunk in content:
                 # The file may have grown since Content-Length was calculated.
@@ -3243,9 +3298,141 @@ class StaticFileHandler(RequestHandler):
                         return
                     remaining -= len(chunk)
                 if remaining == 0:
-                    return
+                    break
         else:
             assert self.request.method == "HEAD"
+
+    def _open_content_snapshot(self, read_body: bool = True) -> None:
+        """Opens ``self.absolute_path`` once and records its generation.
+
+        The descriptor and the ``fstat`` results taken from it describe the
+        same version of the file. Small files are read into memory here so
+        that headers, validators, and body all come from that one read;
+        larger files stay open and are streamed from the same descriptor.
+        With ``read_body=False`` (HEAD), only the descriptor is kept.
+        The file is closed by `_close_content` (normally from `on_finish`).
+        """
+        assert self.absolute_path is not None
+        try:
+            file = open(self.absolute_path, "rb")
+        except OSError:
+            # Fall back to the path-based implementation, which produces
+            # the usual error (404) for files that disappeared.
+            return
+        try:
+            stat_result = os.fstat(file.fileno())
+            generation = self._file_generation(self.absolute_path, stat_result)
+            if read_body and stat_result.st_size <= self._SNAPSHOT_BUFFER_SIZE:
+                # A concurrent in-place rewrite could change the file
+                # between the fstat and the read. Read (and check the size
+                # and times) until they agree, so the snapshot really is
+                # one version.
+                for _ in range(3):
+                    file.seek(0)
+                    data = file.read()
+                    new_stat = os.fstat(file.fileno())
+                    new_generation = self._file_generation(
+                        self.absolute_path, new_stat
+                    )
+                    if new_generation == generation and len(data) == new_stat.st_size:
+                        self._content_snapshot = data
+                        file.close()
+                        file = None
+                        stat_result = new_stat
+                        break
+                    generation = new_generation
+                    stat_result = new_stat
+                else:
+                    # The file keeps changing; stream it from the
+                    # descriptor rather than risk sending a mixture that
+                    # does not match its headers.
+                    file.seek(0)
+                    self._content_file = file
+                    file = None
+                    self._stat_result = stat_result
+                    self._generation = generation
+                    return
+            else:
+                self._content_file = file
+                file = None  # ownership moved to self._content_file
+            self._stat_result = stat_result
+            self._generation = generation
+        finally:
+            if file is not None:
+                file.close()
+
+    @staticmethod
+    def _file_generation(
+        path: str, stat_result: os.stat_result
+    ) -> "_FileGeneration":
+        return _FileGeneration(
+            path=path,
+            st_dev=stat_result.st_dev,
+            st_ino=stat_result.st_ino,
+            st_size=stat_result.st_size,
+            st_mtime_ns=stat_result.st_mtime_ns,
+            st_ctime_ns=stat_result.st_ctime_ns,
+        )
+
+    def _iter_content(
+        self, start: int | None, end: int | None
+    ) -> Iterable[bytes]:
+        if self._content_snapshot is not None:
+            yield self._content_snapshot[start or 0 : end]
+            return
+        if self._content_file is not None:
+            file = self._content_file
+            file.seek(start or 0)
+            remaining: int | None = (
+                end - (start or 0) if end is not None else None
+            )
+            while True:
+                chunk_size = 64 * 1024
+                if remaining is not None and remaining < chunk_size:
+                    chunk_size = remaining
+                chunk = file.read(chunk_size)
+                if not chunk:
+                    return
+                yield chunk
+                if remaining is not None:
+                    remaining -= len(chunk)
+                    if remaining == 0:
+                        return
+        else:
+            content = self.get_content(self.absolute_path, start, end)
+            if isinstance(content, bytes):
+                content = [content]
+            yield from content
+
+    def _close_content(self) -> None:
+        """Closes the descriptor opened for this response, if any.
+
+        The body normally reaches EOF or Content-Length first. Calling this
+        from `on_finish` also covers 304 responses, HEAD requests, errors,
+        and clients that go away mid-stream.
+        """
+        file = getattr(self, "_content_file", None)
+        if file is not None:
+            self._content_file = None
+            file.close()
+
+    @classmethod
+    def _uses_default_content(cls) -> bool:
+        """True if the default `get_content` and `get_content_version` are used.
+
+        Subclasses that replace either one manage their own content (and
+        often do not use filesystem paths at all), so they keep the
+        historical path-based version handling.
+        """
+        base = StaticFileHandler
+        return (
+            cls.get_content.__func__ is base.get_content.__func__
+            and cls.get_content_version.__func__ is base.get_content_version.__func__
+        )
+
+    def on_finish(self) -> None:
+        self._close_content()
+        super().on_finish()
 
     def compute_etag(self) -> str | None:
         """Sets the ``Etag`` header based on static url version.
@@ -3257,10 +3444,82 @@ class StaticFileHandler(RequestHandler):
         .. versionadded:: 3.1
         """
         assert self.absolute_path is not None
-        version_hash = self._get_cached_version(self.absolute_path)
+        version_hash = self._get_response_version()
         if not version_hash:
             return None
         return f'"{version_hash}"'
+
+    def _get_response_version(self) -> str | None:
+        """Returns the version hash for the generation this response serves.
+
+        The hash must describe the same bytes as the body, so it is
+        computed from the snapshot or descriptor opened for this response
+        rather than by reopening the path. Falls back to
+        `_get_cached_version` when no snapshot was taken, as for subclasses
+        that override `get_content`.
+        """
+        cls = type(self)
+        if not cls._uses_default_content():
+            # The subclass supplies its own bytes and/or hash; leave the
+            # historical path-based behavior alone.
+            assert self.absolute_path is not None
+            return cls._get_cached_version(self.absolute_path)
+        if self._generation is None:
+            self._open_content_snapshot()
+        generation = self._generation
+        if generation is None:
+            assert self.absolute_path is not None
+            return cls._get_cached_version(self.absolute_path)
+        if self._content_snapshot is not None:
+            # The bytes are already in memory: hash exactly what will be
+            # sent. No cache lookup is used here. A same-size in-place
+            # rewrite can leave every part of the stat signature unchanged
+            # (some filesystems report both writes in the same timestamp),
+            # so a cached hash could describe different bytes. Hashing at
+            # most _SNAPSHOT_BUFFER_SIZE bytes in memory is cheap next to
+            # reading and sending the file.
+            hsh: str | None = hashlib.sha512(self._content_snapshot).hexdigest()
+        else:
+            # Large files are streamed. Their validator is hashed from the
+            # descriptor that will be sent, for the same reason as above:
+            # the path may name new bytes while the descriptor still names
+            # the old ones.
+            assert self._content_file is not None
+            hsh = self._hash_open_file(self._content_file)
+        with cls._lock:
+            hashes = cls._static_hashes
+            while hashes and len(hashes) >= cls.MAX_CACHED_VERSIONS:
+                del hashes[next(iter(hashes))]
+            hashes[generation.path] = _StaticVersion(generation, hsh)
+        return hsh
+
+    def _hash_open_file(self, file: Any) -> str | None:
+        """Hashes an open file without changing its position.
+
+        The 64 MiB limit matches `get_content_version`, so that large files
+        get no version instead of blocking the event loop for a long time.
+        """
+        hasher = hashlib.sha512()
+        size = 0
+        try:
+            file.seek(0)
+            while True:
+                chunk = file.read(64 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > self.MAX_VERSION_CONTENT_SIZE:
+                    gen_log.error(
+                        "Could not open static file %r: content is larger than "
+                        "MAX_VERSION_CONTENT_SIZE (%d bytes)",
+                        self.absolute_path,
+                        self.MAX_VERSION_CONTENT_SIZE,
+                    )
+                    return None
+                hasher.update(chunk)
+        finally:
+            file.seek(0)
+        return hasher.hexdigest()
 
     def set_headers(self) -> None:
         """Sets the content and caching headers on the response.
@@ -3802,21 +4061,60 @@ class StaticFileHandler(RequestHandler):
 
     @classmethod
     def _get_cached_version(cls, abs_path: str) -> str | None:
+        try:
+            stat_result = os.stat(abs_path)
+        except OSError:
+            # The path does not name a file on this filesystem (subclasses
+            # may use identifiers that only they understand). Leave the
+            # version computation and its error handling to
+            # get_content_version, as before.
+            try:
+                return cls.get_content_version(abs_path) or None
+            except Exception as e:
+                gen_log.error("Could not open static file %r: %s", abs_path, e)
+                return None
+        generation = cls._file_generation(abs_path, stat_result)
         with cls._lock:
             hashes = cls._static_hashes
-            if abs_path in hashes:
+            entry = hashes.get(abs_path)
+            if entry is not None and entry.generation == generation:
                 # Move the entry to the end to mark it as most recently used.
-                hsh = hashes[abs_path] = hashes.pop(abs_path)
-            else:
-                try:
-                    hsh = cls.get_content_version(abs_path)
-                except Exception as e:
-                    gen_log.error("Could not open static file %r: %s", abs_path, e)
-                    hsh = None
-                while hashes and len(hashes) >= cls.MAX_CACHED_VERSIONS:
-                    del hashes[next(iter(hashes))]
-                hashes[abs_path] = hsh
-            return hsh or None
+                hashes[abs_path] = hashes.pop(abs_path)
+                return entry.hash
+        try:
+            hsh = cls.get_content_version(abs_path) or None
+        except Exception as e:
+            gen_log.error("Could not open static file %r: %s", abs_path, e)
+            hsh = None
+        with cls._lock:
+            hashes = cls._static_hashes
+            while hashes and len(hashes) >= cls.MAX_CACHED_VERSIONS:
+                del hashes[next(iter(hashes))]
+            hashes[abs_path] = _StaticVersion(generation, hsh)
+        return hsh
+
+    @classmethod
+    def _get_cached_version_for_generation(
+        cls, generation: "_FileGeneration"
+    ) -> str | None:
+        with cls._lock:
+            hashes = cls._static_hashes
+            entry = hashes.get(generation.path)
+            if entry is not None and entry.generation == generation:
+                # Move the entry to the end to mark it as most recently used.
+                hashes[generation.path] = hashes.pop(generation.path)
+                return entry.hash
+            try:
+                hsh = cls.get_content_version(generation.path)
+            except Exception as e:
+                gen_log.error(
+                    "Could not open static file %r: %s", generation.path, e
+                )
+                hsh = None
+            while hashes and len(hashes) >= cls.MAX_CACHED_VERSIONS:
+                del hashes[next(iter(hashes))]
+            hashes[generation.path] = _StaticVersion(generation, hsh)
+            return hsh
 
 
 class FallbackHandler(RequestHandler):
