@@ -10,6 +10,13 @@ class SolidQueue::ConcurrencyLockTest < ActiveSupport::TestCase
     end
   end
 
+  class ThreeAtATimeJob < ActiveJob::Base
+    limits_concurrency to: 3, key: "three-at-a-time-test", duration: 1.minute
+
+    def perform(name)
+    end
+  end
+
   setup do
     @process = SolidQueue::Process.register(kind: "Worker", pid: 42, name: "worker-123")
   end
@@ -21,13 +28,20 @@ class SolidQueue::ConcurrencyLockTest < ActiveSupport::TestCase
     travel_to 2.minutes.from_now
     SolidQueue::Semaphore.expired.delete_all
 
-    b = claim(NonOverlappingJob.perform_later("B"))
+    # A is still claimed, so jobs enqueued after its semaphore expired block instead of
+    # starting a second concurrent run beyond the limit of 1.
+    b = job_for(NonOverlappingJob.perform_later("B"))
     c = job_for(NonOverlappingJob.perform_later("C"))
+    assert b.blocked?
     assert c.blocked?
+    assert_equal 1, SolidQueue::ClaimedExecution.count
 
+    # A finishing frees exactly its own slot; the next maintenance pass promotes one blocked job.
+    travel_to 4.minutes.from_now
     a.perform
+    SolidQueue::BlockedExecution.unblock(100)
 
-    assert b.job.reload.claimed?
+    assert b.reload.ready?
     assert c.reload.blocked?
   end
 
@@ -37,15 +51,88 @@ class SolidQueue::ConcurrencyLockTest < ActiveSupport::TestCase
     travel_to 2.minutes.from_now
     SolidQueue::Semaphore.expired.delete_all
 
-    b = claim(NonOverlappingJob.perform_later("B"))
+    b = job_for(NonOverlappingJob.perform_later("B"))
     c = job_for(NonOverlappingJob.perform_later("C"))
     d = job_for(NonOverlappingJob.perform_later("D"))
+    assert [ b, c, d ].all?(&:blocked?)
 
+    # Holders drain one at a time, each taking over the single slot the previous holder released,
+    # so the key never runs more than its limit even after the original semaphore expired.
+    travel_to 4.minutes.from_now
     a.perform
-    b.perform
+    SolidQueue::BlockedExecution.unblock(100)
+    claim_job(b)
+    assert_equal 1, SolidQueue::ClaimedExecution.count
+
+    b_claimed = SolidQueue::ClaimedExecution.find_by!(job_id: b.id)
+    b_claimed.perform
+    SolidQueue::BlockedExecution.unblock(100)
     claim_job(c)
 
     assert d.reload.blocked?
+    assert_equal 1, SolidQueue::ClaimedExecution.count
+  end
+
+  test "an expired semaphore does not let blocked jobs exceed the limit while holders still run" do
+    running = 3.times.map { |i| claim(ThreeAtATimeJob.perform_later("run-#{i}")) }
+    waiting = 3.times.map { |i| job_for(ThreeAtATimeJob.perform_later("wait-#{i}")) }
+
+    assert_equal 3, SolidQueue::ClaimedExecution.count
+    assert waiting.all?(&:blocked?)
+
+    # The duration elapses while all three holders are still in flight, as happens across a
+    # database failover: maintenance deletes the expired semaphore and re-checks blocked jobs.
+    travel_to 2.minutes.from_now
+    SolidQueue::Semaphore.expired.delete_all
+
+    SolidQueue::BlockedExecution.unblock(100)
+
+    # The blocked jobs have nowhere to run: every slot is still occupied by a claimed job.
+    assert_equal 3, SolidQueue::ClaimedExecution.count
+    assert_equal 3, SolidQueue::BlockedExecution.count
+    assert_equal 0, SolidQueue::ReadyExecution.count
+    assert_nil SolidQueue::Semaphore.find_by(key: "ThreeAtATimeJob/three-at-a-time-test")
+  end
+
+  test "an expired semaphore only hands back slots whose holders are actually gone" do
+    claimed = 3.times.map { |i| claim(ThreeAtATimeJob.perform_later("run-#{i}")) }
+    2.times { |i| job_for(ThreeAtATimeJob.perform_later("wait-#{i}")) }
+
+    travel_to 2.minutes.from_now
+    SolidQueue::Semaphore.expired.delete_all
+
+    # One holder is genuinely gone (its process was pruned), so one claim and its slot disappear.
+    SolidQueue::ClaimedExecution.find_by!(job_id: claimed.first.job.id).destroy
+
+    SolidQueue::BlockedExecution.unblock(100)
+    released = SolidQueue::ReadyExecution.claim("default", 10, @process.id)
+
+    # Exactly the freed slot is reused; the two surviving holders keep the key at its limit.
+    assert_equal 1, released.size
+    assert_equal 3, SolidQueue::ClaimedExecution.count
+    assert_equal 1, SolidQueue::BlockedExecution.count
+    assert_equal 0, SolidQueue::Semaphore.sole.value
+  end
+
+  test "a slot freed after the semaphore expired is reused by a blocked job without breaching the limit" do
+    claimed = 3.times.map { |i| claim(ThreeAtATimeJob.perform_later("run-#{i}")) }
+    waiting = job_for(ThreeAtATimeJob.perform_later("wait"))
+
+    travel_to 2.minutes.from_now
+    SolidQueue::Semaphore.expired.delete_all
+    SolidQueue::BlockedExecution.unblock(100)
+
+    assert waiting.reload.blocked?
+
+    # A holder finishes after its semaphore was deleted; its signal has no row to touch, so the
+    # next maintenance pass sees the freed slot and promotes the blocked job into it.
+    claimed.first.perform
+    SolidQueue::BlockedExecution.unblock(100)
+    promoted = SolidQueue::ReadyExecution.claim("default", 10, @process.id)
+
+    assert_equal 1, promoted.size
+    assert_equal 3, SolidQueue::ClaimedExecution.count
+    assert_equal 0, SolidQueue::BlockedExecution.count
   end
 
   test "a job that got its slot gives it back even if its class is missing when it runs" do

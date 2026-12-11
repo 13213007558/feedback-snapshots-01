@@ -52,11 +52,27 @@ module SolidQueue
         end
 
         def attempt_creation
-          if Semaphore.create_unique_by(key: key, value: limit - 1, expires_at: expires_at)
+          # A semaphore is created either for the first job of a key, or after its previous
+          # semaphore expired and was deleted while jobs were still running. In the second case
+          # those in-flight jobs already hold their slots even though no semaphore row records
+          # them, so a fresh semaphore must reserve those slots instead of granting the whole
+          # limit again and letting more jobs run at once than the limit allows.
+          claimed_slots = claimed_slots_for_key
+          return false if claimed_slots >= limit
+
+          if Semaphore.create_unique_by(key: key, value: limit - 1 - claimed_slots, expires_at: expires_at)
             acquired_semaphore_id
           else
             check_limit_or_decrement
           end
+        end
+
+        # Jobs that are claimed for this key are actually running, and each one occupies a slot,
+        # whether or not the semaphore they got it from still exists. Claimed executions are the
+        # authoritative in-flight count; a pruned process removes its claims and frees its slots.
+        def claimed_slots_for_key
+          ClaimedExecution.joins(:job)
+            .where(Job.table_name => { concurrency_key: key }).count
         end
 
         # A locking read, so it sees the latest committed rows rather than the transaction's

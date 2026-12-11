@@ -5,6 +5,8 @@ There's nothing to change or migrate. Jobs that got their slot before you upgrad
 
 Solid Queue 2.0 will stop giving back slots that weren't recorded. Before upgrading to 2.0, make sure the concurrency-limited jobs that were ready or running when you upgraded to 1.7.2 have finished. Otherwise their slots won't be given back: a slot like that only comes back when its semaphore expires, and every job that takes or gives back a slot for the same key pushes that expiry out by another `duration`, so on a busy key with a limit above 1 it can stay lost for as long as the key stays busy.
 
+A semaphore that expires while jobs for its key are still claimed no longer hands the full limit out again. When maintenance deletes an expired semaphore and a new one has to be created, it now reserves a slot for every job still claimed for that key, so blocked jobs can't start a run beyond the concurrency limit while the previous holders are still in flight. Only slots whose holders are actually gone — their claims were pruned, or the jobs finished — come back, on the next maintenance pass. This matters across a database failover, where in-flight jobs keep running against the new database without the old semaphore row.
+
 # Upgrading to version 1.7.x
 This version introduces support for grouping jobs into batches, which needs new tables. Fresh installs get them with the base schema; existing installations need to copy the migration that adds them and run it:
 
