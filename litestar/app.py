@@ -142,6 +142,8 @@ class Litestar(Router):
         "_builtin_provider_factory",
         "_debug",
         "_dependency_scopes",
+        "_dynamic_route_values",
+        "_initial_route_handlers",
         "_is_using_litestar_test_client",
         "_lifespan_managers",
         "_logger_shutdown",
@@ -518,6 +520,13 @@ class Litestar(Router):
         self._provide_converter = ProvideConverter(self.plugins)
 
         self.routes: list[HTTPRoute | ASGIRoute | WebSocketRoute]
+        # the raw values the app was configured with, before layer merging. dynamic
+        # (un)registration rebuilds the whole table from these plus the values added
+        # at runtime, so layers are merged exactly once per generation and routes that
+        # were already serving keep their finalized handler objects for in-flight
+        # requests
+        self._initial_route_handlers: tuple[ControllerRouterHandler, ...] = tuple(self.route_handlers)
+        self._dynamic_route_values: list[ControllerRouterHandler] = []
         self.routes, all_handlers = self._build_routes(self._reduce_handlers(self.route_handlers))
         self.route_handler_method_map = self._create_route_handler_method_map(self.routes)
 
@@ -895,12 +904,37 @@ class Litestar(Router):
             "make sure to decorate it first with one of the routing decorators"
         )
 
+    def _rebuild_route_table(self) -> None:
+        """Rebuild the routes, handler map and routing trie from all registration values.
+
+        Each generation is produced from the raw values supplied at construction and
+        through :meth:`register`, so every layer is merged exactly once and handlers
+        finalized by a previous generation are never merged again. The assignment to
+        ``self.routes`` happens only after route construction succeeds; the ASGI
+        router then rebuilds its trie and invalidates its routing cache. Requests that
+        already matched a previous generation keep their route, handler and DI
+        contexts until they finish.
+        """
+        values = itertools.chain(self._initial_route_handlers, self._dynamic_route_values)
+        self.routes, _ = self._build_routes(self._reduce_handlers(values))
+        self.route_handler_method_map = self._create_route_handler_method_map(self.routes)
+        self.asgi_router.construct_routing_trie()
+
     def register(self, value: ControllerRouterHandler) -> None:
-        if self.dependency_context is not None:
-            raise ImproperlyConfiguredException(
-                f"Cannot register {value!r} while the lifespan of {self!r} is running: the dependency registry "
-                "of a handler registered now would be created after the app's dependency context was entered"
-            )
+        """Register a Controller, Router, route handler or ASGI route on the app.
+
+        Routes may be added while the application is serving. A registered handler gets
+        its own frozen dependency registry, nested in the live app dependency context for
+        each request; in-flight requests keep the route generation they started with
+        and release their dependencies through their own request contexts. The routing
+        trie and cache are rebuilt together with the route table, so new requests are
+        routed to the added routes immediately.
+
+        Args:
+            value: An instance of :class:`Router <.router.Router>`, a subclass of
+                :class:`Controller <.controller.Controller>` or any function decorated
+                by the route handler decorators.
+        """
         warnings.warn(
             "Registering routes after the application instance has been "
             "created is discouraged, as it might lead to unexpected behaviour "
@@ -910,15 +944,41 @@ class Litestar(Router):
             category=LitestarWarning,
             stacklevel=2,
         )
-        self.routes = []
-        self.routes, _ = self._build_routes(
-            itertools.chain(
-                self._reduce_handlers([value]), (h for route in self.routes for h in get_route_handlers(route))
-            )
-        )
-        self.route_handler_method_map = self._create_route_handler_method_map(self.routes)
+        self._dynamic_route_values.append(value)
+        try:
+            self._rebuild_route_table()
+        except Exception:
+            # do not keep a value whose route table could not be built, so a later
+            # (un)registration rebuilds a consistent table
+            self._dynamic_route_values.pop()
+            raise
 
-        self.asgi_router.construct_routing_trie()
+    def unregister(self, value: ControllerRouterHandler) -> None:
+        """Remove a value previously added with :meth:`register` and rebuild routing.
+
+        Only values added dynamically after the application was constructed can be
+        removed. Routes of requests already in flight are not cancelled or torn down
+        early: those requests keep their matched route, handler and dependency contexts
+        and release borrowed resources when the real request ends (including on
+        cancellation). New requests no longer match the removed routes.
+
+        Args:
+            value: The exact object passed to :meth:`register` (Controller class, Router
+                instance or decorated handler).
+
+        Raises:
+            ImproperlyConfiguredException: If ``value`` is not a currently registered
+                dynamic value.
+        """
+        for index, registered in enumerate(self._dynamic_route_values):
+            if registered is value:
+                del self._dynamic_route_values[index]
+                break
+        else:
+            raise ImproperlyConfiguredException(
+                f"Cannot unregister {value!r}: it was not registered dynamically on {self!r}"
+            )
+        self._rebuild_route_table()
 
     def get_handler_index_by_name(self, name: str) -> HandlerIndex | None:
         """Receives a route handler name and returns an optional dictionary containing the route handler instance and

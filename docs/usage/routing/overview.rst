@@ -99,6 +99,22 @@ In the above we dynamically created the ``sub_path_handler`` and registered it i
     Dynamic route registration increases the application complexity and makes it harder to reason about the code.
     It should therefore be used only when absolutely required.
 
+Routes added dynamically after the application was constructed can be removed again with
+:meth:`~.app.Litestar.unregister`, passing the exact object that was registered (a Controller class, Router
+instance or decorated handler):
+
+.. code-block:: python
+
+    app.register(ArchiveController)
+    # ... later, while the application is serving ...
+    app.unregister(ArchiveController)
+
+Registration and removal rebuild the routing trie and invalidate the cached routing matches atomically with
+the route table. Requests that already matched a route keep the route handler and dependency context they
+started with; dependencies borrowed for those requests are released by the requests' own teardown, including
+when a request is cancelled. Only new requests use the rebuilt route table, so publishing or withdrawing a
+route does not interrupt in-flight requests or change the attribution of their dependencies.
+
 :class:`Routers <.router.Router>`
 ---------------------------------
 

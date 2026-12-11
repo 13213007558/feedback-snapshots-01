@@ -171,18 +171,24 @@ class ASGIRouter:
             self.route_handler_index[identifier] = handler
 
     def construct_routing_trie(self) -> None:
-        """Create a map of the app's routes.
+        """Create the routing map from the app's current routes.
 
-        This map is used in the asgi router to route requests.
+        The trie, its indexes and the cached routing results are rebuilt from scratch,
+        so routes added or removed while the application is serving (via
+        :meth:`Litestar.register` / :meth:`Litestar.unregister`) become visible and no
+        ``(path, method)`` cache entry still points at a route handler from a previous
+        generation. Requests already in flight keep the route and handler objects they
+        matched before the rebuild.
         """
-        if self._trie_initialized:  # pragma: no cover
-            self._mount_paths_regex = None
-            self._mount_routes = {}
-            self._plain_routes = set()
-            self._registered_routes = set()
-            self.root_route_map_node = create_node()
-            self.route_handler_index = {}
-            self.route_mapping = defaultdict(list)
+        self._mount_paths_regex = None
+        self._mount_routes = {}
+        self._plain_routes = set()
+        self._registered_routes = set()
+        self.root_route_map_node = create_node()
+        self.route_handler_index = {}
+        self.route_mapping = defaultdict(list)
+        # drop cached matches bound to the previous trie / route generation
+        self.handle_routing.cache_clear()
 
         for route in self.app.routes:
             add_route_to_trie(
@@ -203,6 +209,7 @@ class ASGIRouter:
                     for path in sorted(self._mount_routes, key=len, reverse=True)
                 )
             )
+        self._trie_initialized = True
 
     async def lifespan(self, receive: LifeSpanReceive, send: LifeSpanSend) -> None:
         """Handle the ASGI "lifespan" event on application startup and shutdown.

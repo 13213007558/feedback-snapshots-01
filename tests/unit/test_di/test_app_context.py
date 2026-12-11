@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -74,15 +75,77 @@ async def test_lifespan_after_lifespan_enters_new_app_context() -> None:
     assert second is not first
 
 
-async def test_register_while_lifespan_running_raises() -> None:
+async def test_register_and_unregister_while_lifespan_running() -> None:
+    async def old_handler() -> dict[str, str]:
+        return {"route": "old"}
+
+    async def late_handler() -> dict[str, str]:
+        return {"route": "late"}
+
+    old = get("/old", name="old")(old_handler)
+    late = get("/late", name="late")(late_handler)
+    app = Litestar([old], openapi_config=None)
+
+    async def call(path: str) -> tuple[int, Any]:
+        scope: dict[str, Any] = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "root_path": "",
+            "query_string": b"",
+            "headers": [],
+            "client": ("127.0.0.1", 50000),
+            "server": ("testserver", 80),
+            "state": {},
+        }
+        messages: list[Message] = []
+
+        async def receive() -> ReceiveMessage:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message: Message) -> None:
+            messages.append(message)
+
+        await app(scope, receive, send)  # type: ignore[arg-type]
+        status = next(message["status"] for message in messages if message["type"] == "http.response.start")
+        body = b"".join(
+            message.get("body", b"") for message in messages if message["type"] == "http.response.body"
+        )
+        return status, json.loads(body)
+
+    async with app.lifespan():
+        assert await call("/old") == (200, {"route": "old"})
+
+        app.register(late)
+
+        assert {route.path for route in app.routes} >= {"/old", "/late"}
+        assert "/late" in app.asgi_router._plain_routes
+        # the rebuild invalidates cached routing matches from the previous generation
+        assert app.asgi_router.handle_routing.cache_info().currsize == 0
+
+        assert await call("/late") == (200, {"route": "late"})
+        assert await call("/old") == (200, {"route": "old"})
+
+        app.unregister(late)
+
+        assert "/late" not in app.asgi_router._plain_routes
+        assert (await call("/late"))[0] == 404
+        assert await call("/old") == (200, {"route": "old"})
+
+
+async def test_unregister_unknown_dynamic_value_raises() -> None:
     @get("/late")
     async def late() -> None: ...
 
     app = Litestar(openapi_config=None)
 
     async with app.lifespan():
-        with pytest.raises(ImproperlyConfiguredException, match="while the lifespan of .* is running"):
-            app.register(late)
+        with pytest.raises(ImproperlyConfiguredException, match="was not registered dynamically"):
+            app.unregister(late)
 
 
 async def test_shutdown_with_open_request_context_raises() -> None:
