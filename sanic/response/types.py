@@ -34,6 +34,7 @@ class BaseHTTPResponse:
         "status",
         "headers",
         "_cookies",
+        "_headers_sent",
     )
 
     _dumps = json_dumps
@@ -46,6 +47,7 @@ class BaseHTTPResponse:
         self.status: int = None
         self.headers = Header({})
         self._cookies: CookieJar | None = None
+        self._headers_sent: bool = False
 
     def __repr__(self):
         class_name = self.__class__.__name__
@@ -68,6 +70,19 @@ class BaseHTTPResponse:
         if self._cookies is None:
             self._cookies = CookieJar(self.headers)
         return self._cookies
+
+    @property
+    def headers_sent(self) -> bool:
+        """Whether the response headers have already been transmitted.
+
+        Once the headers are on the wire the response contract (status,
+        content encoding, length and any conditional cache value) is fixed
+        and must not be modified by response middleware any more.
+
+        Returns:
+            bool: ``True`` once the headers have been sent.
+        """
+        return self._headers_sent
 
     @property
     def processed_headers(self) -> Iterator[tuple[bytes, bytes]]:

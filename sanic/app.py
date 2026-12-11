@@ -1567,6 +1567,14 @@ class Sanic(
         self, request, response, middleware_collection
     ):  # no cov
         for middleware in middleware_collection:
+            # Once the headers are on the wire the response contract is
+            # frozen: a middleware must not be able to swap the response or
+            # alter its status, encoding, length or conditional cache value
+            # while a slow (e.g. streaming or compressed) download that
+            # already began is still in flight on the same connection.
+            if getattr(response, "headers_sent", False):
+                break
+
             await self.dispatch(
                 "http.middleware.before",
                 inline=True,

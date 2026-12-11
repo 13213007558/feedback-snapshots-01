@@ -62,6 +62,19 @@ class ContentRangeHandler(Range):
                 # this case represents `Content-Range: bytes -5`
                 self.start = self.total - self.end
                 self.end = self.total - 1
+        # A suffix range that covers the whole resource (and more) starts
+        # at the first byte rather than at a negative offset.
+        if self.start < 0:
+            self.start = 0
+        # An explicit first byte position inside or beyond the end of the
+        # resource cannot be satisfied (RFC 9110, section 14.1.2).
+        if self.start >= self.total:
+            raise RangeNotSatisfiable(
+                "Invalid for Content Range parameters", self
+            )
+        # Clip the range to the end of the resource so that an open-ended
+        # range cannot ask for bytes that do not exist.
+        self.end = min(self.end, self.total - 1)
         if self.start > self.end:
             raise RangeNotSatisfiable(
                 "Invalid for Content Range parameters", self

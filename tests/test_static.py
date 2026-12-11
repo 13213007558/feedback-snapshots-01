@@ -422,6 +422,88 @@ def test_static_content_range_invalid_parameters(
     assert "Invalid for Content Range parameters" in response.text
 
 
+@pytest.mark.parametrize("file_name", ["test.file", "decode me.txt"])
+def test_static_content_range_beyond_end(
+    app, file_name, static_file_directory
+):
+    app.static(
+        "/testing.file",
+        get_file_path(static_file_directory, file_name),
+        use_content_range=True,
+    )
+
+    file_size = len(get_file_content(static_file_directory, file_name))
+    headers = {"Range": f"bytes={file_size}-"}
+    request, response = app.test_client.get("/testing.file", headers=headers)
+
+    assert response.status == 416
+    assert response.headers["Content-Range"] == f"bytes */{file_size}"
+
+
+@pytest.mark.parametrize("file_name", ["test.file", "decode me.txt"])
+def test_static_content_range_open_ended_clipped(
+    app, file_name, static_file_directory
+):
+    app.static(
+        "/testing.file",
+        get_file_path(static_file_directory, file_name),
+        use_content_range=True,
+    )
+
+    content = bytes(get_file_content(static_file_directory, file_name))
+    headers = {"Range": f"bytes={len(content) - 4}-999999"}
+    request, response = app.test_client.get("/testing.file", headers=headers)
+
+    assert response.status == 206
+    assert response.body == content[len(content) - 4 :]
+    assert (
+        response.headers["Content-Range"]
+        == f"bytes {len(content) - 4}-{len(content) - 1}/{len(content)}"
+    )
+
+
+@pytest.mark.parametrize("file_name", ["test.file", "decode me.txt"])
+def test_static_content_range_suffix_larger_than_file(
+    app, file_name, static_file_directory
+):
+    app.static(
+        "/testing.file",
+        get_file_path(static_file_directory, file_name),
+        use_content_range=True,
+    )
+
+    content = bytes(get_file_content(static_file_directory, file_name))
+    headers = {"Range": f"bytes=-{len(content) * 10}"}
+    request, response = app.test_client.get("/testing.file", headers=headers)
+
+    assert response.status == 206
+    assert response.body == content
+    assert response.headers["Content-Range"] == f"bytes 0-{len(content) - 1}/{len(content)}"
+
+
+@pytest.mark.parametrize("file_name", ["test.file", "decode me.txt"])
+def test_static_content_range_streamed(
+    app, file_name, static_file_directory
+):
+    app.static(
+        "/testing.file",
+        get_file_path(static_file_directory, file_name),
+        use_content_range=True,
+        stream_large_files=1,
+    )
+
+    content = bytes(get_file_content(static_file_directory, file_name))
+    headers = {"Range": "bytes=2-6"}
+    request, response = app.test_client.get("/testing.file", headers=headers)
+
+    assert response.status == 206
+    assert response.body == content[2:7]
+    assert len(response.body) == 5
+    assert response.headers["Content-Range"] == (
+        f"bytes 2-6/{len(content)}"
+    )
+
+
 @pytest.mark.parametrize(
     "file_name", ["test.file", "decode me.txt", "python.png"]
 )

@@ -183,6 +183,7 @@ class HTTPReceiver(Receiver, Stream):
             headers=headers,
         )
         self.headers_sent = True
+        response._headers_sent = True
         self.stage = Stage.RESPONSE
 
         if self.response.body and not self.head_only:

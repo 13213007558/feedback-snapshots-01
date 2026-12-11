@@ -371,6 +371,10 @@ class Http(Stream, metaclass=TouchUpMeta):
             self.log_response()
 
         await self._send(ret)
+        # The response contract is now on the wire. Freeze it so response
+        # middleware cannot change the status, encoding, length or any
+        # conditional cache value after the headers were transmitted.
+        res._headers_sent = True
         self.stage = Stage.IDLE if end_stream else Stage.RESPONSE
 
     def head_response_ignored(self, data: bytes, end_stream: bool) -> None:

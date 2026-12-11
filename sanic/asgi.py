@@ -235,6 +235,7 @@ class ASGIApp:
                     "headers": self.response.processed_headers,
                 }
             )
+            self.response._headers_sent = True
             response_body = getattr(self.response, "body", None)
             if response_body:
                 data = response_body + data if data else response_body

@@ -1,0 +1,7 @@
+Fix range handling and freeze the HTTP response contract once the headers
+are sent. Range requests whose first byte is at or beyond the resource
+length now return ``416``, oversized suffix and open-ended ranges are clipped
+to the available bytes, and streamed range responses no longer loop over the
+same chunk. Response middleware can no longer alter the status, encoding,
+length or conditional cache value of a response whose headers were already
+transmitted while a slow download is in flight.

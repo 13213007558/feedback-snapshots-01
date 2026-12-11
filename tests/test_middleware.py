@@ -347,3 +347,74 @@ def test_middleware_run_on_timeout(app):
     app.test_client.get("/")
     assert request_middleware_run_count == 1
     assert response_middleware_run_count == 1
+
+
+def test_response_middleware_skipped_after_headers_sent(app):
+    seen_responses = []
+
+    @app.on_response
+    async def record_response(request, response):
+        seen_responses.append(response)
+        # This header is only valid while the contract is still mutable.
+        response.headers["x-mw-before"] = "ran"
+
+    @app.get("/")
+    async def handler(request):
+        response = await request.respond()
+        assert response.headers_sent is False
+        await response.send("first")
+        # The headers are now on the wire, so the contract is frozen.
+        assert response.headers_sent is True
+        # Re-entering the response middleware pipeline (e.g. because a
+        # temporary middleware was removed while a slow download was in
+        # flight) must skip every remaining middleware for this response.
+        frozen = await app._run_response_middleware(
+            request, response, app.response_middleware
+        )
+        await frozen.eof()
+        return frozen
+
+    request, response = app.test_client.get("/")
+
+    assert response.status == 200
+    assert response.text == "first"
+    # The middleware ran once during request.respond(), but the frozen
+    # re-entry did not invoke it a second time.
+    assert len(seen_responses) == 1
+    assert response.headers["x-mw-before"] == "ran"
+
+
+def test_response_headers_sent_flag_freezes_contract(app):
+    from sanic.response import HTTPResponse
+
+    response = HTTPResponse(body=b"abc")
+    assert response.headers_sent is False
+    response._headers_sent = True
+    assert response.headers_sent is True
+
+
+def test_head_only_response_has_no_body(app):
+    @app.route("/", methods=["GET", "HEAD"])
+    async def handler(request):
+        return text("abcdef")
+
+    request, response = app.test_client.head("/")
+
+    assert response.status == 200
+    assert response.content == b""
+    assert response.headers["content-length"] == "6"
+
+
+def test_not_modified_response_has_no_body(app):
+    @app.get("/")
+    async def handler(request):
+        from sanic.response import HTTPResponse
+
+        return HTTPResponse(status=304, body=b"unexpected")
+
+    request, response = app.test_client.get("/")
+
+    assert response.status == 304
+    assert response.content == b""
+    assert "content-length" not in response.headers
+    assert "transfer-encoding" not in response.headers
