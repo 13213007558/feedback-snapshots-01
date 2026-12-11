@@ -24,6 +24,11 @@ class Pipelines(Middleware):
     """Middleware that lets you pipe actors together so that the
     output of one actor feeds into the input of another.
 
+    Completion is delegated to the broker's pipeline handoff journal so
+    that a stage advances even if this middleware is briefly removed
+    while a message is in flight, and so that redeliveries can never
+    publish the same successor twice.
+
     Parameters:
       pipe_ignore(bool): When True, ignores the result of the previous
         actor in the pipeline.
@@ -35,24 +40,16 @@ class Pipelines(Middleware):
     def actor_options(self):
         return {
             "pipe_ignore",
+            "pipe_pipeline_id",
+            "pipe_stage",
             "pipe_target",
         }
 
     def after_process_message(self, broker, message, *, result=None, exception=None):
-        # Since Pipelines is a default middleware, this import has to
-        # happen at runtime in order to avoid a cyclic dependency
-        # from broker -> pipelines -> messages -> broker.
-        from ..message import Message
-
         if exception is not None or message.failed:
             return
 
-        actor = broker.get_actor(message.actor_name)
-        message_data = message.options.get("pipe_target")
-        if message_data is not None:
-            next_message = Message(**message_data)
-            pipe_ignore = next_message.options.get("pipe_ignore") or actor.options.get("pipe_ignore")
-            if not pipe_ignore:
-                next_message = next_message.copy(args=next_message.args + (result,))
+        if message.options.get("pipe_target") is None:
+            return
 
-            broker.enqueue(next_message, delay=next_message.options.get("delay"))
+        broker.advance_pipeline(message, result=result)

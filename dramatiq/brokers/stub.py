@@ -122,6 +122,7 @@ class StubBroker(Broker):
 
         self.emit_before("enqueue", message, delay)
         self.queues[queue_name].put(message.encode())
+        self._note_pipeline_enqueue(message, delay)
         self.emit_after("enqueue", message, delay)
         return message
 

@@ -21,6 +21,7 @@ import warnings
 from typing import TYPE_CHECKING, Any, Iterable, Optional, Self, cast
 
 from .errors import ActorNotFound
+from .handoff import PipelineHandoffJournal
 from .logging import get_logger
 from .middleware import Middleware, MiddlewareError, default_middleware
 from .results import ResultBackend, Results
@@ -98,6 +99,7 @@ class Broker:
         self.actors: dict[str, Actor] = {}
         self.queues: Any = {}  # Subclasses make this a set!
         self.delay_queues: set[str] = set()
+        self.pipeline_journal = PipelineHandoffJournal()
 
         self.actor_options: set[str] = set()
         self.middleware: list[Middleware] = []
@@ -191,6 +193,83 @@ class Broker:
 
     def close(self) -> None:
         """Close this broker and perform any necessary cleanup actions."""
+
+    def register_pipeline(self, pipeline) -> None:
+        """Register a pipeline run with this broker's handoff journal.
+
+        This must be called before the first stage is published so that
+        every stage has an audit record from the outset.
+
+        Parameters:
+          pipeline(pipeline): The pipeline being run.
+        """
+        self.pipeline_journal.register_pipeline(pipeline)
+
+    def advance_pipeline(self, message, *, result: Any = None, fallback: bool = False) -> bool:
+        """Publish the successor of a completed pipeline stage.
+
+        The handoff is attributed to the stage's own pipeline run and is
+        idempotent, so it does not matter whether this is reached via
+        :class:`~dramatiq.middleware.Pipelines` or observed by a worker.
+
+        Parameters:
+          result(Any): The result to pass to the successor.
+          fallback(bool): Whether this is the worker's safety-net pass.
+
+        Returns:
+          bool: Whether a successor was published.
+        """
+        try:
+            return self.pipeline_journal.advance(self, message, result, fallback=fallback)
+        except Exception:
+            # A pipeline handoff must never take down the worker: the
+            # journal records the failure and retries the enqueue.
+            self.logger.critical("Unexpected failure advancing pipeline handoff.", exc_info=True)
+            return False
+
+    def retry_pipeline_handoffs(self, *, force: bool = False) -> int:
+        """Retry pipeline successors whose enqueue previously failed.
+
+        Parameters:
+          force(bool): When True, ignore the retry backoff deadline.
+
+        Returns:
+          int: The number of successors published by this call.
+        """
+        try:
+            return self.pipeline_journal.flush_pending(self, force=force)
+        except Exception:
+            self.logger.critical("Unexpected failure retrying pipeline handoffs.", exc_info=True)
+            return 0
+
+    def _note_pipeline_enqueue(self, message: Message, delay: Optional[int]) -> None:
+        """Record a stage's actual publish time, if it belongs to a pipeline."""
+        self.pipeline_journal.mark_stage_enqueued(
+            message.options.get("pipe_pipeline_id"),
+            message.options.get("pipe_stage"),
+            message,
+            delay,
+        )
+
+    def note_pipeline_started(self, message: MessageProxy) -> None:
+        """Record when a worker actually started a pipeline stage."""
+        self.pipeline_journal.mark_stage_started(message)
+
+    def note_pipeline_failed(self, message: MessageProxy, error: Optional[str] = None) -> None:
+        """Record that a pipeline stage reached a failed terminal state."""
+        self.pipeline_journal.mark_stage_failed(message, error)
+
+    def note_pipeline_skipped(self, message: MessageProxy, error: Optional[str] = None) -> None:
+        """Record that a pipeline stage was skipped by middleware."""
+        self.pipeline_journal.mark_stage_skipped(message, error)
+
+    def restore_pipeline_stage(self, message: MessageProxy) -> None:
+        """Allow a redelivered stage to run after an older delivery failed."""
+        self.pipeline_journal.restore_stage(message)
+
+    def note_pipeline_retrying(self, message: MessageProxy, error: Optional[str] = None) -> None:
+        """Record that a pipeline stage failed but may still be retried."""
+        self.pipeline_journal.mark_stage_retrying(message, error)
 
     def consume(self, queue_name: str, prefetch: int = 1, timeout: int = 30000) -> Consumer:  # pragma: no cover
         """Get an iterator that consumes messages off of the queue.

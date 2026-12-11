@@ -197,6 +197,19 @@ class Worker:
 
             self.work_queue.join()
 
+            # Retry any pipeline successor whose enqueue previously
+            # failed before declaring the worker idle.  The forced pass
+            # is what lets `join` mean "everything settled", including
+            # handoffs that are still inside their retry backoff.
+            if self.broker.retry_pipeline_handoffs(force=True):
+                # The successor now sits on the broker; give the
+                # consumer threads a chance to move it onto the work
+                # queue so the next pass cannot exit in between.
+                deadline = time.monotonic() + max(self.worker_timeout / 1000, 0.05)
+                while time.monotonic() < deadline and not self.work_queue.unfinished_tasks:
+                    time.sleep(0.005)
+                continue
+
             # If nothing got put on the delay queues while we were
             # joining on the work queue then it should be safe to exit.
             # This could still miss stuff but the chances are slim.
@@ -205,6 +218,8 @@ class Worker:
                     break
             else:
                 if self.work_queue.unfinished_tasks:
+                    continue
+                if self.broker.retry_pipeline_handoffs(force=True):
                     continue
                 return
 
@@ -318,6 +333,10 @@ class ConsumerThread(Thread):
                     elif self.paused:
                         break
 
+                    # Pipeline successors whose publish failed are
+                    # retried from the consumer loop, so a stalled
+                    # handoff recovers even without further traffic.
+                    self.broker.retry_pipeline_handoffs()
                     self.handle_delayed_messages()
                     if not self.running:
                         break
@@ -550,8 +569,11 @@ class WorkerThread(Thread):
           message(MessageProxy)
         """
         actor = None
+        completed = False
         try:
             self.logger.debug("Received message %s with id %r.", message, message.message_id)
+            self.broker.restore_pipeline_stage(message)
+            self.broker.note_pipeline_started(message)
             self.broker.emit_before("process_message", message)
 
             res = None
@@ -571,10 +593,16 @@ class WorkerThread(Thread):
                     )
 
             self.broker.emit_after("process_message", message, result=res)
+            completed = not message.failed
 
         except SkipMessage as e:
             if message.failed:
                 message.stuff_exception(e)
+                self.broker.note_pipeline_failed(message, "message skipped")
+            else:
+                # A skipped stage produced no result, so its successor
+                # must never run.
+                self.broker.note_pipeline_skipped(message, "message skipped")
             self.logger.warning("Message %s was skipped.", message)
             self.broker.emit_after("skip_message", message)
 
@@ -582,6 +610,13 @@ class WorkerThread(Thread):
             message.stuff_exception(e)
 
             throws = message.options.get("throws") or (actor and actor.options.get("throws"))
+            if message.failed or (throws and isinstance(e, throws)):
+                # Terminal failure: this stage will never produce a result.
+                self.broker.note_pipeline_failed(message, str(e))
+            else:
+                # The stage may be retried, so it is not terminal yet.
+                self.broker.note_pipeline_retrying(message, str(e))
+
             if isinstance(e, RateLimitExceeded):
                 self.logger.debug("Rate limit exceeded in message %s: %s.", message, e)
             elif throws and isinstance(e, throws):
@@ -599,7 +634,25 @@ class WorkerThread(Thread):
 
             self.broker.emit_after("process_message", message, exception=e)
 
+            # Retries may have marked the message as terminally failed
+            # while handling the exception (for example when retries
+            # were exhausted or the exception is in ``throws``).
+            if message.failed:
+                self.broker.note_pipeline_failed(message, str(e))
+
         finally:
+            if message.options.get("pipe_target") is not None:
+                if completed:
+                    # Safety net: middlewares may have been swapped out
+                    # while this stage was in flight.  The journal makes
+                    # this idempotent, so a stage that Pipelines already
+                    # advanced is left alone.
+                    self.broker.advance_pipeline(message, result=res, fallback=True)
+                elif message.failed:
+                    # A stage rejected after processing must never hand
+                    # off, but its terminal state is still auditable.
+                    self.broker.note_pipeline_failed(message, "message failed")
+
             # NOTE: There is no race here as any message that was
             # processed must have come off of a consumer.  Therefore,
             # there has to be a consumer for that message's queue so

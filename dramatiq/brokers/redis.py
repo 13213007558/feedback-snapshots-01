@@ -182,6 +182,7 @@ class RedisBroker(Broker):
         self.logger.debug("Enqueueing message %r on queue %r.", message.message_id, queue_name)
         self.emit_before("enqueue", message, delay)
         self.do_enqueue(queue_name, message.options["redis_message_id"], message.encode())
+        self._note_pipeline_enqueue(message, delay)
         self.emit_after("enqueue", message, delay)
         return message
 

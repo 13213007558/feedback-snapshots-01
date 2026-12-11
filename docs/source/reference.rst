@@ -99,6 +99,21 @@ The following middleware classes are all enabled by default, with their default 
 .. autoclass:: dramatiq.middleware.ShutdownNotifications
 .. autoclass:: dramatiq.middleware.TimeLimit
 
+Pipeline Handoff Journal
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Every broker keeps a bounded in-process journal of pipeline stage
+handoffs.  Each stage records when it was published, when a worker
+started it, when it finished and when its successor was dispatched.
+The journal makes successor dispatch idempotent, so a redelivered stage
+cannot publish its successor twice.
+
+.. autoclass:: dramatiq.handoff.PipelineHandoffJournal
+   :members: snapshot, approximate_size_bytes, clear
+
+.. autoclass:: dramatiq.handoff.PipelineStageRecord
+   :members: asdict
+
 .. _optional-middleware:
 
 Optional Middleware

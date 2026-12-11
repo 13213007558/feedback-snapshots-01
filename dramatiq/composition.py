@@ -42,8 +42,12 @@ class pipeline:
 
     messages: list[Message]
 
+    #: Assigned afresh by every call to :meth:`run`.
+    pipeline_id: str
+
     def __init__(self, children: Iterable[Message | pipeline], *, broker=None):
         self.broker = broker or get_broker()
+        self.pipeline_id = ""
         messages: list[Message]
         self.messages = messages = []
 
@@ -52,6 +56,10 @@ class pipeline:
                 messages.extend(message.copy() for message in child.messages)
             else:
                 messages.append(child.copy())
+
+        for stage, message in enumerate(messages):
+            message.options["pipe_pipeline_id"] = self.pipeline_id
+            message.options["pipe_stage"] = stage
 
         for message, next_message in zip(messages, messages[1:]):
             message.options["pipe_target"] = next_message.asdict()
@@ -119,6 +127,19 @@ class pipeline:
           pipeline: Itself.
         """
         delay = max(delay or 0, self.messages[0].options.get("delay") or 0) or None
+
+        # Every run gets a fresh pipeline id so that redeliveries and
+        # handoffs from an earlier run can never be mistaken for this
+        # one.  The id is stamped into each stage and its successors.
+        self.pipeline_id = pipeline_id = uuid4().hex
+        for stage, message in enumerate(self.messages):
+            message.options["pipe_pipeline_id"] = pipeline_id
+            message.options["pipe_stage"] = stage
+
+        for message, next_message in zip(self.messages, self.messages[1:]):
+            message.options["pipe_target"] = next_message.asdict()
+
+        self.broker.register_pipeline(self)
         self.broker.enqueue(self.messages[0], delay=delay)
         return self
 

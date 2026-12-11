@@ -144,6 +144,16 @@ call |pipeline_get_results|::
   for res in pipe.get_results(block=True):
       ...
 
+Each pipeline run is tagged with its own id and each stage records the
+time it was published, the time a worker actually started it and the
+time its successor was dispatched.  That accounting is kept on the
+broker (``broker.pipeline_journal``) and is bounded in memory, so a
+long-lived process can inspect how every stage handed over without the
+journal growing without limit.  A completed stage advances its own
+successor even if the |Pipelines| middleware was temporarily removed
+while the stage was in flight, and redelivering a finished stage never
+publishes the successor a second time.
+
 Asyncio Actors
 --------------
 

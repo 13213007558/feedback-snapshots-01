@@ -15,6 +15,14 @@ Fixed
   broker, so a socket timeout while fetching, acking or nacking is reported
   as a closed connection instead of an unexpected error.
   (`#894`_, `#895`_, `@HardMax71`_, `@LincolnPuzey`_)
+* Pipelines now hand results to the next stage independently of the
+  |Pipelines| middleware being installed when a stage finishes.  If the
+  middleware is temporarily removed, re-added or its configuration changes
+  while stages are in flight, a stage that already produced a result still
+  advances.  Each stage is stamped with its pipeline id and position, the
+  handoff is idempotent per stage (so a redelivery cannot publish the same
+  successor twice), a failed enqueue is retried, and every stage's publish,
+  start and dispatch times are recorded in a bounded per-broker journal.
 
 .. _#894: https://github.com/Bogdanp/dramatiq/issues/894
 .. _#895: https://github.com/Bogdanp/dramatiq/pull/895

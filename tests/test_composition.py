@@ -330,6 +330,263 @@ def test_pipeline_does_not_continue_to_next_actor_when_message_is_marked_as_fail
     assert not has_run
 
 
+def test_pipeline_advances_when_pipelines_middleware_is_removed_mid_flight(stub_broker, result_backend):
+    # Given a result backend and an actor that can wait at a known point
+    stub_broker.add_middleware(Results(backend=result_backend))
+    gate = Event()
+
+    @dramatiq.actor(store_results=True)
+    def first(value):
+        gate.wait(timeout=5)
+        return value * 2
+
+    @dramatiq.actor(store_results=True)
+    def second(value):
+        return value + 1
+
+    @dramatiq.actor(store_results=True)
+    def third(value):
+        return value + 100
+
+    pipe = first.message(1) | second.message() | third.message()
+    pipe.run()
+
+    worker = dramatiq.Worker(stub_broker, worker_timeout=50, worker_threads=1)
+    worker.start()
+    try:
+        # When the first stage has already produced its result but the
+        # Pipelines middleware is temporarily removed before it finishes
+        time.sleep(0.05)
+        stub_broker.middleware = [m for m in stub_broker.middleware if not isinstance(m, middleware.Pipelines)]
+        gate.set()
+
+        stub_broker.join(first.queue_name, timeout=5000)
+        worker.join()
+
+        # Then the handoff still happened and every stage used its own
+        # predecessor's result.
+        assert list(pipe.get_results()) == [2, 3, 103]
+    finally:
+        worker.stop()
+
+
+def test_pipeline_redelivery_does_not_publish_successor_twice(stub_broker, stub_worker, result_backend):
+    # Given a result backend
+    stub_broker.add_middleware(Results(backend=result_backend))
+    runs = []
+
+    @dramatiq.actor(store_results=True)
+    def first():
+        return 1
+
+    @dramatiq.actor(store_results=True)
+    def second(value):
+        runs.append(value)
+        return value + 1
+
+    pipe = first.message() | second.message()
+    pipe.run()
+    stub_broker.join(first.queue_name, timeout=5000)
+    stub_worker.join()
+    assert runs == [1]
+
+    # When the first stage is delivered again (for example because its
+    # acknowledgement was lost), it must not publish the successor again.
+    stub_broker.enqueue(pipe.messages[0])
+    stub_broker.join(first.queue_name, timeout=5000)
+    stub_worker.join()
+
+    # Then the second stage only ran once and the duplicate is attributed
+    # to the original run.
+    assert runs == [1]
+    records = stub_broker.pipeline_journal.snapshot(pipeline_id=pipe.pipeline_id)
+    assert records[0]["superseded"] == 1
+    assert records[1]["state"] == "dispatched"
+
+
+def test_pipeline_failed_stage_does_not_advance(stub_broker, stub_worker):
+    @dramatiq.actor(max_retries=0)
+    def fail():
+        raise RuntimeError("boom")
+
+    @dramatiq.actor
+    def never():
+        pytest.fail("the successor of a failed stage must not run")
+
+    pipe = fail.message() | never.message()
+    pipe.run()
+    stub_broker.join(fail.queue_name, timeout=5000, fail_fast=False)
+    stub_worker.join()
+
+    records = stub_broker.pipeline_journal.snapshot(pipeline_id=pipe.pipeline_id)
+    assert records[0]["state"] == "failed"
+    assert records[0]["failed_at"] is not None
+    assert records[1]["started_at"] is None
+
+
+def test_pipeline_handoff_is_retried_when_enqueue_fails(stub_broker):
+    # Given a broker whose pipeline successor enqueue fails once
+    stub_worker = dramatiq.Worker(stub_broker, worker_timeout=50, worker_threads=2)
+    stub_worker.start()
+    fail_next = {"value": True}
+    enqueue = stub_broker.enqueue
+
+    def flaky_enqueue(message, *, delay=None):
+        if fail_next["value"] and message.actor_name == "second":
+            fail_next["value"] = False
+            raise RuntimeError("broker unavailable")
+        return enqueue(message, delay=delay)
+
+    results = []
+
+    @dramatiq.actor
+    def first():
+        return 7
+
+    @dramatiq.actor
+    def second(value):
+        results.append(value)
+
+    stub_broker.enqueue = flaky_enqueue
+    pipe = first.message() | second.message()
+
+    try:
+        pipe.run()
+        stub_broker.join(first.queue_name, timeout=5000)
+        stub_worker.join()
+
+        # Then the successor is published once the broker recovers.
+        assert results == [7]
+        records = stub_broker.pipeline_journal.snapshot(pipeline_id=pipe.pipeline_id)
+        assert records[0]["state"] == "dispatched"
+        assert records[0]["attempts"] >= 2
+    finally:
+        stub_broker.enqueue = enqueue
+        stub_worker.stop()
+
+
+def test_pipeline_handoff_journal_is_bounded():
+    from dramatiq.handoff import PipelineHandoffJournal, PipelineStageRecord
+
+    journal = PipelineHandoffJournal(max_records=8, max_pending_bytes=8192)
+    for index in range(1000):
+        record = PipelineStageRecord("p" * 32 + str(index), index)
+        journal._records[record.key] = record
+        journal._evict()
+
+    assert len(journal._records) <= 8
+    assert journal.approximate_size_bytes() <= journal._record_budget_bytes()
+
+    # The default budget keeps a full journal well below 8 MiB even when
+    # every stage record is retained.
+    default = PipelineHandoffJournal()
+    for index in range(default.max_records + 100):
+        record = PipelineStageRecord("p" * 32, index, actor_name="a" * 40, message_id="m" * 36)
+        record.state = "dispatched"
+        default._insert(record)
+        default._evict()
+
+    assert len(default._records) <= default.max_records
+    assert default.approximate_size_bytes() < 8 * 1024 * 1024
+
+
+def test_pipeline_can_be_rerun_after_a_fresh_run(stub_broker, stub_worker, result_backend):
+    # Given a result backend and an actor that records runs
+    stub_broker.add_middleware(Results(backend=result_backend))
+    runs = []
+
+    @dramatiq.actor(store_results=True)
+    def first():
+        return 1
+
+    @dramatiq.actor(store_results=True)
+    def second(value):
+        runs.append(value)
+
+    pipe = first.message() | second.message()
+
+    # When the same pipeline object is run twice
+    pipe.run()
+    stub_broker.join(first.queue_name, timeout=5000)
+    stub_worker.join()
+    first_run = pipe.pipeline_id
+
+    pipe.run()
+    stub_broker.join(first.queue_name, timeout=5000)
+    stub_worker.join()
+
+    # Then each run has its own id and both handoffs happen.
+    assert pipe.pipeline_id != first_run
+    assert runs == [1, 1]
+
+
+def test_pipeline_journal_reconstructs_each_handoff(stub_broker, stub_worker, result_backend):
+    # Given a three-stage pipeline
+    stub_broker.add_middleware(Results(backend=result_backend))
+
+    @dramatiq.actor(store_results=True)
+    def add_one(value):
+        return value + 1
+
+    pipe = add_one.message(0) | add_one.message() | add_one.message()
+    pipe.run()
+    stub_broker.join(add_one.queue_name, timeout=5000)
+    stub_worker.join()
+
+    # Then the journal for this run attributes every stage to the same
+    # pipeline and exposes real publish/start/dispatch times in order.
+    records = stub_broker.pipeline_journal.snapshot(pipeline_id=pipe.pipeline_id)
+    assert [record["stage"] for record in records] == [0, 1, 2]
+    assert all(record["pipeline_id"] == pipe.pipeline_id for record in records)
+    for previous, current in zip(records, records[1:]):
+        assert previous["successor_message_id"] == current["message_id"]
+        assert previous["dispatched_at"] <= current["enqueued_at"]
+        assert current["enqueued_at"] <= current["started_at"]
+    assert records[0]["started_at"] is not None
+    assert records[-1]["dispatched_at"] is None
+    assert records[-1]["state"] == "completed"
+
+
+def test_pipeline_late_delivery_stays_with_its_own_run(stub_broker, stub_worker):
+    # Given two runs of the same pipeline object
+    runs = []
+
+    @dramatiq.actor
+    def first(value):
+        return value
+
+    @dramatiq.actor
+    def second(value):
+        runs.append(value)
+
+    pipe = first.message(1) | second.message()
+    pipe.run()
+    first_run_id = pipe.pipeline_id
+    # Snapshot a copy now because a second run re-stamps the live message.
+    late_first = pipe.messages[0].copy()
+    stub_broker.join(first.queue_name, timeout=5000)
+    stub_worker.join()
+
+    pipe.run()
+    second_run_id = pipe.pipeline_id
+    stub_broker.join(first.queue_name, timeout=5000)
+    stub_worker.join()
+    assert runs == [1, 1]
+
+    # When the older run's first stage is delivered late
+    stub_broker.enqueue(late_first)
+    stub_broker.join(first.queue_name, timeout=5000)
+    stub_worker.join()
+
+    # Then it is attributed to the older run and does not advance the
+    # newer run a second time.
+    assert runs == [1, 1]
+    old_records = stub_broker.pipeline_journal.snapshot(pipeline_id=first_run_id)
+    assert old_records[0]["superseded"] == 1
+    new_records = stub_broker.pipeline_journal.snapshot(pipeline_id=second_run_id)
+    assert new_records[0]["superseded"] == 0
+
+
 def test_pipeline_respects_own_delay(stub_broker, stub_worker, result_backend):
     # Given a result backend
     # And a broker with the results middleware

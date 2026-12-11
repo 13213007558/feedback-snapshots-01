@@ -395,6 +395,7 @@ class RabbitmqBroker(Broker):
                     # https://www.rabbitmq.com/docs/publishers#unroutable
                     mandatory=self.confirm_delivery,
                 )
+                self._note_pipeline_enqueue(message, delay)
                 self.emit_after("enqueue", message, delay)
                 return message
 
