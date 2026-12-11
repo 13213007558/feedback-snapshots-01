@@ -1,5 +1,7 @@
 # Unreleased
 
+- Fix `Info.live_workers_count` and `Info.idle_workers_count` over-reporting capacity during a refork. Workers from a previous generation that are still draining an in-flight request, and workers that are exiting and no longer listening, are no longer counted as able to accept new connections. Each worker slot now records its generation, version and an exiting flag alongside its readiness, and stale records disappear once their deadline expires.
+
 # 0.19.0
 
 - Add `after_child_ready` hook.

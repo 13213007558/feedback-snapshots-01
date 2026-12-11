@@ -100,17 +100,30 @@ module Pitchfork
 
       def live_workers_count
         now = Pitchfork.time_now(true)
+        current_generation = SharedMemory.current_generation
+        current_version = SharedMemory.current_version
         (0...workers_count).count do |nr|
           state = SharedMemory.worker_state(nr)
-          state.ready? && state.deadline > now
+          state.ready? &&
+            !state.exiting? &&
+            state.generation == current_generation &&
+            state.version == current_version &&
+            state.deadline > now
         end
       end
 
       def idle_workers_count
         now = Pitchfork.time_now(true)
+        current_generation = SharedMemory.current_generation
+        current_version = SharedMemory.current_version
         (0...workers_count).count do |nr|
           state = SharedMemory.worker_state(nr)
-          !state.busy? && state.ready? && state.deadline > now
+          !state.busy? &&
+            state.ready? &&
+            !state.exiting? &&
+            state.generation == current_generation &&
+            state.version == current_version &&
+            state.deadline > now
         end
       end
 

@@ -37,8 +37,12 @@ module Pitchfork
       @spawned_at = Pitchfork.time_now
       if nr
         @state_drop = SharedMemory.worker_state(@nr)
+        @state_drop.generation = generation
+        @state_drop.version = version
       elsif service?
         @state_drop = SharedMemory.service_state
+        @state_drop.generation = generation
+        @state_drop.version = version
       else
         promoted!(nil)
       end
@@ -231,7 +235,7 @@ module Pitchfork
       # Do not care in the odd case the buffer is full, here.
       success = send_message_nonblock(Message::SoftKill.new(signum))
       if success && EXIT_SIGNALS.include?(sig)
-        @exiting = true
+        mark_exiting!
       end
       success
     end
@@ -277,6 +281,28 @@ module Pitchfork
       @state_drop.ready = bool
     end
 
+    def exiting?
+      @exiting || @state_drop.exiting?
+    end
+
+    # Called by the worker itself when it starts draining so that capacity
+    # metrics stop advertising it as able to accept new connections, even
+    # though it may still be transmitting an in-flight response.
+    def mark_exiting!
+      @exiting = true
+      @state_drop.exiting = true
+    end
+
+    def generation=(generation)
+      @generation = generation
+      @state_drop.generation = generation
+    end
+
+    def version=(version)
+      @version = version
+      @state_drop.version = version
+    end
+
     def busy?
       @state_drop.busy?
     end
@@ -317,6 +343,10 @@ module Pitchfork
 
     def reset_state!
       @state_drop.reset!
+      # Clearing a slot must not erase which generation/version owns it, otherwise
+      # a replacement worker could be miscounted during a rollout or hot restart.
+      @state_drop.generation = @generation
+      @state_drop.version = @version
     end
 
     def reaped!

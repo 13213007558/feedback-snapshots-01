@@ -1073,8 +1073,9 @@ module Pitchfork
       timeout_handler.finished
     end
 
-    def nuke_listeners!(readers)
+    def nuke_listeners!(readers, worker = nil)
       # only called from the worker, ordering is important here
+      worker&.mark_exiting!
       tmp = readers.dup
       readers.replace([false]) # ensure worker does not continue ASAP
       tmp.each { |io| io.close rescue nil } # break out of IO.select
@@ -1114,9 +1115,9 @@ module Pitchfork
       @listener_opts = @orig_app = nil
       readers = LISTENERS.for_worker(worker.nr)
       readers << worker
-      trap(:QUIT) { nuke_listeners!(readers) }
-      trap(:TERM) { nuke_listeners!(readers) }
-      trap(:INT) { nuke_listeners!(readers); exit!(0) }
+      trap(:QUIT) { nuke_listeners!(readers, worker) }
+      trap(:TERM) { nuke_listeners!(readers, worker) }
+      trap(:INT) { nuke_listeners!(readers, worker); exit!(0) }
       readers
     end
 
@@ -1125,9 +1126,9 @@ module Pitchfork
       Pitchfork.close_listeners # Don't appear as listening to incoming requests
       register_child_and_exit_if_shutting_down(service)
       readers = [service]
-      trap(:QUIT) { nuke_listeners!(readers) }
-      trap(:TERM) { nuke_listeners!(readers) }
-      trap(:INT) { nuke_listeners!(readers); exit!(0) }
+      trap(:QUIT) { nuke_listeners!(readers, service) }
+      trap(:TERM) { nuke_listeners!(readers, service) }
+      trap(:INT) { nuke_listeners!(readers, service); exit!(0) }
       readers
     end
 
@@ -1135,9 +1136,9 @@ module Pitchfork
       proc_name role: "(#{mold.version}.#{mold.generation}) mold", status: "init"
       run_callback!(after_mold_fork, "after_mold_fork", self, mold)
       readers = [mold]
-      trap(:QUIT) { nuke_listeners!(readers) }
-      trap(:TERM) { nuke_listeners!(readers) }
-      trap(:INT) { nuke_listeners!(readers); exit!(0) }
+      trap(:QUIT) { nuke_listeners!(readers, mold) }
+      trap(:TERM) { nuke_listeners!(readers, mold) }
+      trap(:INT) { nuke_listeners!(readers, mold); exit!(0) }
       readers
     end
 

@@ -81,6 +81,35 @@ module Pitchfork
       assert_equal now, worker.deadline
     end
 
+    def test_reset_state_preserves_generation_and_version
+      worker = Worker.new(3, generation: 2, version: 1)
+      worker.ready = true
+      worker.busy = true
+      worker.deadline = 123
+      worker.mark_exiting!
+
+      worker.reset_state!
+
+      state = SharedMemory.worker_state(3)
+      assert_equal 2, state.generation
+      assert_equal 1, state.version
+      refute state.ready?
+      refute state.busy?
+      refute state.exiting?
+      assert_equal 0, state.deadline
+    end
+
+    def test_mark_exiting_is_visible_in_shared_state
+      worker = Worker.new(1)
+      refute worker.exiting?
+      refute SharedMemory.worker_state(1).exiting?
+
+      worker.mark_exiting!
+
+      assert worker.exiting?
+      assert SharedMemory.worker_state(1).exiting?
+    end
+
     def test_dump_load
       worker = Worker.new(2, pid: 1234, generation: 1)
       worker.create_socketpair!

@@ -36,9 +36,26 @@ module Pitchfork
 
     READY_FLAG = 1 << 0
     BUSY_FLAG = 1 << 1
-    DEADLINE_SHIFT = 2
+    EXITING_FLAG = 1 << 2
 
-    FLAGS_MASK = 0x3
+    # The low bits hold the ready/busy/exiting flags. The generation and version
+    # identify which worker process currently owns a given slot, so a worker from
+    # a previous generation that is still draining a long request isn't mistaken
+    # for a worker able to accept new connections. Both are small monotonic
+    # counters (one increment per refork / hot restart), so a handful of bits is
+    # enough and leaves the high bits for the monotonic deadline used to detect
+    # dead workers.
+    FLAGS_BITS = 3
+
+    GENERATION_SHIFT = FLAGS_BITS
+    GENERATION_BITS = 4
+    GENERATION_MASK = (1 << GENERATION_BITS) - 1
+
+    VERSION_SHIFT = GENERATION_SHIFT + GENERATION_BITS
+    VERSION_BITS = 4
+    VERSION_MASK = (1 << VERSION_BITS) - 1
+
+    DEADLINE_SHIFT = VERSION_SHIFT + VERSION_BITS
 
     def current_generation
       PAGES[0][CURRENT_GENERATION_OFFSET]
@@ -108,9 +125,39 @@ module Pitchfork
         end
       end
 
+      def exiting?
+        (@field.value & EXITING_FLAG) == EXITING_FLAG
+      end
+
+      def exiting=(bool)
+        if bool
+          @field.value |= EXITING_FLAG
+        else
+          @field.value &= ~EXITING_FLAG
+        end
+      end
+
+      def generation
+        (@field.value >> GENERATION_SHIFT) & GENERATION_MASK
+      end
+
+      def generation=(generation)
+        @field.value = (@field.value & ~(GENERATION_MASK << GENERATION_SHIFT)) |
+          ((generation & GENERATION_MASK) << GENERATION_SHIFT)
+      end
+
+      def version
+        (@field.value >> VERSION_SHIFT) & VERSION_MASK
+      end
+
+      def version=(version)
+        @field.value = (@field.value & ~(VERSION_MASK << VERSION_SHIFT)) |
+          ((version & VERSION_MASK) << VERSION_SHIFT)
+      end
+
       def deadline=(deadline)
-        # Shift the value up and preserve the current ready bit.
-        @field.value = (deadline << DEADLINE_SHIFT) | (@field.value & FLAGS_MASK)
+        # Shift the value up and preserve the flags and identity fields.
+        @field.value = (deadline << DEADLINE_SHIFT) | (@field.value & ((1 << DEADLINE_SHIFT) - 1))
       end
 
       def deadline
