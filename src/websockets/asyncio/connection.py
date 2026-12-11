@@ -550,6 +550,17 @@ class Connection(asyncio.Protocol):
                     )
                 raise
 
+            except asyncio.CancelledError:
+                # We're half-way through a fragmented message and we can't
+                # complete it. This makes the connection unusable. Fail it
+                # explicitly because CancelledError isn't an Exception.
+                async with self.send_context():
+                    self.protocol.fail(
+                        CloseCode.INTERNAL_ERROR,
+                        "canceled fragmented message",
+                    )
+                raise
+
             finally:
                 self.send_in_progress.set_result(None)
                 self.send_in_progress = None
@@ -608,6 +619,17 @@ class Connection(asyncio.Protocol):
                     self.protocol.fail(
                         CloseCode.INTERNAL_ERROR,
                         "error in fragmented message",
+                    )
+                raise
+
+            except asyncio.CancelledError:
+                # We're half-way through a fragmented message and we can't
+                # complete it. This makes the connection unusable. Fail it
+                # explicitly because CancelledError isn't an Exception.
+                async with self.send_context():
+                    self.protocol.fail(
+                        CloseCode.INTERNAL_ERROR,
+                        "canceled fragmented message",
                     )
                 raise
 

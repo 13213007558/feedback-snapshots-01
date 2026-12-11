@@ -17,13 +17,13 @@ from websockets.exceptions import (
     TooManyFragments,
 )
 from websockets.frames import BINARY, CLOSE, CONT, PING, PONG, TEXT, CloseCode, Frame
-from websockets.protocol import CLIENT, CLOSED, OPEN, SERVER, Protocol
+from websockets.protocol import CLIENT, CLOSED, CLOSING, OPEN, SERVER, Protocol
 from websockets.trio.connection import *
 from websockets.trio.connection import broadcast
 
 from ..protocol import RecordingProtocol
 from ..utils import MS, LoggingTestCase, alist, assertDurationAtLeast
-from .connection import InterceptingConnection
+from .connection import InterceptingConnection, InterceptingStream
 from .test_messages import few_fragments
 from .utils import IsolatedTrioTestCase
 
@@ -616,6 +616,58 @@ class ClientConnectionTests(LoggingTestCase, IsolatedTrioTestCase):
 
     # test_send_while_send_blocked and test_send_while_send_async_blocked aren't
     # implemented because I don't know how to simulate backpressure on writes.
+
+    async def test_send_iterable_cancellation_fails_connection(self):
+        """Canceling a fragmented send fails the connection."""
+        # A regular iterator only yields to the event loop while sending, so
+        # block the second write to make the send task wait in send_all().
+        original_stream = self.connection.stream
+        sends = 0
+
+        class SlowStream(InterceptingStream):
+            async def send_all(self, data):
+                nonlocal sends
+                sends += 1
+                if sends > 1:
+                    await trio.Event().wait()
+                await original_stream.send_all(data)
+
+        self.connection.stream = SlowStream(original_stream)
+        try:
+            async with trio.open_nursery() as nursery:
+                nursery.start_soon(self.connection.send, ["⏳", "⌛️"])
+                await trio.testing.wait_all_tasks_blocked()
+                await self.assertFrameSent(
+                    Frame(TEXT, "⏳".encode(), fin=False),
+                )
+                nursery.cancel_scope.cancel()
+        finally:
+            self.connection.stream = original_stream
+
+        # The half-sent fragmented message makes the connection unusable.
+        self.assertIsNone(self.connection.send_in_progress)
+        self.assertEqual(self.connection.state, CLOSING)
+        await self.connection.aclose()
+
+    async def test_send_async_iterable_cancellation_fails_connection(self):
+        """Canceling a fragmented async send fails the connection."""
+
+        async def fragments():
+            yield "⏳"
+            await trio.Event().wait()
+
+        async with trio.open_nursery() as nursery:
+            nursery.start_soon(self.connection.send, fragments())
+            await trio.testing.wait_all_tasks_blocked()
+            await self.assertFrameSent(
+                Frame(TEXT, "⏳".encode(), fin=False),
+            )
+            nursery.cancel_scope.cancel()
+
+        # The half-sent fragmented message makes the connection unusable.
+        self.assertIsNone(self.connection.send_in_progress)
+        self.assertEqual(self.connection.state, CLOSING)
+        await self.connection.aclose()
 
     async def test_send_empty_iterable(self):
         """send does nothing when called with an empty iterable."""

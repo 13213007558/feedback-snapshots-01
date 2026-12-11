@@ -686,6 +686,47 @@ class ClientConnectionTests(LoggingTestCase, unittest.IsolatedAsyncioTestCase):
             ]
         )
 
+    async def test_send_iterable_cancellation_fails_connection(self):
+        """Canceling a fragmented send fails the connection."""
+        # A regular iterator only yields to the event loop in drain(), so
+        # pause writing to make the second fragment block there.
+        self.connection.pause_writing()
+
+        send_task = asyncio.create_task(self.connection.send(["⏳", "⌛️"]))
+        await asyncio.sleep(0)  # let the event loop start the task
+        await self.assertFrameSent(
+            Frame(TEXT, "⏳".encode(), fin=False),
+        )
+
+        send_task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await send_task
+
+        # The half-sent fragmented message makes the connection unusable.
+        self.assertIsNone(self.connection.send_in_progress)
+        self.assertEqual(self.connection.state, CLOSED)
+
+    async def test_send_async_iterable_cancellation_fails_connection(self):
+        """Canceling a fragmented async send fails the connection."""
+
+        async def fragments():
+            yield "⏳"
+            await asyncio.Event().wait()
+
+        send_task = asyncio.create_task(self.connection.send(fragments()))
+        await asyncio.sleep(0)  # let the event loop start the task
+        await self.assertFrameSent(
+            Frame(TEXT, "⏳".encode(), fin=False),
+        )
+
+        send_task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await send_task
+
+        # The half-sent fragmented message makes the connection unusable.
+        self.assertIsNone(self.connection.send_in_progress)
+        self.assertEqual(self.connection.state, CLOSED)
+
     async def test_send_empty_iterable(self):
         """send does nothing when called with an empty iterable."""
         await self.connection.send([])

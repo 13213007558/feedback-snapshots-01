@@ -566,6 +566,17 @@ class Connection(trio.abc.AsyncResource):
                     )
                 raise
 
+            except trio.Cancelled:
+                # We're half-way through a fragmented message and we can't
+                # complete it. This makes the connection unusable. Fail it
+                # explicitly because trio.Cancelled isn't an Exception.
+                async with self.send_context():
+                    self.protocol.fail(
+                        CloseCode.INTERNAL_ERROR,
+                        "canceled fragmented message",
+                    )
+                raise  # pragma: no cover
+
             finally:
                 self.send_in_progress.set()
                 self.send_in_progress = None
@@ -626,6 +637,17 @@ class Connection(trio.abc.AsyncResource):
                         "error in fragmented message",
                     )
                 raise
+
+            except trio.Cancelled:
+                # We're half-way through a fragmented message and we can't
+                # complete it. This makes the connection unusable. Fail it
+                # explicitly because trio.Cancelled isn't an Exception.
+                async with self.send_context():
+                    self.protocol.fail(
+                        CloseCode.INTERNAL_ERROR,
+                        "canceled fragmented message",
+                    )
+                raise  # pragma: no cover
 
             finally:
                 self.send_in_progress.set()

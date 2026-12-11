@@ -60,11 +60,25 @@ Backwards-incompatible changes
 
     .. _idna: https://pypi.org/project/idna/
 
+New features
+............
+
+* Added the :attr:`~asyncio.server.Server.compression` attribute to the
+  :class:`~asyncio.server.Server` class — and to the equivalent classes in the
+  threading and Trio integrations — to toggle compression for connections that
+  perform their opening handshake afterwards. Connections that already
+  completed their opening handshake keep the compression negotiated with them.
+
 Bug fixes
 .........
 
 * Fixed a regression in 17.3 where :meth:`~sync.connection.Connection.close` in
   the sync implementation could hang on Linux.
+
+* In the asyncio and Trio integrations, canceling
+  :meth:`~asyncio.connection.Connection.send` while it is sending a fragmented
+  message now fails the connection instead of leaving it half-open, where it
+  still appeared writable while no further message could be sent.
 
 .. _17.4:
 

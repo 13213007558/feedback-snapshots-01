@@ -30,6 +30,8 @@ Running a server
 
     .. autoattribute:: connections
 
+    .. autoproperty:: compression
+
     .. automethod:: serve_forever
 
     .. automethod:: shutdown

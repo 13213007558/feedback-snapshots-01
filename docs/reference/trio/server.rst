@@ -46,6 +46,8 @@ Running a server
 
     .. autoattribute:: connections
 
+    .. autoproperty:: compression
+
     .. automethod:: aclose
 
     .. autoattribute:: listeners

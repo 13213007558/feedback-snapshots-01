@@ -60,6 +60,29 @@ explicitly with :class:`ClientPerMessageDeflateFactory` or
 The Window Bits and Memory Level values in these examples reduce memory usage
 at the expense of compression rate.
 
+Toggling compression while a server is running
+-----------------------------------------------
+
+.. currentmodule:: websockets.asyncio.server
+
+If the server becomes busy and you want to turn compression off temporarily to
+reduce memory usage without restarting the process, set the
+:attr:`~Server.compression` attribute of the server to :obj:`None`::
+
+    server.compression = None
+
+This disables compression for connections that perform their opening handshake
+afterwards. Connections that already completed their opening handshake keep the
+compression that was negotiated with them, so a fragmented message in flight
+when the setting changes is still compressed consistently.
+
+Set the attribute back to ``"deflate"`` to re-enable compression for new
+connections::
+
+    server.compression = "deflate"
+
+The same attribute is available on the threading and Trio server classes.
+
 Compression parameters
 ----------------------
 

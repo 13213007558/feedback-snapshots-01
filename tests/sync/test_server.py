@@ -142,6 +142,59 @@ class ServerTests(EvalShellMixin, LoggingTestCase, unittest.TestCase):
             with connect(get_uri(server)) as client:
                 self.assertEval(client, "ws.protocol.extensions", "[]")
 
+    def test_toggle_compression_off_for_new_connections(self):
+        """Disabling compression only affects new connections."""
+        with run_server() as server:
+            with connect(get_uri(server)) as old_client:
+                self.assertEval(
+                    old_client,
+                    "[type(ext).__name__ for ext in ws.protocol.extensions]",
+                    "['PerMessageDeflate']",
+                )
+
+                server.compression = None
+                self.assertIsNone(server.compression)
+
+                with connect(get_uri(server)) as new_client:
+                    self.assertEval(
+                        new_client,
+                        "ws.protocol.extensions",
+                        "[]",
+                    )
+
+                self.assertEval(
+                    old_client,
+                    "[type(ext).__name__ for ext in ws.protocol.extensions]",
+                    "['PerMessageDeflate']",
+                )
+
+    def test_toggle_compression_back_on(self):
+        """Re-enabling compression makes new connections negotiate it again."""
+        with run_server(compression=None) as server:
+            with connect(get_uri(server)) as old_client:
+                self.assertEval(old_client, "ws.protocol.extensions", "[]")
+
+                server.compression = "deflate"
+
+                with connect(get_uri(server)) as new_client:
+                    self.assertEval(
+                        new_client,
+                        "[type(ext).__name__ for ext in ws.protocol.extensions]",
+                        "['PerMessageDeflate']",
+                    )
+
+                self.assertEval(old_client, "ws.protocol.extensions", "[]")
+
+    def test_toggle_compression_rejects_unsupported_value(self):
+        """Server rejects unsupported values when toggling compression."""
+        with run_server() as server:
+            with self.assertRaises(ValueError) as raised:
+                server.compression = False
+            self.assertEqual(
+                str(raised.exception),
+                "unsupported compression: False",
+            )
+
     def test_process_request_returns_none(self):
         """Server runs process_request and continues the handshake."""
 

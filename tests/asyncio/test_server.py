@@ -139,6 +139,60 @@ class ServerTests(EvalShellMixin, LoggingTestCase, unittest.IsolatedAsyncioTestC
             async with connect(get_uri(server)) as client:
                 await self.assertEval(client, "ws.protocol.extensions", "[]")
 
+    async def test_toggle_compression_off_for_new_connections(self):
+        """Disabling compression only affects new connections."""
+        async with serve(*args) as server:
+            async with connect(get_uri(server)) as old_client:
+                await self.assertEval(
+                    old_client,
+                    "[type(ext).__name__ for ext in ws.protocol.extensions]",
+                    "['PerMessageDeflate']",
+                )
+
+                server.compression = None
+                self.assertIsNone(server.compression)
+
+                async with connect(get_uri(server)) as new_client:
+                    await self.assertEval(
+                        new_client,
+                        "ws.protocol.extensions",
+                        "[]",
+                    )
+
+                # The old connection keeps the negotiated compression.
+                await self.assertEval(
+                    old_client,
+                    "[type(ext).__name__ for ext in ws.protocol.extensions]",
+                    "['PerMessageDeflate']",
+                )
+
+    async def test_toggle_compression_back_on(self):
+        """Re-enabling compression makes new connections negotiate it again."""
+        async with serve(*args, compression=None) as server:
+            async with connect(get_uri(server)) as old_client:
+                await self.assertEval(old_client, "ws.protocol.extensions", "[]")
+
+                server.compression = "deflate"
+
+                async with connect(get_uri(server)) as new_client:
+                    await self.assertEval(
+                        new_client,
+                        "[type(ext).__name__ for ext in ws.protocol.extensions]",
+                        "['PerMessageDeflate']",
+                    )
+
+                await self.assertEval(old_client, "ws.protocol.extensions", "[]")
+
+    async def test_toggle_compression_rejects_unsupported_value(self):
+        """Server rejects unsupported values when toggling compression."""
+        async with serve(*args) as server:
+            with self.assertRaises(ValueError) as raised:
+                server.compression = False
+            self.assertEqual(
+                str(raised.exception),
+                "unsupported compression: False",
+            )
+
     async def test_process_request_returns_none(self):
         """Server runs process_request and continues the handshake."""
 

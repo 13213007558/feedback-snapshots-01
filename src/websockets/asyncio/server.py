@@ -260,6 +260,10 @@ class Server:
             logger = logging.getLogger("websockets.server")
         self.logger = logger
 
+        # Compression negotiated with new connections. The compression property
+        # validates values and stores them in self._compression.
+        self.compression = "deflate"
+
         # Keep track of active connections and connection handler tasks.
         self.all_connections: set[ServerConnection] = set()
         self.handler_tasks: set[asyncio.Task[None]] = set()
@@ -286,6 +290,28 @@ class Server:
             for connection in self.all_connections
             if connection.protocol.state is OPEN
         }
+
+    @property
+    def compression(self) -> str | None:
+        """
+        Compression negotiated with new connections.
+
+        This is the value of the ``compression`` argument passed to
+        :func:`serve`, unless it was changed after the server started.
+
+        Set this attribute to :obj:`None` to disable compression for
+        connections that perform their opening handshake afterwards, or to
+        ``"deflate"`` to re-enable it. Connections that already completed
+        their opening handshake keep the compression negotiated with them.
+
+        """
+        return self._compression
+
+    @compression.setter
+    def compression(self, compression: str | None) -> None:
+        if compression is not None and compression != "deflate":
+            raise ValueError(f"unsupported compression: {compression}")
+        self._compression = compression
 
     def close(
         self,
@@ -605,6 +631,9 @@ def serve(
         compression: The "permessage-deflate" extension is enabled by default.
             Set ``compression`` to :obj:`None` to disable it. See the
             :doc:`compression guide <../../topics/compression>` for details.
+            You may also toggle compression while the server is running by
+            setting the :attr:`~Server.compression` attribute; the change only
+            affects connections that perform their opening handshake afterwards.
         process_request: Intercept the request during the opening handshake.
             Return an HTTP response to force the response or :obj:`None` to
             continue normally. When you force an HTTP 101 Continue response, the
@@ -666,9 +695,7 @@ def serve(
     if subprotocols is not None:
         validate_subprotocols(subprotocols)
 
-    if compression == "deflate":
-        extensions = enable_server_permessage_deflate(extensions)
-    elif compression is not None:
+    if compression is not None and compression != "deflate":
         raise ValueError(f"unsupported compression: {compression}")
 
     if create_connection is None:
@@ -711,9 +738,14 @@ def serve(
                 return select_subprotocol(connection, subprotocols)
 
         # This is a protocol in the Sans-I/O implementation of websockets.
+        # Resolve extensions at each new connection so that toggling
+        # server.compression affects only connections that negotiate it now.
+        connection_extensions = extensions
+        if server.compression == "deflate":
+            connection_extensions = enable_server_permessage_deflate(extensions)
         protocol = ServerProtocol(
             origins=origins,
-            extensions=extensions,
+            extensions=connection_extensions,
             subprotocols=subprotocols,
             select_subprotocol=protocol_select_subprotocol,
             max_size=max_size,
@@ -776,6 +808,7 @@ def serve(
     # The server variable is captured by the closure of conn_handler() and
     # protocol_factory().
     server = Server(create_server, protocol_handler, logger)
+    server.compression = compression
     return server
 
 
