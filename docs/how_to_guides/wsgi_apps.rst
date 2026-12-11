@@ -39,3 +39,22 @@ When using middleware the ``AsyncioWSGIMiddleware`` and
 .. code-block:: python
 
     app = AsyncioWSGIMiddleware(wsgi_app, max_body_size=20)  # Bytes
+
+
+Response delivery and cancellation
+----------------------------------
+
+WSGI applications run on a worker thread, but their response is written
+on the server's event loop. The two sides are joined by a small bounded
+queue, so a client that stops reading parks one worker and a fixed
+amount of buffered response instead of accumulating callbacks. When the
+client disconnects the worker is told to stop, the WSGI iterable is
+closed, and the request leaves no background task behind.
+
+Each body chunk carries the byte offset at which it was produced. The
+wrapper only forwards bytes beyond the prefix the transport has already
+accepted, so a resumed or retried delivery never repeats bytes the
+client has seen. The delivery state of the most recent request is
+exposed as ``WSGIWrapper.last_state`` (with ``received``, ``delivered``
+and a monotonic ``last_transfer`` sequence) to make gaps or repeats
+visible to in-process probes.

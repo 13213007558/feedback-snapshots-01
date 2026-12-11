@@ -7,7 +7,7 @@ import h11
 import pytest
 import wsproto
 
-from hypercorn.app_wrappers import ASGIWrapper
+from hypercorn.app_wrappers import ASGIWrapper, WSGIWrapper
 from hypercorn.asyncio.tcp_server import TCPServer
 from hypercorn.asyncio.worker_context import WorkerContext
 from hypercorn.config import Config
@@ -237,3 +237,73 @@ async def test_http2_websocket() -> None:
     await server.reader.send(h2_client.data_to_send())  # type: ignore
     server.reader.close()  # type: ignore
     await task
+
+
+def _report_app(chunks: int = 32, size: int = 8192):
+    def app(environ, start_response):
+        start_response(
+            "200 OK",
+            [
+                ("Content-Type", "application/octet-stream"),
+                ("Content-Length", str(chunks * size)),
+            ],
+        )
+        return (bytes([index % 251]) * size for index in range(chunks))
+
+    return app
+
+
+@pytest.mark.asyncio
+async def test_wsgi_slow_download_over_tcp_is_exactly_once() -> None:
+    event_loop = asyncio.get_running_loop()
+    server = TCPServer(
+        WSGIWrapper(_report_app(), 2**16),
+        event_loop,
+        Config(),
+        WorkerContext(None),
+        {},
+        MemoryReader(),  # type: ignore
+        MemoryWriter(),  # type: ignore
+    )
+    task = event_loop.create_task(server.run())
+    client = h11.Connection(h11.CLIENT)
+    await server.reader.send(  # type: ignore
+        client.send(
+            h11.Request(
+                method="GET",
+                target="/",
+                headers=[(b"host", b"hypercorn"), (b"connection", b"close")],
+            )
+        )
+    )
+    seen = bytearray()
+
+    while True:
+        try:
+            event = client.next_event()
+        except h11.NEED_DATA:
+            event = h11.NEED_DATA
+        if event == h11.NEED_DATA:
+            data = await server.writer.receive()  # type: ignore
+            client.receive_data(data)
+            continue
+        if isinstance(event, h11.Data):
+            seen.extend(event.data)
+            break
+    # Stop reading for a moment: the request must not accumulate responses.
+    await asyncio.sleep(0.1)
+    while True:
+        event = client.next_event()
+        if event == h11.NEED_DATA:
+            data = await server.writer.receive()  # type: ignore
+            if data == b"":
+                break
+            client.receive_data(data)
+        elif isinstance(event, h11.EndOfMessage):
+            break
+        elif isinstance(event, h11.Data):
+            seen.extend(event.data)
+    assert bytes(seen) == b"".join(bytes([index % 251]) * 8192 for index in range(32))
+    server.reader.close()  # type: ignore
+    await task
+    assert WSGIWrapper.active_workers == 0
