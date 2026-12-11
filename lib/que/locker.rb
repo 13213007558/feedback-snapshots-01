@@ -62,7 +62,9 @@ module Que
       maximum_buffer_size: DEFAULT_MAXIMUM_BUFFER_SIZE,
       worker_priorities:   DEFAULT_WORKER_PRIORITIES,
       on_worker_start:     nil,
-      pidfile:             nil
+      pidfile:             nil,
+      claim_versions:      nil,
+      takeover_versions:   []
     )
 
       # Sanity-check all our arguments, since some users may instantiate Locker
@@ -101,6 +103,8 @@ module Que
           wait_period:         wait_period,
           maximum_buffer_size: maximum_buffer_size,
           worker_priorities:   worker_priorities,
+          claim_versions:      claim_versions,
+          takeover_versions:   takeover_versions,
         }
       end
 
@@ -122,6 +126,11 @@ module Que
       end
 
       @wait_period = wait_period.to_f / 1000 # Milliseconds to seconds.
+
+      # Version contract for the pollers. nil keeps the process-wide default
+      # (strictly this build's native job schema version).
+      @claim_versions   = claim_versions
+      @takeover_versions = takeover_versions
 
       @workers =
         worker_priorities.map do |priority|
@@ -204,9 +213,11 @@ module Que
               if poll
                 @queues.map do |queue_name, interval|
                   Poller.new(
-                    connection:    @connection,
-                    queue:         queue_name,
-                    poll_interval: interval,
+                    connection:         @connection,
+                    queue:              queue_name,
+                    poll_interval:      interval,
+                    claimable_versions: @claim_versions,
+                    takeover_versions:   @takeover_versions,
                   )
                 end
               end

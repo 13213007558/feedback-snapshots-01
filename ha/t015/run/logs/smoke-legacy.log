@@ -1,0 +1,3 @@
+[smoke-legacy] starting lib=/work/ha/t015/legacy_lib native_schema=1 claim=default takeover=[] workers=[10, nil] listen=true
+[smoke-legacy] stopping gracefully
+[smoke-legacy] stopped

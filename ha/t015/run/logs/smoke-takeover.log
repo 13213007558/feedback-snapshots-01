@@ -1,0 +1,3 @@
+[smoke-takeover] starting lib=/work/lib native_schema=2 claim=[1, 2] takeover=[1] workers=[10, nil] listen=true
+[smoke-takeover] stopping gracefully
+[smoke-takeover] stopped

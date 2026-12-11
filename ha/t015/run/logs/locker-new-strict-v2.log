@@ -1,0 +1,3 @@
+[new-strict-v2] starting lib=/work/lib native_schema=2 claim=default takeover=[] workers=[10, 30, nil, nil] listen=true
+[new-strict-v2] stopping gracefully
+[new-strict-v2] stopped

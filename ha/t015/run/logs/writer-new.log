@@ -1,0 +1,5 @@
+[writer-new] Que 2.4.1 native_schema=2 -> 10.4.2.3:5432/lab
+[writer-new] 50 committed (errors=0)
+[writer-new] 100 committed (errors=0)
+[writer-new] 150 committed (errors=0)
+[writer-new] done seq=151 errors=0

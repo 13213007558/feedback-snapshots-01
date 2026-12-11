@@ -1,0 +1,363 @@
+{
+  "started_at": "2026-12-11T20:40:52.093436Z",
+  "old_host": "10.4.3.2",
+  "new_host": "10.4.3.3",
+  "phases": {
+    "A_incident": {
+      "backlog": {
+        "1": 24,
+        "2": 71
+      },
+      "locker_versions": [],
+      "seed_outputs": 0,
+      "seed_active": 24,
+      "predicate_overlap_size": 24
+    },
+    "A2_not_ready": {
+      "attempts": 0,
+      "outputs_while_closed": 0
+    }
+  },
+  "health": {
+    "baseline": {
+      "count": 150,
+      "failures": 0,
+      "p50": 0.31,
+      "p95": 0.593,
+      "p99": 0.964,
+      "max": 1.742
+    },
+    "load": {
+      "count": 3017,
+      "failures": 0,
+      "p50": 0.706,
+      "p95": 2.283,
+      "p99": 4.843,
+      "max": 18.703
+    },
+    "p95_delta_ms": 1.69
+  },
+  "writers": {
+    "old": {
+      "committed": 643,
+      "ok": 643,
+      "failed": 0,
+      "versions": {
+        "1": 643
+      }
+    },
+    "new": {
+      "committed": 643,
+      "ok": 643,
+      "failed": 0,
+      "versions": {
+        "2": 643
+      }
+    },
+    "mix": {
+      "committed": 802,
+      "ok": 802,
+      "failed": 0,
+      "versions": {
+        "1": 401,
+        "2": 401
+      }
+    }
+  },
+  "batches": {
+    "seed": {
+      "size": 24,
+      "version": 1,
+      "db": "NEW",
+      "keys": 0,
+      "max_exec": 0,
+      "total_exec": 0,
+      "versions": []
+    },
+    "rb-old": {
+      "size": 12,
+      "version": 1,
+      "db": "NEW"
+    },
+    "rb-take": {
+      "size": 12,
+      "version": 1,
+      "db": "NEW"
+    },
+    "rb-over": {
+      "size": 16,
+      "version": 1,
+      "db": "NEW",
+      "overlap": true
+    }
+  },
+  "final": {
+    "OLD": {
+      "que_jobs_total": 1044,
+      "active": 1044,
+      "finished": 0,
+      "output_scopes": [],
+      "duplicate_output_keys": 0
+    },
+    "NEW": {
+      "que_jobs_total": 1108,
+      "active": 0,
+      "finished": 1108,
+      "output_scopes": [
+        {
+          "scope": "health:new",
+          "keys": 1044,
+          "max_exec": 1
+        },
+        {
+          "scope": "rb-old",
+          "keys": 12,
+          "max_exec": 1
+        },
+        {
+          "scope": "rb-over",
+          "keys": 16,
+          "max_exec": 1
+        },
+        {
+          "scope": "rb-take",
+          "keys": 12,
+          "max_exec": 1
+        },
+        {
+          "scope": "seed",
+          "keys": 24,
+          "max_exec": 1
+        }
+      ],
+      "duplicate_output_keys": 0
+    }
+  },
+  "CHILDREN": [
+    {
+      "label": "writer-old",
+      "pid": 34,
+      "started_at_s": 0.46,
+      "exit": 0
+    },
+    {
+      "label": "writer-new",
+      "pid": 35,
+      "started_at_s": 0.46,
+      "exit": 0
+    },
+    {
+      "label": "writer-mix",
+      "pid": 36,
+      "started_at_s": 0.46,
+      "exit": 0
+    },
+    {
+      "label": "locker-old-v1",
+      "pid": 38,
+      "started_at_s": 0.46,
+      "exit": 1
+    },
+    {
+      "label": "locker-new-strict-v2",
+      "pid": 40,
+      "started_at_s": 0.46,
+      "exit": 1
+    },
+    {
+      "label": "locker-new-legacy-v1",
+      "pid": 52,
+      "started_at_s": 11.49,
+      "exit": 1
+    },
+    {
+      "label": "locker-new-takeover",
+      "pid": 54,
+      "started_at_s": 146.72,
+      "exit": 0
+    },
+    {
+      "label": "locker-new-legacy-v1-restart",
+      "pid": 67,
+      "started_at_s": 148.93,
+      "exit": 1
+    }
+  ],
+  "finished_at": "2026-12-11T20:43:36.107557Z",
+  "verdict": "FAIL",
+  "CHECKS": [
+    {
+      "name": "C2a 早先 v1 组在严格 v2 目标上无人领取（总数正确但组饿死）",
+      "ok": false,
+      "at_s": 11.49,
+      "detail": {
+        "seed_outputs": 0,
+        "seed_active": 24,
+        "backlog": {
+          "1": 24,
+          "2": 71
+        },
+        "locker_versions": []
+      }
+    },
+    {
+      "name": "诊断 朴素放宽谓词使同一批同时被旧(=1)与新(IN(1,2))视为可领",
+      "ok": true,
+      "at_s": 11.49,
+      "detail": {
+        "old_strict": 24,
+        "naive_wide": 95,
+        "overlap": 24
+      }
+    },
+    {
+      "name": "C4 处理者未就绪时被实际调用并重试，但不产生任何成功回执",
+      "ok": false,
+      "at_s": 21.49,
+      "detail": {
+        "attempts": 0,
+        "outputs": 0
+      }
+    },
+    {
+      "name": "C2/C3 合规 v1 旧工作由旧代 locker 恰好各完成一次（24/24，无重复）",
+      "ok": false,
+      "at_s": 101.57,
+      "detail": {
+        "keys": 0,
+        "max_exec": 0,
+        "total_exec": 0,
+        "versions": [],
+        "rows_finished": false,
+        "early_receipts": 0
+      }
+    },
+    {
+      "name": "C3 回退批次由旧版本按自己的标志自然结束",
+      "ok": false,
+      "at_s": 146.71,
+      "detail": {
+        "keys": 0,
+        "max_exec": 0,
+        "total_exec": 0,
+        "versions": []
+      }
+    },
+    {
+      "name": "C2 接管路径：新代领取 v1 行时原子改盖为有效版本 2，且每件一次",
+      "ok": true,
+      "at_s": 148.93,
+      "detail": {
+        "keys": 12,
+        "max_exec": 1,
+        "total_exec": 12,
+        "versions": [
+          2
+        ],
+        "final_flags": {
+          "2": 12
+        }
+      }
+    },
+    {
+      "name": "C6 双版本重叠窗口：同一批只产生唯一产物，exec_count 全为 1",
+      "ok": true,
+      "at_s": 151.15,
+      "detail": {
+        "keys": 16,
+        "max_exec": 1,
+        "total_exec": 16,
+        "versions": [
+          2
+        ]
+      }
+    },
+    {
+      "name": "C1 三路独立生产者持续提交两个独立数据库且零提交错误",
+      "ok": true,
+      "at_s": 163.99,
+      "detail": {
+        "old": {
+          "committed": 643,
+          "ok": 643,
+          "failed": 0,
+          "versions": {
+            "1": 643
+          }
+        },
+        "new": {
+          "committed": 643,
+          "ok": 643,
+          "failed": 0,
+          "versions": {
+            "2": 643
+          }
+        },
+        "mix": {
+          "committed": 802,
+          "ok": 802,
+          "failed": 0,
+          "versions": {
+            "1": 401,
+            "2": 401
+          }
+        }
+      }
+    },
+    {
+      "name": "C5 健康短写 P95 涨幅 < 60 ms 且零失败",
+      "ok": true,
+      "at_s": 163.99,
+      "detail": {
+        "baseline": {
+          "count": 150,
+          "failures": 0,
+          "p50": 0.31,
+          "p95": 0.593,
+          "p99": 0.964,
+          "max": 1.742
+        },
+        "load": {
+          "count": 3017,
+          "failures": 0,
+          "p50": 0.706,
+          "p95": 2.283,
+          "p99": 4.843,
+          "max": 18.703
+        },
+        "p95_delta_ms": 1.69
+      }
+    },
+    {
+      "name": "进程角色全部干净退出（writer/locker 平滑停止）",
+      "ok": false,
+      "at_s": 164.01,
+      "detail": [
+        {
+          "label": "locker-old-v1",
+          "pid": 38,
+          "started_at_s": 0.46,
+          "exit": 1
+        },
+        {
+          "label": "locker-new-strict-v2",
+          "pid": 40,
+          "started_at_s": 0.46,
+          "exit": 1
+        },
+        {
+          "label": "locker-new-legacy-v1",
+          "pid": 52,
+          "started_at_s": 11.49,
+          "exit": 1
+        },
+        {
+          "label": "locker-new-legacy-v1-restart",
+          "pid": 67,
+          "started_at_s": 148.93,
+          "exit": 1
+        }
+      ]
+    }
+  ]
+}

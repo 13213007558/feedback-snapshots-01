@@ -68,7 +68,7 @@ module Que
             SELECT j
             FROM public.que_jobs AS j
             WHERE queue = $1::text
-              AND job_schema_version = #{Que.job_schema_version}
+              AND job_schema_version = ANY($4::integer[])
               AND NOT id = ANY($2::bigint[])
               AND priority <= pg_temp.que_highest_remaining_priority($3::jsonb)
               AND run_at <= now()
@@ -89,7 +89,7 @@ module Que
                   SELECT j
                   FROM public.que_jobs AS j
                   WHERE queue = $1::text
-                    AND job_schema_version = #{Que.job_schema_version}
+                    AND job_schema_version = ANY($4::integer[])
                     AND NOT id = ANY($2::bigint[])
                     AND priority <= pg_temp.que_highest_remaining_priority(jobs.remaining_priorities)
                     AND run_at <= now()
@@ -112,17 +112,35 @@ module Que
         WHERE locked
       }
 
+    # Atomic row-version takeover for legacy backlog claimed by a newer
+    # generation. Runs on the poller connection while the poll CTE's advisory
+    # lock is still held, so no other locker in the database can claim the same
+    # rows concurrently. Re-stamping the effective flag makes the legacy
+    # generation's strict predicate stop matching these rows, closing the
+    # rollback overlap where one batch was eligible to both versions.
+    SQL[:takeover_job_schema_version] =
+      %{
+        UPDATE public.que_jobs
+        SET job_schema_version = $2::integer
+        WHERE id = ANY($1::bigint[])
+          AND job_schema_version = ANY($3::integer[])
+      }
+
     attr_reader \
       :connection,
       :queue,
       :poll_interval,
       :last_polled_at,
-      :last_poll_satisfied
+      :last_poll_satisfied,
+      :claimable_versions,
+      :takeover_versions
 
     def initialize(
       connection:,
       queue:,
-      poll_interval:
+      poll_interval:,
+      claimable_versions: nil,
+      takeover_versions: []
     )
       @connection          = connection
       @queue               = queue
@@ -130,11 +148,28 @@ module Que
       @last_polled_at      = nil
       @last_poll_satisfied = nil
 
+      # The versions this poller's claim predicate matches. Defaults to the
+      # process-wide contract (normally just this build's native version), so
+      # the historical strict same-version behavior is preserved.
+      @claimable_versions =
+        Array(claimable_versions || Que.claimable_job_schema_versions)
+          .map { |version| Integer(version) }.uniq.sort
+
+      # Legacy versions whose claimed rows are re-stamped to the native version
+      # at claim time (the controlled takeover path).
+      @takeover_versions =
+        Array(takeover_versions).map { |version| Integer(version) } &
+        @claimable_versions
+
+      @current_schema_version = Que.job_schema_version.to_i
+
       Que.internal_log :poller_instantiate, self do
         {
           backend_pid:   connection.backend_pid,
           queue:         queue,
           poll_interval: poll_interval,
+          claimable_versions: @claimable_versions,
+          takeover_versions: @takeover_versions,
         }
       end
     end
@@ -153,8 +188,11 @@ module Que
             @queue,
             "{#{held_locks.to_a.join(',')}}",
             JSON.dump(priorities),
+            "{#{@claimable_versions.join(',')}}",
           ]
         )
+
+      takeover_legacy_versions!(jobs)
 
       @last_polled_at      = Time.now
       @last_poll_satisfied = poll_satisfied?(priorities, jobs)
@@ -265,6 +303,42 @@ module Que
     end
 
     private
+
+    def takeover_legacy_versions!(jobs)
+      return if @takeover_versions.empty? || jobs.empty?
+
+      legacy_jobs = jobs.select do |job|
+        @takeover_versions.include?(job.fetch(:job_schema_version))
+      end
+      return if legacy_jobs.empty?
+
+      legacy_ids = legacy_jobs.map { |job| job.fetch(:id) }
+
+      connection.execute(
+        :takeover_job_schema_version,
+        [
+          "{#{legacy_ids.join(',')}}",
+          @current_schema_version,
+          "{#{@takeover_versions.join(',')}}",
+        ]
+      )
+
+      # The rows are now stamped with the effective current version; keep the
+      # in-memory job hashes consistent so workers and logs observe the same
+      # row version that the database recorded.
+      legacy_jobs.each do |job|
+        job[:job_schema_version] = @current_schema_version
+      end
+
+      Que.internal_log :poller_version_takeover, self do
+        {
+          queue:     @queue,
+          ids:       legacy_ids,
+          from:      @takeover_versions,
+          to:        @current_schema_version,
+        }
+      end
+    end
 
     def poll_satisfied?(priorities, jobs)
       lowest_priority = priorities.keys.max

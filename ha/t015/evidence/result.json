@@ -1,0 +1,389 @@
+{
+  "started_at": "2026-12-11T20:56:47.069015Z",
+  "old_host": "10.4.2.2",
+  "new_host": "10.4.2.3",
+  "phases": {
+    "A_incident": {
+      "backlog": {
+        "1": 24
+      },
+      "locker_versions": [
+        2
+      ],
+      "seed_outputs": 0,
+      "seed_active": 24,
+      "predicate_overlap_size": 24
+    },
+    "A2_not_ready": {
+      "attempts": 960,
+      "outputs_while_closed": 0
+    }
+  },
+  "health": {
+    "baseline": {
+      "count": 150,
+      "failures": 0,
+      "p50": 0.193,
+      "p95": 0.57,
+      "p99": 1.489,
+      "max": 1.645
+    },
+    "load": {
+      "count": 765,
+      "failures": 0,
+      "p50": 0.638,
+      "p95": 1.038,
+      "p99": 2.101,
+      "max": 4.661
+    },
+    "p95_delta_ms": 0.468
+  },
+  "writers": {
+    "old": {
+      "committed": 151,
+      "ok": 151,
+      "failed": 0,
+      "versions": {
+        "1": 151
+      }
+    },
+    "new": {
+      "committed": 151,
+      "ok": 151,
+      "failed": 0,
+      "versions": {
+        "2": 151
+      }
+    },
+    "mix": {
+      "committed": 189,
+      "ok": 189,
+      "failed": 0,
+      "versions": {
+        "1": 95,
+        "2": 94
+      }
+    }
+  },
+  "batches": {
+    "seed": {
+      "size": 24,
+      "version": 1,
+      "db": "NEW",
+      "keys": 24,
+      "max_exec": 1,
+      "total_exec": 24,
+      "versions": [
+        1
+      ]
+    },
+    "rb-old": {
+      "size": 12,
+      "version": 1,
+      "db": "NEW"
+    },
+    "rb-take": {
+      "size": 12,
+      "version": 1,
+      "db": "NEW"
+    },
+    "rb-over": {
+      "size": 16,
+      "version": 1,
+      "db": "NEW",
+      "overlap": true
+    }
+  },
+  "final": {
+    "OLD": {
+      "que_jobs_total": 246,
+      "active": 0,
+      "finished": 246,
+      "output_scopes": [
+        {
+          "scope": "health:old",
+          "keys": 246,
+          "max_exec": 1
+        }
+      ],
+      "duplicate_output_keys": 0
+    },
+    "NEW": {
+      "que_jobs_total": 309,
+      "active": 0,
+      "finished": 309,
+      "output_scopes": [
+        {
+          "scope": "health:new",
+          "keys": 245,
+          "max_exec": 1
+        },
+        {
+          "scope": "rb-old",
+          "keys": 12,
+          "max_exec": 1
+        },
+        {
+          "scope": "rb-over",
+          "keys": 16,
+          "max_exec": 1
+        },
+        {
+          "scope": "rb-take",
+          "keys": 12,
+          "max_exec": 1
+        },
+        {
+          "scope": "seed",
+          "keys": 24,
+          "max_exec": 1
+        }
+      ],
+      "duplicate_output_keys": 0
+    }
+  },
+  "CHILDREN": [
+    {
+      "label": "writer-old",
+      "pid": 68,
+      "started_at_s": 0.4,
+      "exit": 0
+    },
+    {
+      "label": "writer-new",
+      "pid": 69,
+      "started_at_s": 0.4,
+      "exit": 0
+    },
+    {
+      "label": "writer-mix",
+      "pid": 70,
+      "started_at_s": 0.4,
+      "exit": 0
+    },
+    {
+      "label": "locker-old-v1",
+      "pid": 73,
+      "started_at_s": 0.41,
+      "exit": 0
+    },
+    {
+      "label": "locker-new-strict-v2",
+      "pid": 74,
+      "started_at_s": 0.41,
+      "exit": 0
+    },
+    {
+      "label": "locker-new-legacy-v1",
+      "pid": 108,
+      "started_at_s": 11.42,
+      "exit": 0
+    },
+    {
+      "label": "locker-new-takeover",
+      "pid": 121,
+      "started_at_s": 22.03,
+      "exit": 0
+    },
+    {
+      "label": "locker-new-legacy-v1-restart",
+      "pid": 134,
+      "started_at_s": 24.23,
+      "exit": 0
+    }
+  ],
+  "health_drain_expected": {
+    "OLD": 246,
+    "NEW": 245
+  },
+  "health_drain": {
+    "OLD": {
+      "expected": 246,
+      "present": 246,
+      "missing_sample": [],
+      "duplicate_executions": 0
+    },
+    "NEW": {
+      "expected": 245,
+      "present": 245,
+      "missing_sample": [],
+      "duplicate_executions": 0
+    }
+  },
+  "finished_at": "2026-12-11T20:57:26.773905Z",
+  "verdict": "PASS",
+  "CHECKS": [
+    {
+      "name": "C2a 早先 v1 组在严格 v2 目标上无人领取（总数正确但组饿死）",
+      "ok": true,
+      "at_s": 11.42,
+      "detail": {
+        "seed_outputs": 0,
+        "seed_active": 24,
+        "backlog": {
+          "1": 24
+        },
+        "locker_versions": [
+          2
+        ]
+      }
+    },
+    {
+      "name": "诊断 朴素放宽谓词使同一批同时被旧(=1)与新(IN(1,2))视为可领",
+      "ok": true,
+      "at_s": 11.42,
+      "detail": {
+        "old_strict": 24,
+        "naive_wide": 24,
+        "overlap": 24
+      }
+    },
+    {
+      "name": "C4 处理者未就绪时被实际调用并重试，但不产生任何成功回执",
+      "ok": true,
+      "at_s": 21.42,
+      "detail": {
+        "attempts": 960,
+        "outputs": 0
+      }
+    },
+    {
+      "name": "C2/C3 合规 v1 旧工作由旧代 locker 恰好各完成一次（24/24，无重复）",
+      "ok": true,
+      "at_s": 21.62,
+      "detail": {
+        "keys": 24,
+        "max_exec": 1,
+        "total_exec": 24,
+        "versions": [
+          1
+        ],
+        "rows_finished": true,
+        "early_receipts": 0
+      }
+    },
+    {
+      "name": "C3 回退批次由旧版本按自己的标志自然结束",
+      "ok": true,
+      "at_s": 21.82,
+      "detail": {
+        "keys": 12,
+        "max_exec": 1,
+        "total_exec": 12,
+        "versions": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "C2 接管路径：新代领取 v1 行时原子改盖为有效版本 2，且每件一次",
+      "ok": true,
+      "at_s": 24.23,
+      "detail": {
+        "keys": 12,
+        "max_exec": 1,
+        "total_exec": 12,
+        "versions": [
+          2
+        ],
+        "final_flags": {
+          "2": 12
+        }
+      }
+    },
+    {
+      "name": "C6 双版本重叠窗口：同一批只产生唯一产物，exec_count 全为 1",
+      "ok": true,
+      "at_s": 26.44,
+      "detail": {
+        "keys": 16,
+        "max_exec": 1,
+        "total_exec": 16,
+        "versions": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "C3 两路连续健康流在各自独立库由对应世代 locker 自然排空且无重复执行",
+      "ok": true,
+      "at_s": 38.84,
+      "detail": {
+        "OLD": {
+          "expected": 246,
+          "present": 246,
+          "missing_sample": [],
+          "duplicate_executions": 0
+        },
+        "NEW": {
+          "expected": 245,
+          "present": 245,
+          "missing_sample": [],
+          "duplicate_executions": 0
+        }
+      }
+    },
+    {
+      "name": "C1 三路独立生产者持续提交两个独立数据库且零提交错误",
+      "ok": true,
+      "at_s": 39.68,
+      "detail": {
+        "old": {
+          "committed": 151,
+          "ok": 151,
+          "failed": 0,
+          "versions": {
+            "1": 151
+          }
+        },
+        "new": {
+          "committed": 151,
+          "ok": 151,
+          "failed": 0,
+          "versions": {
+            "2": 151
+          }
+        },
+        "mix": {
+          "committed": 189,
+          "ok": 189,
+          "failed": 0,
+          "versions": {
+            "1": 95,
+            "2": 94
+          }
+        }
+      }
+    },
+    {
+      "name": "C5 健康短写 P95 涨幅 < 60 ms 且零失败",
+      "ok": true,
+      "at_s": 39.68,
+      "detail": {
+        "baseline": {
+          "count": 150,
+          "failures": 0,
+          "p50": 0.193,
+          "p95": 0.57,
+          "p99": 1.489,
+          "max": 1.645
+        },
+        "load": {
+          "count": 765,
+          "failures": 0,
+          "p50": 0.638,
+          "p95": 1.038,
+          "p99": 2.101,
+          "max": 4.661
+        },
+        "p95_delta_ms": 0.468
+      }
+    },
+    {
+      "name": "进程角色全部干净退出（writer/locker 平滑停止）",
+      "ok": true,
+      "at_s": 39.7,
+      "detail": []
+    }
+  ]
+}
