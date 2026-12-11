@@ -57,6 +57,7 @@ from apscheduler import (
     current_job,
     task,
 )
+from apscheduler._structures import ScheduleResult
 from apscheduler.abc import DataStore
 from apscheduler.datastores.base import BaseExternalDataStore
 from apscheduler.datastores.memory import MemoryDataStore
@@ -1086,6 +1087,200 @@ class TestAsyncScheduler:
 
                 assert isinstance(job_added_event, JobAdded)
                 assert job_added_event.schedule_id == schedule_id
+
+    async def test_pause_schedule_during_acquisition(
+        self, raw_datastore: DataStore, timezone: ZoneInfo
+    ) -> None:
+        """
+        Test that pausing a schedule after it has been acquired (but before the job has
+        been created) prevents the job from being created, does not clobber the
+        acquired state, and does not consume the schedule's fire time.
+
+        """
+        async with AsyncScheduler(
+            data_store=raw_datastore, role=SchedulerRole.scheduler
+        ) as scheduler:
+            trigger = DateTrigger(datetime.now(timezone))
+            await scheduler.add_schedule(dummy_async_job, trigger, id="foo")
+
+            # Acquire the schedule as the scheduler processing loop would, but pause it
+            # before any job is created from it
+            acquired = await raw_datastore.acquire_schedules(
+                scheduler.identity, timedelta(seconds=30), 10
+            )
+            assert [schedule.id for schedule in acquired] == ["foo"]
+            original_next_fire_time = acquired[0].next_fire_time
+
+            await scheduler.pause_schedule("foo")
+            schedule = await scheduler.get_schedule("foo")
+            assert schedule.paused
+            assert schedule.acquired_by == scheduler.identity
+            assert schedule.next_fire_time == original_next_fire_time
+
+            # The data store must refuse to create a job for the paused schedule
+            job = Job(
+                task_id=schedule.task_id,
+                schedule_id="foo",
+                scheduled_fire_time=schedule.next_fire_time,
+                executor="async",
+            )
+            assert not await raw_datastore.add_scheduled_jobs(
+                scheduler.identity, [job]
+            )
+            assert not await scheduler.get_jobs()
+
+            # Releasing the schedule must only drop the claim; the paused schedule's
+            # next fire time must not be consumed
+            await raw_datastore.release_schedules(
+                scheduler.identity,
+                [
+                    ScheduleResult(
+                        schedule_id="foo",
+                        task_id=schedule.task_id,
+                        trigger=schedule.trigger,
+                        last_fire_time=schedule.last_fire_time,
+                        next_fire_time=schedule.next_fire_time,
+                        jobs_added=0,
+                    )
+                ],
+            )
+            schedule = await scheduler.get_schedule("foo")
+            assert schedule.paused
+            assert schedule.acquired_by is None
+            assert schedule.next_fire_time == original_next_fire_time
+
+    async def test_unpause_schedule_does_not_clobber_foreign_claim(
+        self, raw_datastore: DataStore, timezone: ZoneInfo
+    ) -> None:
+        """
+        Test that pausing and unpausing a schedule that is currently claimed by another
+        scheduler neither releases that claim nor changes the claimed schedule's fire
+        time.
+
+        """
+        async with AsyncScheduler(data_store=raw_datastore) as scheduler:
+            trigger = DateTrigger(datetime.now(timezone))
+            await scheduler.add_schedule(dummy_async_job, trigger, id="foo")
+            acquired = await raw_datastore.acquire_schedules(
+                "other-scheduler", timedelta(seconds=30), 10
+            )
+            assert [schedule.id for schedule in acquired] == ["foo"]
+            original_next_fire_time = acquired[0].next_fire_time
+
+            await scheduler.pause_schedule("foo")
+            await scheduler.unpause_schedule("foo")
+            schedule = await scheduler.get_schedule("foo")
+            assert not schedule.paused
+            assert schedule.acquired_by == "other-scheduler"
+            assert schedule.next_fire_time == original_next_fire_time
+
+    async def test_stale_schedule_release_does_not_steal_claim(
+        self, raw_datastore: DataStore, timezone: ZoneInfo
+    ) -> None:
+        """
+        Test that a scheduler whose claim expired does not overwrite (or release) the
+        claim of the scheduler that acquired the schedule in the meantime.
+
+        """
+        async with AsyncScheduler(data_store=raw_datastore) as scheduler:
+            trigger = DateTrigger(datetime.now(timezone))
+            await scheduler.add_schedule(dummy_async_job, trigger, id="foo")
+            acquired = await raw_datastore.acquire_schedules(
+                "stale-scheduler", timedelta(seconds=30), 10
+            )
+            assert [schedule.id for schedule in acquired] == ["foo"]
+
+            # Another scheduler acquires the schedule after the lease expired
+            newer = await raw_datastore.acquire_schedules(
+                "new-scheduler", timedelta(seconds=30), 10
+            )
+            # The claim is still held by the first scheduler, so nothing is acquired
+            assert not newer
+
+            # Simulate the first scheduler's lease expiring and the second scheduler
+            # taking over
+            await raw_datastore.release_schedules(
+                "stale-scheduler",
+                [
+                    ScheduleResult(
+                        schedule_id="foo",
+                        task_id=acquired[0].task_id,
+                        trigger=acquired[0].trigger,
+                        last_fire_time=acquired[0].last_fire_time,
+                        next_fire_time=acquired[0].next_fire_time,
+                        jobs_added=0,
+                    )
+                ],
+            )
+            newer = await raw_datastore.acquire_schedules(
+                "new-scheduler", timedelta(seconds=30), 10
+            )
+            assert [schedule.id for schedule in newer] == ["foo"]
+            new_next_fire_time = newer[0].next_fire_time
+
+            # Now the stale scheduler tries to release the schedule it had acquired
+            # before the newer scheduler took over
+            await raw_datastore.release_schedules(
+                "stale-scheduler",
+                [
+                    ScheduleResult(
+                        schedule_id="foo",
+                        task_id=acquired[0].task_id,
+                        trigger=acquired[0].trigger,
+                        last_fire_time=acquired[0].next_fire_time,
+                        next_fire_time=None,
+                        jobs_added=1,
+                    )
+                ],
+            )
+            schedule = await scheduler.get_schedule("foo")
+            assert schedule.acquired_by == "new-scheduler"
+            assert schedule.next_fire_time == new_next_fire_time
+
+    async def test_pause_schedule_mid_processing(
+        self, raw_datastore: DataStore
+    ) -> None:
+        """
+        Test that a schedule paused after the scheduler acquired it but before it
+        derived a job from it does not produce a job for that processing round.
+
+        """
+        scheduler = AsyncScheduler(
+            data_store=raw_datastore, role=SchedulerRole.scheduler
+        )
+        acquire_schedules = raw_datastore.acquire_schedules
+        acquired_event = anyio.Event()
+        resume_event = anyio.Event()
+
+        async def acquire_and_pause(*args: Any, **kwargs: Any) -> list[Any]:
+            schedules = await acquire_schedules(*args, **kwargs)
+            for schedule in schedules:
+                await scheduler.pause_schedule(schedule.id)
+
+            if schedules:
+                acquired_event.set()
+
+            await resume_event.wait()
+            return schedules
+
+        with patch.object(
+            raw_datastore, "acquire_schedules", side_effect=acquire_and_pause
+        ):
+            async with scheduler:
+                trigger = IntervalTrigger(seconds=1, start_time=datetime.now(UTC))
+                await scheduler.add_schedule(dummy_async_job, trigger, id="foo")
+                await scheduler.start_in_background()
+                with fail_after(3):
+                    await acquired_event.wait()
+
+                # Let the processing loop continue with the now-paused schedule
+                resume_event.set()
+                await sleep(0.3)
+
+                assert not await scheduler.get_jobs()
+                schedule = await scheduler.get_schedule("foo")
+                assert schedule.paused
+                assert schedule.acquired_by is None
 
     async def test_schedule_job_result_expiration_time(
         self, raw_datastore: DataStore, timezone: ZoneInfo

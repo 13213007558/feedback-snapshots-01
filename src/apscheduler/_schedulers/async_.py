@@ -596,10 +596,7 @@ class AsyncScheduler:
     async def pause_schedule(self, id: str) -> None:
         """Pause the specified schedule."""
         self._check_initialized()
-        await self.data_store.add_schedule(
-            schedule=attrs.evolve(await self.get_schedule(id), paused=True),
-            conflict_policy=ConflictPolicy.replace,
-        )
+        await self.data_store.update_schedule_pause(id, True)
 
     async def unpause_schedule(
         self,
@@ -617,32 +614,11 @@ class AsyncScheduler:
 
         """
         self._check_initialized()
-        schedule = await self.get_schedule(id)
-
         if resume_from == "now":
             resume_from = datetime.now(tz=UTC)
 
-        if resume_from is None:
-            next_fire_time = schedule.next_fire_time
-        elif (
-            schedule.next_fire_time is not None
-            and schedule.next_fire_time >= resume_from
-        ):
-            next_fire_time = schedule.next_fire_time
-        else:
-            # Advance `next_fire_time` until its at or past `resume_from`, or until it's
-            # exhausted
-            while next_fire_time := schedule.trigger.next():
-                if next_fire_time is None or next_fire_time >= resume_from:
-                    break
-
-        await self.data_store.add_schedule(
-            schedule=attrs.evolve(
-                schedule,
-                paused=False,
-                next_fire_time=next_fire_time,
-            ),
-            conflict_policy=ConflictPolicy.replace,
+        await self.data_store.update_schedule_pause(
+            id, False, resume_from=resume_from
         )
 
     async def add_job(
@@ -1000,6 +976,7 @@ class AsyncScheduler:
                             if schedule.max_jitter
                             else 0
                         )
+                        jobs: list[Job] = []
                         for i, fire_time in enumerate(fire_times):
                             # Calculate a jitter if max_jitter > 0
                             jitter = _zero_timedelta
@@ -1045,7 +1022,30 @@ class AsyncScheduler:
                                 result_expiration_time=schedule.job_result_expiration_time,
                                 metadata=schedule.metadata.copy(),
                             )
-                            await self.data_store.add_job(job)
+                            jobs.append(job)
+
+                        # Add the jobs, but only if the schedule has not been paused
+                        # or taken over by another scheduler in the meantime
+                        if not await self.data_store.add_scheduled_jobs(
+                            self.identity, jobs
+                        ):
+                            # The schedule was paused (or removed) while this
+                            # scheduler was processing it. Release the claim without
+                            # consuming any fire times, so that the schedule resumes
+                            # from the same spot when it is unpaused. If a scheduler
+                            # has consumed (some of) the fire times in the meantime, it
+                            # owns the schedule now and it will be left alone here.
+                            results.append(
+                                ScheduleResult(
+                                    schedule_id=schedule.id,
+                                    task_id=schedule.task_id,
+                                    trigger=schedule.trigger,
+                                    last_fire_time=schedule.last_fire_time,
+                                    next_fire_time=schedule.next_fire_time,
+                                    jobs_added=0,
+                                )
+                            )
+                            continue
 
                         results.append(
                             ScheduleResult(
@@ -1054,6 +1054,7 @@ class AsyncScheduler:
                                 trigger=schedule.trigger,
                                 last_fire_time=fire_times[-1],
                                 next_fire_time=next_fire_time,
+                                jobs_added=len(jobs),
                             )
                         )
 

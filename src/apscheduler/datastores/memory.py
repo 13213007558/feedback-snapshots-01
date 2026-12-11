@@ -22,7 +22,11 @@ from .._events import (
     TaskRemoved,
     TaskUpdated,
 )
-from .._exceptions import ConflictingIdError, TaskLookupError
+from .._exceptions import (
+    ConflictingIdError,
+    ScheduleLookupError,
+    TaskLookupError,
+)
 from .._structures import Job, JobResult, Schedule, ScheduleResult, Task
 from .._utils import create_repr
 from .base import BaseDataStore
@@ -127,6 +131,50 @@ class MemoryDataStore(BaseDataStore):
 
         await self._event_broker.publish(event)
 
+    async def update_schedule_pause(
+        self,
+        schedule_id: str,
+        paused: bool,
+        *,
+        resume_from: datetime | None = None,
+    ) -> Schedule:
+        try:
+            schedule = self._schedules_by_id[schedule_id]
+        except KeyError:
+            raise ScheduleLookupError(schedule_id) from None
+
+        # Replacing the schedule would overwrite fields owned by whichever scheduler
+        # has currently acquired it, so update the pause flag in place instead
+        index = self._find_schedule_index(schedule)
+        schedule.paused = paused
+        if (
+            not paused
+            and resume_from is not None
+            and schedule.acquired_by is None
+        ):
+            if (
+                schedule.next_fire_time is None
+                or schedule.next_fire_time < resume_from
+            ):
+                # Advance the trigger until its next fire time is at or past the resume
+                # time, or until it is exhausted
+                while next_fire_time := schedule.trigger.next():
+                    if next_fire_time is None or next_fire_time >= resume_from:
+                        break
+
+                del self._schedules[index]
+                schedule.next_fire_time = next_fire_time
+                insort_right(self._schedules, schedule)
+
+        await self._event_broker.publish(
+            ScheduleUpdated(
+                schedule_id=schedule.id,
+                task_id=schedule.task_id,
+                next_fire_time=schedule.next_fire_time,
+            )
+        )
+        return schedule
+
     async def remove_schedules(
         self, ids: Iterable[str], *, finished: bool = False
     ) -> None:
@@ -179,6 +227,18 @@ class MemoryDataStore(BaseDataStore):
         for result in results:
             # Remove the schedule
             schedule = self._schedules_by_id[result.schedule_id]
+            if schedule.acquired_by != scheduler_id:
+                # Another scheduler has acquired the schedule after this scheduler's
+                # lease expired, so this scheduler must not update or release it
+                continue
+
+            if result.jobs_added == 0:
+                # The schedule was not processed (it was paused during processing), so
+                # just release the claim without changing its firing state or trigger
+                schedule.acquired_by = None
+                schedule.acquired_until = None
+                continue
+
             index = self._find_schedule_index(schedule)
             del self._schedules[index]
 
@@ -221,6 +281,24 @@ class MemoryDataStore(BaseDataStore):
             schedule_id=job.schedule_id,
         )
         await self._event_broker.publish(event)
+
+    async def add_scheduled_jobs(
+        self, scheduler_id: str, jobs: Sequence[Job]
+    ) -> bool:
+        if jobs and jobs[0].schedule_id is not None:
+            schedule = self._schedules_by_id.get(jobs[0].schedule_id)
+            if schedule is not None:
+                if schedule.acquired_by != scheduler_id:
+                    # Another scheduler has taken over the schedule
+                    return False
+
+                if schedule.paused:
+                    return False
+
+        for job in jobs:
+            await self.add_job(job)
+
+        return True
 
     async def get_jobs(self, ids: Iterable[UUID] | None = None) -> list[Job]:
         if ids is not None:

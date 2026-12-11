@@ -72,6 +72,7 @@ from .._events import (
 from .._exceptions import (
     ConflictingIdError,
     DeserializationError,
+    ScheduleLookupError,
     SerializationError,
     TaskLookupError,
 )
@@ -594,6 +595,119 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
             )
             await self._event_broker.publish(event)
 
+    async def update_schedule_pause(
+        self,
+        schedule_id: str,
+        paused: bool,
+        *,
+        resume_from: datetime | None = None,
+    ) -> Schedule:
+        async for attempt in self._retry():
+            with attempt:
+                async with self._begin_transaction() as conn:
+                    query = self._t_schedules.select().where(
+                        self._t_schedules.c.id == schedule_id
+                    )
+                    row = (await self._execute(conn, query)).first()
+                    if row is None:
+                        raise ScheduleLookupError(schedule_id)
+
+                    schedule = Schedule.unmarshal(
+                        self.serializer,
+                        self._convert_incoming_fire_times(row._asdict()),
+                    )
+                    values: dict[str, Any] = {"paused": paused}
+                    if (
+                        not paused
+                        and resume_from is not None
+                        and schedule.acquired_by is None
+                    ):
+                        next_fire_time = schedule.next_fire_time
+                        if next_fire_time is None or next_fire_time < resume_from:
+                            # Advance the trigger until its next fire time is at or
+                            # past the resume time, or until it is exhausted
+                            while next_fire_time := schedule.trigger.next():
+                                if (
+                                    next_fire_time is None
+                                    or next_fire_time >= resume_from
+                                ):
+                                    break
+
+                        values["trigger"] = self.serializer.serialize(
+                            schedule.trigger
+                        )
+                        if self._supports_tzaware_timestamps:
+                            values["next_fire_time"] = next_fire_time
+                        else:
+                            values.update(
+                                cast(
+                                    dict[str, Any],
+                                    marshal_timestamp(
+                                        next_fire_time, "next_fire_time"
+                                    ),
+                                )
+                            )
+
+                    update = (
+                        self._t_schedules.update()
+                        .where(self._t_schedules.c.id == schedule_id)
+                        .values(**values)
+                    )
+                    await self._execute(conn, update)
+
+                    row = (await self._execute(conn, query)).first()
+                    assert row is not None
+                    schedule = Schedule.unmarshal(
+                        self.serializer,
+                        self._convert_incoming_fire_times(row._asdict()),
+                    )
+
+        await self._event_broker.publish(
+            ScheduleUpdated(
+                schedule_id=schedule.id,
+                task_id=schedule.task_id,
+                next_fire_time=schedule.next_fire_time,
+            )
+        )
+        return schedule
+
+    async def add_scheduled_jobs(
+        self, scheduler_id: str, jobs: Sequence[Job]
+    ) -> bool:
+        if not jobs:
+            return True
+
+        async for attempt in self._retry():
+            with attempt:
+                async with self._begin_transaction() as conn:
+                    schedule_id = jobs[0].schedule_id
+                    if schedule_id is not None:
+                        query = select(
+                            self._t_schedules.c.paused,
+                            self._t_schedules.c.acquired_by,
+                        ).where(self._t_schedules.c.id == schedule_id)
+                        row = (await self._execute(conn, query)).first()
+                        if row is not None and (
+                            row.paused or row.acquired_by != scheduler_id
+                        ):
+                            return False
+
+                    for job in jobs:
+                        marshalled = job.marshal(self.serializer)
+                        insert = self._t_jobs.insert().values(**marshalled)
+                        await self._execute(conn, insert)
+
+        for job in jobs:
+            await self._event_broker.publish(
+                JobAdded(
+                    job_id=job.id,
+                    task_id=job.task_id,
+                    schedule_id=job.schedule_id,
+                )
+            )
+
+        return True
+
     async def remove_schedules(self, ids: Iterable[str]) -> None:
         async for attempt in self._retry():
             with attempt:
@@ -712,6 +826,21 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
                     finished_schedule_ids: list[str] = []
                     update_args: list[dict[str, Any]] = []
                     for result in results:
+                        if result.jobs_added == 0:
+                            # The schedule was not processed, so only release its claim
+                            update = (
+                                self._t_schedules.update()
+                                .where(
+                                    and_(
+                                        self._t_schedules.c.id == result.schedule_id,
+                                        self._t_schedules.c.acquired_by == scheduler_id,
+                                    )
+                                )
+                                .values(acquired_by=None, acquired_until=None)
+                            )
+                            await self._execute(conn, update)
+                            continue
+
                         try:
                             serialized_trigger = self.serializer.serialize(
                                 result.trigger
@@ -780,9 +909,12 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
                                 **extra_values,
                             )
                         )
-                        # TODO: actually check which rows were updated?
-                        await self._execute(conn, update, update_args)
-                        updated_ids = list(next_fire_times)
+                        if self._supports_update_returning:
+                            result = await self._execute(conn, update, update_args)
+                            updated_ids = [row[0] for row in result]
+                        else:
+                            await self._execute(conn, update, update_args)
+                            updated_ids = list(next_fire_times)
 
                         for schedule_id in updated_ids:
                             event = ScheduleUpdated(
@@ -794,10 +926,30 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
 
                     # Remove schedules that failed to serialize
                     if finished_schedule_ids:
-                        delete = self._t_schedules.delete().where(
-                            self._t_schedules.c.id.in_(finished_schedule_ids)
+                        delete = (
+                            self._t_schedules.delete()
+                            .where(
+                                and_(
+                                    self._t_schedules.c.id.in_(finished_schedule_ids),
+                                    self._t_schedules.c.acquired_by == scheduler_id,
+                                )
+                            )
+                            .returning(self._t_schedules.c.id)
                         )
-                        await self._execute(conn, delete)
+                        if self._supports_update_returning:
+                            result = await self._execute(conn, delete)
+                            removed_ids = [row[0] for row in result]
+                        else:
+                            delete = self._t_schedules.delete().where(
+                                and_(
+                                    self._t_schedules.c.id.in_(finished_schedule_ids),
+                                    self._t_schedules.c.acquired_by == scheduler_id,
+                                )
+                            )
+                            await self._execute(conn, delete)
+                            removed_ids = list(finished_schedule_ids)
+
+                        finished_schedule_ids = removed_ids
 
         for event in update_events:
             await self._event_broker.publish(event)

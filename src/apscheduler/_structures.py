@@ -249,6 +249,9 @@ class ScheduleResult:
     :ivar trigger: the schedule's trigger
     :ivar last_fire_time: the schedule's trigger
     :ivar next_fire_time: the next
+    :ivar jobs_added: the number of jobs created for this schedule; zero means that
+        the schedule was not processed at all (it was paused during processing), so
+        releasing it must not consume any of its fire times
     """
 
     schedule_id: str
@@ -256,6 +259,7 @@ class ScheduleResult:
     trigger: Trigger
     last_fire_time: datetime
     next_fire_time: datetime | None
+    jobs_added: int | None = attrs.field(default=None)
 
 
 @attrs.define(kw_only=True, order=False)

@@ -51,6 +51,14 @@ APScheduler, see the :doc:`migration section <migration>`.
   scheduler wake up past a deadline that had already passed and process schedules in a
   tight loop
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
+- Fixed pausing a schedule while it was being processed still producing jobs for the
+  acquired fire time: pausing and unpausing now update only the pause state instead of
+  overwriting the whole schedule (including the state owned by the scheduler processing
+  it), and a scheduler no longer creates jobs from a schedule that was paused or taken
+  over by another scheduler after it was acquired
+- Fixed a scheduler whose schedule lease had expired overwriting the state (and
+  releasing the claim) of the scheduler that had acquired the schedule in the meantime,
+  which caused the schedule's fire time to be run more than once
 
 **4.0.0a6**
 

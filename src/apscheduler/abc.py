@@ -233,6 +233,64 @@ class DataStore(metaclass=ABCMeta):
         """
 
     @abstractmethod
+    async def update_schedule_pause(
+        self,
+        schedule_id: str,
+        paused: bool,
+        *,
+        resume_from: datetime | None = None,
+    ) -> Schedule:
+        """
+        Update only the pause state of a schedule.
+
+        This method must not modify any other fields of the schedule, particularly not
+        ``acquired_by`` or ``acquired_until``, as the schedule may be in the middle of
+        being processed by a scheduler.
+
+        When unpausing (``paused`` is ``False``) and ``resume_from`` is given, the
+        schedule's trigger is advanced (and the advanced trigger stored) until the next
+        fire time is at or past ``resume_from``. If the schedule is currently claimed
+        by a scheduler, its next fire time must be left alone, as the claiming
+        scheduler will update it when it releases the schedule.
+
+        :param schedule_id: ID of the schedule to update
+        :param paused: whether the schedule should be paused
+        :param resume_from: the time to resume the schedule from (only used when
+            unpausing), or ``None`` to leave the next fire time as it is
+        :return: the updated schedule
+        :raises ScheduleLookupError: if the schedule was not found
+        """
+
+    @abstractmethod
+    async def release_schedules(
+        self, scheduler_id: str, results: Sequence[ScheduleResult]
+    ) -> None:
+        """
+        Release the claims on the given schedules and update them on the store.
+
+        Results with ``jobs_added`` set to ``0`` represent schedules that were not
+        processed (because they were paused during processing), so only the claim
+        should be released, without updating the schedule's ``trigger``,
+        ``last_fire_time`` or ``next_fire_time``.
+
+        Implementers must not update or release schedules whose claim is no longer held
+        by ``scheduler_id`` (another scheduler may have acquired them after this
+        scheduler's lease expired).
+
+        The data store is responsible for updating the following fields on stored
+        schedules:
+
+        * ``last_fire_time``
+        * ``next_fire_time``
+        * ``trigger``
+        * ``acquired_by`` (must beset to ``None``)
+        * ``acquired_until`` (must be set to ``None``)
+
+        :param scheduler_id: unique identifier of the scheduler
+        :param results: list of schedule processing results
+        """
+
+    @abstractmethod
     async def remove_schedules(self, ids: Iterable[str]) -> None:
         """
         Remove schedules from the data store.
@@ -265,26 +323,6 @@ class DataStore(metaclass=ABCMeta):
         """
 
     @abstractmethod
-    async def release_schedules(
-        self, scheduler_id: str, results: Sequence[ScheduleResult]
-    ) -> None:
-        """
-        Release the claims on the given schedules and update them on the store.
-
-        The data store is responsible for updating the following fields on stored
-        schedules:
-
-        * ``last_fire_time``
-        * ``next_fire_time``
-        * ``trigger``
-        * ``acquired_by`` (must beset to ``None``)
-        * ``acquired_until`` (must be set to ``None``)
-
-        :param scheduler_id: unique identifier of the scheduler
-        :param results: list of schedule processing results
-        """
-
-    @abstractmethod
     async def get_next_schedule_run_time(self) -> datetime | None:
         """
         Return the earliest upcoming run time of all the schedules in the store, or
@@ -298,6 +336,30 @@ class DataStore(metaclass=ABCMeta):
 
         :param job: the job object
         """
+
+    async def add_scheduled_jobs(self, scheduler_id: str, jobs: Sequence[Job]) -> bool:
+        """
+        Add jobs derived from a schedule, if the scheduler still holds its claim.
+
+        Calling this method instead of :meth:`add_job` prevents a scheduler from
+        creating jobs from a schedule that was paused, removed or taken over by
+        another scheduler after it was acquired for processing. It must be checked
+        once for the whole batch, so that a schedule processing round either adds all
+        of its jobs or none of them.
+
+        The default implementation defers to :meth:`add_job`; data stores that can check
+        the schedule atomically should override it.
+
+        :param scheduler_id: unique identifier of the scheduler adding the jobs
+        :param jobs: the jobs to add, all derived from the same schedule
+        :return: ``True`` if the jobs were added, ``False`` if the schedule was found to
+            be paused, removed or claimed by another scheduler, in which case no jobs
+            were added
+        """
+        for job in jobs:
+            await self.add_job(job)
+
+        return True
 
     @abstractmethod
     async def get_jobs(self, ids: Iterable[UUID] | None = None) -> list[Job]:

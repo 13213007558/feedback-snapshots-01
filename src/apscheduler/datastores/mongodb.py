@@ -40,6 +40,7 @@ from .._events import (
 from .._exceptions import (
     ConflictingIdError,
     DeserializationError,
+    ScheduleLookupError,
     SerializationError,
     TaskLookupError,
 )
@@ -308,6 +309,109 @@ class MongoDBDataStore(BaseExternalDataStore):
             )
             await self._event_broker.publish(event)
 
+    async def update_schedule_pause(
+        self,
+        schedule_id: str,
+        paused: bool,
+        *,
+        resume_from: datetime | None = None,
+    ) -> Schedule:
+        async for attempt in self._retry():
+            with attempt:
+                async with self._client.start_session() as session:
+                    document = await self._schedules.find_one(
+                        {"_id": schedule_id}, session=session
+                    )
+                    if document is None:
+                        raise ScheduleLookupError(schedule_id)
+
+                    document["id"] = document.pop("_id")
+                    unmarshal_timestamps(document)
+                    schedule = Schedule.unmarshal(self.serializer, document)
+                    update: dict[str, Any] = {"$set": {"paused": paused}}
+                    if (
+                        not paused
+                        and resume_from is not None
+                        and schedule.acquired_by is None
+                    ):
+                        next_fire_time = schedule.next_fire_time
+                        if next_fire_time is None or next_fire_time < resume_from:
+                            # Advance the trigger until its next fire time is at or
+                            # past the resume time, or until it is exhausted
+                            while next_fire_time := schedule.trigger.next():
+                                if (
+                                    next_fire_time is None
+                                    or next_fire_time >= resume_from
+                                ):
+                                    break
+
+                        update["$set"]["trigger"] = self.serializer.serialize(
+                            schedule.trigger
+                        )
+                        update["$set"].update(
+                            marshal_timestamp(next_fire_time, "next_fire_time")
+                        )
+
+                    await self._schedules.update_one(
+                        {"_id": schedule_id}, update, session=session
+                    )
+                    document = await self._schedules.find_one(
+                        {"_id": schedule_id}, session=session
+                    )
+                    assert document is not None
+                    document["id"] = document.pop("_id")
+                    unmarshal_timestamps(document)
+                    schedule = Schedule.unmarshal(self.serializer, document)
+
+        await self._event_broker.publish(
+            ScheduleUpdated(
+                schedule_id=schedule.id,
+                task_id=schedule.task_id,
+                next_fire_time=schedule.next_fire_time,
+            )
+        )
+        return schedule
+
+    async def add_scheduled_jobs(
+        self, scheduler_id: str, jobs: Sequence[Job]
+    ) -> bool:
+        if not jobs:
+            return True
+
+        async for attempt in self._retry():
+            with attempt:
+                schedule_id = jobs[0].schedule_id
+                if schedule_id is not None:
+                    schedule = await self._schedules.find_one(
+                        {"_id": schedule_id},
+                        projection=["paused", "acquired_by"],
+                    )
+                    if schedule is not None and (
+                        schedule.get("paused")
+                        or schedule.get("acquired_by") != scheduler_id
+                    ):
+                        return False
+
+                documents = []
+                for job in jobs:
+                    document = job.marshal(self.serializer)
+                    marshal_document(document)
+                    documents.append(document)
+
+                if documents:
+                    await self._jobs.insert_many(documents)
+
+        for job in jobs:
+            await self._event_broker.publish(
+                JobAdded(
+                    job_id=job.id,
+                    task_id=job.task_id,
+                    schedule_id=job.schedule_id,
+                )
+            )
+
+        return True
+
     async def remove_schedules(self, ids: Iterable[str]) -> None:
         filters = {"_id": {"$in": list(ids)}} if ids is not None else {}
         async for attempt in self._retry():
@@ -425,9 +529,44 @@ class MongoDBDataStore(BaseExternalDataStore):
         finished_schedule_ids: list[str] = []
         task_ids = {result.schedule_id: result.task_id for result in results}
 
+        # Only release (and report) the schedules this scheduler still holds a claim
+        # on; another scheduler may have acquired them after this scheduler's lease
+        # expired
+        async for attempt in self._retry():
+            with attempt:
+                claimed_ids = {
+                    doc["_id"]
+                    async for doc in self._schedules.find(
+                        {
+                            "_id": {"$in": [result.schedule_id for result in results]},
+                            "acquired_by": scheduler_id,
+                        },
+                        projection=["_id"],
+                    )
+                }
+
         requests: list[UpdateOne | DeleteOne] = []
         for result in results:
+            if result.schedule_id not in claimed_ids:
+                continue
+
             filters = {"_id": result.schedule_id, "acquired_by": scheduler_id}
+            if result.jobs_added == 0:
+                # The schedule was not processed, so only release its claim
+                requests.append(
+                    UpdateOne(
+                        filters,
+                        {
+                            "$unset": {
+                                "acquired_by": True,
+                                "acquired_until": True,
+                                "acquired_until_utcoffset": True,
+                            }
+                        },
+                    )
+                )
+                continue
+
             try:
                 serialized_trigger = self.serializer.serialize(result.trigger)
             except SerializationError:
