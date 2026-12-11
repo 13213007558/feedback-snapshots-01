@@ -351,6 +351,24 @@ module DRb
     def initialize
       super()
       @map = ObjectSpace::WeakMap.new
+      # Objects that are currently serving an accepted dRuby invocation.
+      #
+      # The weak map alone lets a referenced object be collected as soon as
+      # the server application drops its own strong reference.  When that
+      # happens in the middle of a read that was already accepted (for example
+      # a deferred or long running read after a same-named object is replaced
+      # and the previous instance is retired), the invocation can no longer
+      # finish against the object the client actually called.
+      #
+      # Each group only lives for the duration of that invocation, so the
+      # extra retention is bounded by the requests in flight and disappears as
+      # soon as they complete.  This never extends the lifetime visible to new
+      # requests: a replacement under the same name is resolved through
+      # #to_id/#to_obj and keeps its own id, while a retired reference that no
+      # invocation pins remains weakly held and becomes unresolvable after a
+      # collection cycle exactly as before.
+      @pinned = {}
+      @pin_serial = 0
     end
 
     def to_id(obj)
@@ -365,6 +383,32 @@ module DRb
         obj = @map[ref]
         raise RangeError.new("invalid reference") unless obj.__id__ == ref
         obj
+      end
+    end
+
+    # Keep every object reachable through +objects+ strongly referenced for
+    # the duration of the block.  Returns the block's result.
+    #
+    # This is used to pin the receiver (and any locally resolved argument or
+    # block objects) of an invocation while it is being served, so a cleanup
+    # cycle cannot reclaim them out from under an already accepted request.
+    # Objects that are not held by the weak object space (ordinary marshallable
+    # values, remote stubs) are ignored so they are not retained.
+    def pin(objects)
+      group = synchronize do
+        entries = objects.reject(&:nil?)
+                             .select { |obj| @map.key?(obj.__id__) }
+                             .map { |obj| [obj.__id__, obj] }
+        break nil if entries.empty?
+        serial = (@pin_serial += 1)
+        @pinned[serial] = entries
+        serial
+      end
+      return yield if group.nil?
+      begin
+        yield
+      ensure
+        synchronize { @pinned.delete(group) }
       end
     end
   end
@@ -1657,10 +1701,16 @@ module DRb
           @succ = false
         end
 
-        if @block
-          @result = perform_with_block
-        else
-          @result = perform_without_block
+        # Pin every locally resolved object this invocation uses while it is
+        # being served.  Without this, an object that the application retires
+        # (for example by replacing a same-named service) could be collected
+        # in the middle of an already accepted long running or deferred read.
+        DRB_OBJECT_SPACE.pin(invocation_objects) do
+          if @block
+            @result = perform_with_block
+          else
+            @result = perform_without_block
+          end
         end
         @succ = true
         case @result
@@ -1678,6 +1728,37 @@ module DRb
       end
 
       private
+
+      # Objects that must stay alive for the whole invocation: the receiver
+      # plus the locally resolved argument and block objects.  Remote stubs
+      # (DRbObject) and plain marshallable values are not held by the local id
+      # converter, so they are filtered out again when the pin is applied.
+      def invocation_objects
+        objects = [@obj]
+        @argv.each do |arg|
+          collect_local_objects(arg, objects)
+        end
+        objects << @block if @block
+        objects
+      end
+
+      def collect_local_objects(value, objects)
+        case value
+        when DRbObject
+          # A stub: either remote or an unmarshalled local reference, never a
+          # directly resolved local object that the weak map owns.
+        when Array
+          value.each { |element| collect_local_objects(element, objects) }
+        when Hash
+          value.each do |key, val|
+            collect_local_objects(key, objects)
+            collect_local_objects(val, objects)
+          end
+        else
+          objects << value
+        end
+      end
+
       def init_with_client
         obj, msg, argv, block = @client.recv_request
         @obj = obj
