@@ -7,6 +7,8 @@ class TestHTTPChannel(unittest.TestCase):
         from waitress.channel import HTTPChannel
 
         server = DummyServer()
+        # mirror production where the channel and server share adjustments
+        server.adj = adj
         return HTTPChannel(server, sock, addr, adj=adj, map=map)
 
     def _makeOneWithMap(self, adj=None):
@@ -255,7 +257,7 @@ class TestHTTPChannel(unittest.TestCase):
 
         inst, sock, map = self._makeOneWithMap()
 
-        def dummy_flush():
+        def dummy_flush(needed=0):
             inst.connected = False
 
         inst._flush_outbufs_below_high_watermark = dummy_flush
@@ -287,6 +289,8 @@ class TestHTTPChannel(unittest.TestCase):
         sock.remote.send = send
 
         inst.adj.outbuf_high_watermark = 3
+        # no server-wide send backlog budget: workers must block
+        inst.adj.max_send_backlog = 0
         inst.total_outbufs_len = 4
         inst.current_outbuf_count = 4
 
@@ -301,6 +305,81 @@ class TestHTTPChannel(unittest.TestCase):
         self.assertEqual(len(inst.outbufs), 1)
         self.assertEqual(inst.outbufs[0].get(), b"xyz")
         self.assertTrue(inst.outbuf_lock.waited)
+
+    def test_write_soon_buffers_beyond_watermark_while_budget_last(self):
+        inst, sock, map = self._makeOneWithMap()
+
+        # _flush_some will no longer flush
+        def send(_):
+            return 0
+
+        sock.remote.send = send
+
+        inst.adj.outbuf_high_watermark = 3
+        inst.total_outbufs_len = 4
+        inst.current_outbuf_count = 4
+
+        class Lock(DummyLock):
+            def wait(self):
+                raise AssertionError("worker must not block while budget lasts")
+
+        inst.outbuf_lock = Lock()
+        wrote = inst.write_soon(b"xyz")
+        self.assertEqual(wrote, 3)
+        # 7 bytes pending, 3 allowed by the watermark, 4 count towards the
+        # server-wide send backlog budget
+        self.assertEqual(inst.backlogged_outbufs_len, 4)
+        self.assertEqual(inst.server.send_backlog, 4)
+
+    def test_write_soon_waits_when_send_backlog_budget_exhausted(self):
+        inst, sock, map = self._makeOneWithMap()
+
+        # _flush_some will no longer flush
+        def send(_):
+            return 0
+
+        sock.remote.send = send
+
+        inst.adj.outbuf_high_watermark = 3
+        inst.adj.max_send_backlog = 10
+        # some other channel has eaten the whole budget
+        inst.server.send_backlog = 10
+        inst.total_outbufs_len = 4
+        inst.current_outbuf_count = 4
+
+        class Lock(DummyLock):
+            def wait(self):
+                inst.total_outbufs_len = 0
+                inst._sync_send_backlog()
+                super().wait()
+
+        inst.outbuf_lock = Lock()
+        wrote = inst.write_soon(b"xyz")
+        self.assertEqual(wrote, 3)
+        self.assertTrue(inst.outbuf_lock.waited)
+
+    def test_flush_releases_send_backlog_budget(self):
+        inst, sock, map = self._makeOneWithMap()
+        inst.adj.outbuf_high_watermark = 3
+        inst.outbufs[0].append(b"abcdef")
+        inst.total_outbufs_len = 6
+        inst._sync_send_backlog()
+        self.assertEqual(inst.server.send_backlog, 3)
+        inst._flush_some()
+        self.assertEqual(inst.total_outbufs_len, 0)
+        self.assertEqual(inst.backlogged_outbufs_len, 0)
+        self.assertEqual(inst.server.send_backlog, 0)
+
+    def test_handle_close_releases_send_backlog_budget(self):
+        inst, sock, map = self._makeOneWithMap()
+        inst.adj.outbuf_high_watermark = 3
+        inst.outbufs[0].append(b"abcdef")
+        inst.total_outbufs_len = 6
+        inst._sync_send_backlog()
+        self.assertEqual(inst.server.send_backlog, 3)
+        inst.handle_close()
+        self.assertEqual(inst.backlogged_outbufs_len, 0)
+        self.assertEqual(inst.server.send_backlog, 0)
 
     def test_write_soon_attempts_flush_high_water_and_exception(self):
         from waitress.channel import ClientDisconnected
@@ -374,6 +453,8 @@ class TestHTTPChannel(unittest.TestCase):
         inst.total_outbufs_len = len(inst.outbufs[0])
         inst.adj.send_bytes = 1
         inst.adj.outbuf_high_watermark = 2
+        # no send backlog budget, so a waiting worker is not woken either
+        inst.adj.max_send_backlog = 0
         sock.remote.send = lambda x, do_close=True: False
         inst.will_close = False
         inst.last_activity = 0
@@ -382,6 +463,24 @@ class TestHTTPChannel(unittest.TestCase):
         self.assertFalse(inst.will_close)
         self.assertTrue(inst.outbuf_lock.acquired)
         self.assertFalse(inst.outbuf_lock.notified)
+        self.assertEqual(sock.sent, b"")
+
+    def test_handle_write_notify_when_send_backlog_budget_available(self):
+        inst, sock, map = self._makeOneWithMap()
+        inst.requests = [True]
+        inst.outbufs = [DummyBuffer(b"abc")]
+        inst.total_outbufs_len = len(inst.outbufs[0])
+        inst.adj.send_bytes = 1
+        inst.adj.outbuf_high_watermark = 2
+        sock.remote.send = lambda x, do_close=True: False
+        inst.will_close = False
+        inst.last_activity = 0
+        result = inst.handle_write()
+        self.assertIsNone(result)
+        self.assertFalse(inst.will_close)
+        self.assertTrue(inst.outbuf_lock.acquired)
+        # still above the watermark, but the budget lets workers continue
+        self.assertTrue(inst.outbuf_lock.notified)
         self.assertEqual(sock.sent, b"")
 
     def test__flush_some_empty_outbuf(self):
@@ -1070,6 +1169,7 @@ class DummyBuffer:
 class DummyAdjustments:
     outbuf_overflow = 1048576
     outbuf_high_watermark = 1048576
+    max_send_backlog = 12582912
     inbuf_overflow = 512000
     cleanup_interval = 900
     url_scheme = "http"
@@ -1094,12 +1194,19 @@ class DummyServer:
     def __init__(self):
         self.tasks = []
         self.active_channels = {}
+        self.send_backlog = 0
 
     def add_task(self, task):
         self.tasks.append(task)
 
     def pull_trigger(self):
         self.trigger_pulled = True
+
+    def send_backlog_available(self, needed=0):
+        return self.send_backlog + needed <= self.adj.max_send_backlog
+
+    def adjust_send_backlog(self, delta):
+        self.send_backlog += delta
 
 
 class DummyParser:
@@ -1138,11 +1245,15 @@ class DummyLogger:
         self.exceptions = []
         self.infos = []
         self.warnings = []
+        self.debugs = []
 
-    def info(self, msg):
+    def info(self, msg, *args):
         self.infos.append(msg)
 
-    def exception(self, msg):
+    def debug(self, msg, *args):
+        self.debugs.append(msg)
+
+    def exception(self, msg, *args):
         self.exceptions.append(msg)
 
 

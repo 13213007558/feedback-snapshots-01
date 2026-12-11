@@ -15,6 +15,7 @@
 import os
 import os.path
 import socket
+import threading
 import time
 
 from waitress import trigger
@@ -245,6 +246,13 @@ class BaseWSGIServer(wasyncore.dispatcher):
         self.effective_host, self.effective_port = self.getsockname()
         self.server_name = adj.server_name
         self.active_channels = {}
+        # Total number of bytes currently buffered by all channels beyond
+        # their per-channel outbuf_high_watermark. Channels keep this gauge
+        # up to date (via adjust_send_backlog) so that worker threads can
+        # tell whether they may keep buffering for a slow client instead of
+        # blocking. Bounded by adj.max_send_backlog.
+        self.send_backlog = 0
+        self.send_backlog_lock = threading.Lock()
         if _start:
             self.accept_connections()
 
@@ -260,6 +268,22 @@ class BaseWSGIServer(wasyncore.dispatcher):
 
     def add_task(self, task):
         self.task_dispatcher.add_task(task)
+
+    def send_backlog_available(self, needed=0):
+        """Return True if workers may buffer output beyond the per-channel
+        outbuf_high_watermark instead of blocking on a slow client.
+
+        ``needed`` is the number of bytes the caller is about to buffer; the
+        budget is treated as exhausted if it does not fit. The limit is
+        soft: concurrent workers may each overshoot by a single chunk.
+        """
+        with self.send_backlog_lock:
+            return self.send_backlog + needed <= self.adj.max_send_backlog
+
+    def adjust_send_backlog(self, delta):
+        """Add delta (may be negative) to the server-wide send backlog."""
+        with self.send_backlog_lock:
+            self.send_backlog += delta
 
     def readable(self):
         now = time.time()

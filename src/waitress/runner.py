@@ -215,6 +215,13 @@ Tuning options:
         and will resume once enough data is written to the socket to fall below
         this threshold. Default is 16777216 (16MB).
 
+    --max-send-backlog=INT
+        Maximum number of bytes buffered server-wide beyond the per-channel
+        outbuf high watermark before worker threads are paused. While this
+        budget lasts, workers keep buffering for slow clients and return to
+        the pool instead of blocking. Default is 12582912 (12MB). Set to 0
+        to disable.
+
     --inbuf-overflow=INT
         A temporary file should be created if the pending input is larger
         than this. Default is 524288 (512KB).

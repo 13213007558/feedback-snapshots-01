@@ -46,6 +46,25 @@ Bugfix
   the server is waiting for I/O, instead of crashing the worker loop.
   See https://github.com/Pylons/waitress/issues/468
 
+Features
+~~~~~~~~
+
+- Added a new ``max_send_backlog`` adjustment (default 12MB). While this
+  server-wide budget lasts, a worker thread whose client is slow to receive
+  keeps buffering the already-generated response (spilling to a tempfile past
+  ``outbuf_overflow``) and returns to the thread pool instead of blocking on
+  the per-channel ``outbuf_high_watermark``, so a handful of slow downloads
+  can no longer stall responses for healthy connections. Once the budget is
+  exhausted the high watermark is enforced by pausing workers again, and
+  setting it to ``0`` restores the previous behavior entirely.
+
+- The ``waitress`` logger now emits timestamped events that make the life of
+  a response observable: worker threads log when they go idle/active and when
+  they are paused on or released from send backpressure, and channels log
+  when a slow client causes buffering beyond the high watermark, when a
+  backlogged channel flushes data after becoming write-ready, and when all
+  buffered data has been written to the socket.
+
 - Renamed the HTTP header "Trailers" to "Trailer" to fix a typo and comply with
   the correct header name as specified in RFC 7230.
 

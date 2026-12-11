@@ -48,6 +48,10 @@ class HTTPChannel(wasyncore.dispatcher):
     sent_continue = False  # used as a latch after sending 100 continue
     total_outbufs_len = 0  # total bytes ready to send
     current_outbuf_count = 0  # total bytes written to current outbuf
+    # bytes buffered beyond outbuf_high_watermark (counted in the
+    # server-wide send backlog budget)
+    backlogged_outbufs_len = 0
+    logged_send_backlog = False  # latch so handoff is logged once per stall
 
     #
     # ASYNCHRONOUS METHODS (including __init__)
@@ -79,6 +83,44 @@ class HTTPChannel(wasyncore.dispatcher):
         """
 
         return not self.connected
+
+    def _sync_send_backlog(self):
+        """
+        Keep the server-wide send backlog gauge in sync with the number of
+        bytes this channel has buffered beyond its high watermark, and log
+        the transitions into and out of the "slow client" state so that
+        worker handoff can be correlated with client progress.
+        """
+        extra = self.total_outbufs_len - self.adj.outbuf_high_watermark
+
+        if extra < 0:
+            extra = 0
+
+        delta = extra - self.backlogged_outbufs_len
+
+        if delta:
+            self.backlogged_outbufs_len = extra
+            self.server.adjust_send_backlog(delta)
+
+        if extra and not self.logged_send_backlog:
+            if self.server.send_backlog_available():
+                self.logged_send_backlog = True
+                self.logger.info(
+                    "client %s is slow: buffering response beyond the high "
+                    "watermark (%d bytes extra, server send backlog budget "
+                    "%d/%d bytes used); worker thread handed back to the pool",
+                    self.addr,
+                    extra,
+                    self.server.send_backlog,
+                    self.adj.max_send_backlog,
+                )
+        elif not extra and self.logged_send_backlog:
+            self.logged_send_backlog = False
+            self.logger.info(
+                "client %s caught up: buffered backlog fully written to the "
+                "socket",
+                self.addr,
+            )
 
     def writable(self):
         # if there's data in the out buffer or we've been instructed to close
@@ -185,6 +227,7 @@ class HTTPChannel(wasyncore.dispatcher):
             self.current_outbuf_count += num_bytes
             self.total_outbufs_len += num_bytes
             self.sent_continue = True
+            self._sync_send_backlog()
             self._flush_some()
         self.request.completed = False
 
@@ -252,7 +295,10 @@ class HTTPChannel(wasyncore.dispatcher):
             try:
                 self._flush_some(do_close=do_close)
 
-                if self.total_outbufs_len < self.adj.outbuf_high_watermark:
+                if (
+                    self.total_outbufs_len < self.adj.outbuf_high_watermark
+                    or self.server.send_backlog_available()
+                ):
                     self.outbuf_lock.notify()
             finally:
                 self.outbuf_lock.release()
@@ -299,8 +345,30 @@ class HTTPChannel(wasyncore.dispatcher):
             if dobreak:
                 break
 
+        self._sync_send_backlog()
+
         if sent:
             self.last_activity = time.time()
+
+            if self.backlogged_outbufs_len:
+                # the socket was write-ready for a channel that has a slow
+                # client; log how much progress we made
+                self.logger.debug(
+                    "client %s write-ready: flushed %d bytes, %d bytes still "
+                    "pending (%d bytes beyond the high watermark)",
+                    self.addr,
+                    sent,
+                    self.total_outbufs_len,
+                    self.backlogged_outbufs_len,
+                )
+
+            if not self.total_outbufs_len:
+                # everything we buffered is now in the kernel's send buffer,
+                # the closest server-side point to the client having
+                # received the response
+                self.logger.debug(
+                    "client %s received all buffered data", self.addr
+                )
 
             return True
 
@@ -317,6 +385,10 @@ class HTTPChannel(wasyncore.dispatcher):
                     )
             self.total_outbufs_len = 0
             self.connected = False
+            # the channel is going away; return its send backlog budget to
+            # the server without logging a "caught up" event
+            self.logged_send_backlog = False
+            self._sync_send_backlog()
             self.outbuf_lock.notify()
         wasyncore.dispatcher.close(self)
 
@@ -354,11 +426,11 @@ class HTTPChannel(wasyncore.dispatcher):
             # the async mainloop might be popping data off outbuf; we can
             # block here waiting for it because we're in a task thread
             with self.outbuf_lock:
-                self._flush_outbufs_below_high_watermark()
+                num_bytes = len(data)
+                self._flush_outbufs_below_high_watermark(needed=num_bytes)
 
                 if not self.connected:
                     raise ClientDisconnected
-                num_bytes = len(data)
 
                 if isinstance(data, ReadOnlyFileBasedBuffer):
                     # they used wsgi.file_wrapper
@@ -376,6 +448,7 @@ class HTTPChannel(wasyncore.dispatcher):
                     self.outbufs[-1].append(data)
                     self.current_outbuf_count += num_bytes
                 self.total_outbufs_len += num_bytes
+                self._sync_send_backlog()
 
                 if self.total_outbufs_len >= self.adj.send_bytes:
                     flushed, exception = self._flush_exception(
@@ -393,7 +466,7 @@ class HTTPChannel(wasyncore.dispatcher):
 
         return 0
 
-    def _flush_outbufs_below_high_watermark(self):
+    def _flush_outbufs_below_high_watermark(self, needed=0):
         # check first to avoid locking if possible
 
         if self.total_outbufs_len > self.adj.outbuf_high_watermark:
@@ -409,12 +482,39 @@ class HTTPChannel(wasyncore.dispatcher):
 
                     return
 
+                # While the server-wide send backlog budget lasts we let the
+                # worker keep buffering (the OverflowableBuffer spills to a
+                # tempfile past outbuf_overflow) and return to the pool, so a
+                # slow client cannot stall responses for healthy connections.
+                # Only once the budget is exhausted do we pause the worker
+                # here until the main loop has drained enough data.
+                logged_block = False
+
                 while (
                     self.connected
                     and self.total_outbufs_len > self.adj.outbuf_high_watermark
+                    and not self.server.send_backlog_available(needed)
                 ):
+                    if not logged_block:
+                        logged_block = True
+                        self.logger.info(
+                            "worker thread %s paused: client %s is slow and "
+                            "the server send backlog budget (%d bytes) is "
+                            "exhausted",
+                            threading.current_thread().name,
+                            self.addr,
+                            self.adj.max_send_backlog,
+                        )
                     self.server.pull_trigger()
                     self.outbuf_lock.wait()
+
+                if logged_block:
+                    self.logger.info(
+                        "worker thread %s resumed: send backlog for client %s "
+                        "drained below the limits",
+                        threading.current_thread().name,
+                        self.addr,
+                    )
 
     def service(self):
         """Execute one request. If there are more, we add another task to the

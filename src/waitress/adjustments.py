@@ -134,6 +134,7 @@ class Adjustments:
         ("send_bytes", int),
         ("outbuf_overflow", int),
         ("outbuf_high_watermark", int),
+        ("max_send_backlog", int),
         ("inbuf_overflow", int),
         ("connection_limit", int),
         ("cleanup_interval", int),
@@ -230,6 +231,17 @@ class Adjustments:
     # The app_iter will pause when pending output is larger than this value
     # in bytes.
     outbuf_high_watermark = 16777216
+
+    # Maximum number of bytes that may be buffered server-wide beyond the
+    # per-channel outbuf_high_watermark before worker threads are paused.
+    # While this budget lasts, a worker thread serving a slow client keeps
+    # buffering the (already generated) response -- spilling to a tempfile
+    # once outbuf_overflow is exceeded -- and returns to the thread pool
+    # instead of blocking, so that slow receivers cannot stall healthy
+    # connections. Once the budget is exhausted the per-channel high
+    # watermark is enforced by pausing worker threads again. Set to 0 to
+    # disable the extra buffering entirely.
+    max_send_backlog = 12582912
 
     # A tempfile should be created if the pending input is larger than
     # inbuf_overflow, which is measured in bytes. The default is 512K.  This

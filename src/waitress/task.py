@@ -68,8 +68,12 @@ class ThreadedTaskDispatcher:
                     # Mark ourselves as idle before waiting to be
                     # woken up, then we will once again be active
                     self.active_count -= 1
+                    self.logger.debug(
+                        "worker thread %d idle, waiting for tasks", thread_no
+                    )
                     self.queue_cv.wait()
                     self.active_count += 1
+                    self.logger.debug("worker thread %d active", thread_no)
 
                 if self.stop_count > 0:
                     self.active_count -= 1
