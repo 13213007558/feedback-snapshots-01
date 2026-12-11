@@ -51,6 +51,9 @@ APScheduler, see the :doc:`migration section <migration>`.
   scheduler wake up past a deadline that had already passed and process schedules in a
   tight loop
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
+- Fixed ``PsycopgEventBroker`` re-sending the previously published notification on every
+  idle keep-alive cycle, which caused subscribers to receive duplicate events after the
+  publish connection's idle timeout elapsed
 
 **4.0.0a6**
 

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from contextlib import AsyncExitStack
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime
-from logging import Logger
+from logging import Logger, getLogger
 
 import pytest
 from _pytest.logging import LogCaptureFixture
-from anyio import CancelScope, create_memory_object_stream, fail_after
+from anyio import CancelScope, create_memory_object_stream, fail_after, sleep
 
 from apscheduler import Event, ScheduleAdded
 from apscheduler.abc import EventBroker
@@ -142,6 +144,55 @@ async def test_cancel_stop(raw_event_broker: EventBroker, logger: Logger) -> Non
         async with AsyncExitStack() as exit_stack:
             await raw_event_broker.start(exit_stack, logger)
             scope.cancel()
+
+
+async def test_psycopg_broker_does_not_resend_notification_on_idle_timeout() -> None:
+    pytest.importorskip(
+        "psycopg", exc_type=ImportError, reason="psycopg is not installed"
+    )
+    from apscheduler.eventbrokers.psycopg import PsycopgEventBroker
+
+    class FakeTaskStatus:
+        def started(self, value: object = None) -> None:
+            pass
+
+    class FakeConnection:
+        def __init__(self) -> None:
+            self.notifications: list[str] = []
+            self.keepalives = 0
+
+        async def execute(self, query: str, params: object = None) -> None:
+            statement = query.strip()
+            if statement.startswith("SELECT pg_notify"):
+                self.notifications.append(params[1])
+            elif statement == "SELECT 1":
+                self.keepalives += 1
+
+    broker = PsycopgEventBroker("postgresql://localhost", max_idle_time=0.02)
+    broker._logger = getLogger("test")
+    connection = FakeConnection()
+
+    @asynccontextmanager
+    async def fake_connect() -> AsyncGenerator[FakeConnection, None]:
+        yield connection
+
+    broker._connect = fake_connect
+    send, receive = create_memory_object_stream[str](10)
+    with receive:
+        task = asyncio.create_task(
+            broker._publish_notifications(receive, task_status=FakeTaskStatus())
+        )
+        await send.send("notification-1")
+        # Let several idle timeouts (and keepalive queries) pass without new messages
+        await sleep(0.2)
+        await send.aclose()
+        with fail_after(2):
+            await task
+
+    # The single notification must have been published exactly once; the keepalive
+    # queries must not re-send the previously sent notification
+    assert connection.notifications == ["notification-1"]
+    assert connection.keepalives > 0
 
 
 def test_asyncpg_broker_from_async_engine() -> None:
