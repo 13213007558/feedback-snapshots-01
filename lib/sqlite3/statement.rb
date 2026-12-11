@@ -33,6 +33,8 @@ module SQLite3
       @connection = db
       @columns = nil
       @types = nil
+      @metadata_generation = nil
+      @reprepare_generation_supported = nil
       @remainder = prepare db, sql
     end
 
@@ -149,8 +151,13 @@ module SQLite3
     # Return a frozen array of the column names for this statement, as frozen
     # UTF-8 strings. Note that this may execute the statement in order to
     # obtain the metadata; this makes it a (potentially) expensive operation.
+    #
+    # If sqlite has reprepared this statement since the names were last read,
+    # for example after another connection committed a schema change, the
+    # metadata is read again so that the names describe the rows that this
+    # statement currently returns.
     def columns
-      get_metadata unless @columns
+      get_metadata unless @columns && metadata_current_generation?
       @columns
     end
 
@@ -167,9 +174,12 @@ module SQLite3
     # with no declared type, such as an expression, has a +nil+ type. Note that
     # this may execute the statement in order to obtain the metadata; this makes
     # it a (potentially) expensive operation.
+    #
+    # As with #columns, the types are read again after sqlite reprepares the
+    # statement for a schema change.
     def types
       must_be_open!
-      get_metadata unless @types
+      get_metadata unless @types && metadata_current_generation?
       @types
     end
 
@@ -210,6 +220,26 @@ module SQLite3
 
     private
 
+    # True when the cached column names and types still describe the statement as sqlite has it
+    # prepared. sqlite silently reprepares a statement on the first step after another connection
+    # commits a schema change; the reprepares counter in Statement#stat records each regeneration,
+    # so a changed count means the cache belongs to a previous schema generation.
+    def metadata_current_generation?
+      return true if closed? || @connection.closed?
+      @metadata_generation == reprepare_generation
+    end
+
+    # The number of automatic regenerations sqlite has performed. The counter is absent when
+    # sqlite was built without SQLITE_STMTSTATUS_REPREPARE; there is no way to detect a
+    # regeneration then, so treat the generation as unchanging.
+    def reprepare_generation
+      return 0 if @reprepare_generation_supported == false
+      stat(:reprepares)
+    rescue ArgumentError
+      @reprepare_generation_supported = false
+      0
+    end
+
     # A convenience method for obtaining the metadata about the query. Note
     # that this will actually execute the SQL, which means it can be a
     # (potentially) expensive operation.
@@ -220,6 +250,7 @@ module SQLite3
       @types = Array.new(column_count) do |column|
         column_decltype_downcased(column)
       end.freeze
+      @metadata_generation = reprepare_generation
     end
   end
 end

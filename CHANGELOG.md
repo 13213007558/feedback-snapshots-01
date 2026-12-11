@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- `Statement#columns` and `Statement#types` now follow a statement when SQLite reprepares it for a schema change committed by another connection. They previously returned the column names and types from the schema generation in which the statement was first prepared, even after the statement began returning rows from the new generation, so `Database#execute2` and hash result sets could label new rows with old column positions. They now re-read the metadata after a reprepare, while a statement in an older read transaction keeps describing its own generation. `Database#execute2` also reads its header row after the first step for the same reason.
 - Fix a use-after-free when a Ruby callback (a custom function or aggregate, a collation, or a `trace`, authorizer or `busy_handler` block) modifies the SQL string that SQLite is reading in `Database#execute_batch2` or in `Statement.new`, which `Database#prepare`, `#execute`, `#execute2`, `#query`, `#get_first_row` and `#get_first_value` call. `execute_batch2` could skip the rest of a batch or run SQL read from freed memory, and `Statement#sql`, `Statement#remainder` and the `sql` of a prepare error could contain freed bytes. SQLite now reads a frozen copy of the string. #784 @flavorjones
 - Fix a crash when `Database#statement_timeout=` is called on a closed database. It now raises `SQLite3::Exception`, as the other `Database` methods do. #767 @jhawthorn
 

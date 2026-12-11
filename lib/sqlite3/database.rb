@@ -273,13 +273,23 @@ module SQLite3
     def execute2(sql, *bind_vars)
       prepare(sql) do |stmt|
         result = stmt.execute(*bind_vars)
+
+        # Read the first row before the column names: sqlite reprepares the statement on this
+        # first step if another connection committed a schema change, so reading the names first
+        # could describe the header with the previous schema generation while rows carry the new
+        # one. Statement#columns refreshes its cache when the statement has been reprepared.
+        first_row = result.next
+        header = stmt.columns
+
         if block_given?
-          yield stmt.columns
+          yield header
+          yield first_row if first_row
           result.each { |row| yield row }
         else
-          return result.each_with_object([stmt.columns]) { |row, arr|
-                   arr << row
-                 }
+          rows = [header]
+          rows << first_row if first_row
+          result.each { |row| rows << row }
+          rows
         end
       end
     end

@@ -605,4 +605,28 @@ class IntegrationTestCase < SQLite3::TestCase
       [1, "foo"])
     assert_equal "foo", result
   end
+
+  def test_execute2_header_and_rows_come_from_the_same_generation
+    @db.execute("CREATE TABLE things (id INTEGER, old_name TEXT)")
+    @db.execute("INSERT INTO things VALUES (1, 'v1')")
+
+    assert_equal [["id", "old_name"], [1, "v1"]], @db.execute2("SELECT * FROM things")
+
+    @db.execute("ALTER TABLE things RENAME COLUMN old_name TO new_name")
+    @db.execute("UPDATE things SET new_name = 'v2'")
+
+    assert_equal [["id", "new_name"], [1, "v2"]], @db.execute2("SELECT * FROM things")
+  end
+
+  def test_execute2_with_block_header_and_rows_come_from_the_same_generation
+    @db.execute("CREATE TABLE things (id INTEGER, old_name TEXT)")
+    @db.execute("INSERT INTO things VALUES (1, 'v1')")
+
+    @db.execute("ALTER TABLE things RENAME COLUMN old_name TO new_name")
+    @db.execute("UPDATE things SET new_name = 'v2'")
+
+    rows = []
+    @db.execute2("SELECT * FROM things") { |row| rows << row }
+    assert_equal [["id", "new_name"], [1, "v2"]], rows
+  end
 end

@@ -14,6 +14,7 @@ module SQLite3
     def initialize db, stmt
       @db = db
       @stmt = stmt
+      @columns = nil
     end
 
     # Resets the cursor to the first row, so that you can iterate over the
@@ -23,6 +24,7 @@ module SQLite3
     # Statement#bind_params. The values that you bound before stay bound
     # unless you bind new values to the same parameters.
     def reset(*bind_params)
+      @columns = nil
       @stmt.reset!
       @stmt.bind_params(*bind_params)
     end
@@ -96,7 +98,10 @@ module SQLite3
       row = @stmt.step
       return nil if @stmt.done?
 
-      @stmt.columns.zip(row).to_h
+      # sqlite cannot reprepare a statement while it is returning rows, so within one run of this
+      # result set the column names are fixed. Read them once instead of asking the statement on
+      # every row.
+      (@columns ||= @stmt.columns).zip(row).to_h
     end
   end
 
