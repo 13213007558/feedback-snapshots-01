@@ -226,7 +226,11 @@ class ProviderCollector(object):
         providers.remove(provider)
         if len(providers) == 0:
             _log.debug('last provider unregistered for %s', self)
-            self._last_provider_unregistered.send()
+            # The latch may already be set from an earlier withdrawal when
+            # providers are paused and resumed in place; eventlet events can
+            # only be sent once, so only signal the transition to empty.
+            if not self._last_provider_unregistered.ready():
+                self._last_provider_unregistered.send()
 
     def wait_for_providers(self):
         """ Wait for any providers registered with the collector to have

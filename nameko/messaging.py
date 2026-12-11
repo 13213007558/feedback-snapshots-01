@@ -10,6 +10,7 @@ from logging import getLogger
 import six
 from amqp.exceptions import ConnectionError
 from eventlet.event import Event
+from eventlet.timeout import Timeout as EventletTimeout
 from kombu import Connection
 from kombu.common import maybe_declare
 from kombu.mixins import ConsumerMixin
@@ -192,6 +193,21 @@ class QueueConsumer(SharedExtension, ProviderCollector, ConsumerMixin):
 
         self._consumers = {}
         self._pending_remove_providers = {}
+        self._pending_add_providers = {}
+
+        # Messages that have been delivered to a provider and whose handler
+        # has not yet acked or requeued them. The consume loop keeps the
+        # shared connection and channel open until these settle, so that a
+        # subscription withdrawal (pause/cancel) never tears down the AMQP
+        # session a still-running handler needs for its receipt.
+        self._outstanding_messages = {}
+
+        # The consumer factory/channel supplied by the ConsumerMixin when the
+        # consume loop comes up; reused to create consumers for providers
+        # registered after startup (e.g. a paused subscription resumed in
+        # place on the same worker).
+        self._consumer_factory = None
+        self._channel = None
 
         self._gt = None
         self._starting = False
@@ -245,6 +261,8 @@ class QueueConsumer(SharedExtension, ProviderCollector, ConsumerMixin):
         the ConsumerMixin's greenthread to exit (i.e. until all pending
         messages have been acked or requeued and all consumers stopped).
         """
+        self.should_stop = True
+
         if not self._consumers_ready.ready():
             _log.debug('stopping while consumer is starting %s', self)
 
@@ -290,13 +308,60 @@ class QueueConsumer(SharedExtension, ProviderCollector, ConsumerMixin):
             super(QueueConsumer, self).kill()
             _log.debug('killed %s', self)
 
+    def register_provider(self, provider):
+        super(QueueConsumer, self).register_provider(provider)
+
+        if not self._consumers_ready.ready():
+            # Startup phase: the consume loop is not up yet and
+            # get_consumers will pick the provider up.
+            return
+
+        if self._gt is None or self._gt.dead:
+            # The consume loop wound down after the previous last provider
+            # was withdrawn. Bring it back in the same worker so a resumed
+            # subscription consumes again without restarting the process.
+            self._restart()
+            return
+
+        if provider not in self._consumers:
+            # The consume loop is already running, so the provider was
+            # registered after startup (typically a paused subscription being
+            # resumed). A kombu consumer can only be created from within the
+            # consumer thread, so hand the provider to the next iteration and
+            # wait for its consumer to be live.
+            added_event = Event()
+            self._pending_add_providers[provider] = added_event
+            try:
+                with EventletTimeout(2.0):
+                    added_event.wait()
+            except EventletTimeout:
+                # The loop may have entered its final drain and exited before
+                # processing the add. Restart it in place; get_consumers will
+                # pick the provider up from _providers.
+                if self._gt is None or self._gt.dead:
+                    self._pending_add_providers.pop(provider, None)
+                    self._restart()
+                else:
+                    added_event.wait()
+
+    def _restart(self):
+        _log.debug('restarting %s consume loop after provider re-register', self)
+        self.should_stop = False
+        self._consumers_ready = Event()
+        self._starting = False
+        self._consumers.clear()
+        self._pending_remove_providers.clear()
+        self._pending_add_providers.clear()
+        self.start()
+
     def unregister_provider(self, provider):
         if not self._consumers_ready.ready():
             # we cannot handle the situation where we are starting up and
             # want to remove a consumer at the same time
             # TODO: With the upcomming error handling mechanism, this needs
             # TODO: to be thought through again.
-            self._last_provider_unregistered.send()
+            if not self._last_provider_unregistered.ready():
+                self._last_provider_unregistered.send()
             return
 
         removed_event = Event()
@@ -307,34 +372,90 @@ class QueueConsumer(SharedExtension, ProviderCollector, ConsumerMixin):
 
         super(QueueConsumer, self).unregister_provider(provider)
 
+    def _track_message(self, message):
+        # The message object is retained by the dict so its id stays valid
+        # until the settlement is recorded.
+        self._outstanding_messages[id(message)] = message
+
+    def _message_settled(self, message):
+        self._outstanding_messages.pop(id(message), None)
+
     def ack_message(self, message):
         # only attempt to ack if the message connection is alive;
         # otherwise the message will already have been reclaimed by the broker
-        if message.channel.connection:
-            try:
-                message.ack()
-            except ConnectionError:  # pragma: no cover
-                pass  # ignore connection closing inside conditional
+        try:
+            if message.channel.connection:
+                try:
+                    message.ack()
+                except (ConnectionError, OSError):
+                    # The session vanished while the handler was finishing.
+                    # The broker has reclaimed (and will redeliver) the
+                    # message; losing this receipt must not kill the worker.
+                    _log.debug(
+                        'failed to ack message on a closed connection %s',
+                        message.delivery_info.get('delivery_tag'), exc_info=True)
+        finally:
+            self._message_settled(message)
 
     def requeue_message(self, message):
         # only attempt to requeue if the message connection is alive;
         # otherwise the message will already have been reclaimed by the broker
-        if message.channel.connection:
-            try:
-                message.requeue()
-            except ConnectionError:  # pragma: no cover
-                pass  # ignore connection closing inside conditional
+        try:
+            if message.channel.connection:
+                try:
+                    message.requeue()
+                except (ConnectionError, OSError):
+                    _log.debug(
+                        'failed to requeue message on a closed connection %s',
+                        message.delivery_info.get('delivery_tag'), exc_info=True)
+        finally:
+            self._message_settled(message)
 
     def _cancel_consumers_if_requested(self):
         provider_remove_events = self._pending_remove_providers.items()
         self._pending_remove_providers = {}
 
         for provider, removed_event in provider_remove_events:
-            consumer = self._consumers.pop(provider)
+            consumer = self._consumers.pop(provider, None)
 
             _log.debug('cancelling consumer [%s]: %s', provider, consumer)
-            consumer.cancel()
+            if consumer is not None:
+                consumer.cancel()
             removed_event.send()
+
+    def _build_consumer(self, provider, consumer_cls=None, channel=None):
+        callbacks = [partial(self.handle_message, provider)]
+
+        if consumer_cls is None:
+            consumer_cls = self._consumer_factory
+        if channel is None:
+            channel = self._channel
+
+        consumer = consumer_cls(
+            queues=[provider.queue],
+            callbacks=callbacks,
+            accept=self.accept
+        )
+        consumer.qos(prefetch_count=self.prefetch_count)
+        return consumer
+
+    def _add_consumers_if_requested(self):
+        provider_add_events = self._pending_add_providers.items()
+        self._pending_add_providers = {}
+
+        for provider, added_event in provider_add_events:
+            try:
+                if provider not in self._consumers:
+                    consumer = self._build_consumer(provider)
+                    # `consume` issues basic.consume on the shared channel and
+                    # registers the new consumer tag for delivery dispatch.
+                    consumer.consume()
+                    self._consumers[provider] = consumer
+                    _log.debug('added consumer [%s]: %s', provider, consumer)
+            except Exception:
+                _log.exception('failed to add consumer for %s', provider)
+            finally:
+                added_event.send()
 
     @property
     def connection(self):
@@ -365,9 +486,16 @@ class QueueConsumer(SharedExtension, ProviderCollector, ConsumerMixin):
         ident = u"{}.handle_message[{}]".format(
             type(provider).__name__, message.delivery_info['routing_key']
         )
-        self.container.spawn_managed_thread(
-            partial(provider.handle_message, body, message), identifier=ident
-        )
+        self._track_message(message)
+        try:
+            self.container.spawn_managed_thread(
+                partial(provider.handle_message, body, message), identifier=ident
+            )
+        except Exception:
+            # No handler thread could be started; settle the delivery so the
+            # broker can redeliver it instead of leaving the tracker stuck.
+            self.requeue_message(message)
+            raise
 
     def get_consumers(self, consumer_cls, channel):
         """ Kombu callback to set up consumers.
@@ -376,16 +504,13 @@ class QueueConsumer(SharedExtension, ProviderCollector, ConsumerMixin):
         """
         _log.debug('setting up consumers %s', self)
 
+        # Remember the channel-bound factory so providers registered later
+        # (subscription resume) can create consumers on the live session.
+        self._consumer_factory = consumer_cls
+        self._channel = channel
+
         for provider in self._providers:
-            callbacks = [partial(self.handle_message, provider)]
-
-            consumer = consumer_cls(
-                queues=[provider.queue],
-                callbacks=callbacks,
-                accept=self.accept
-            )
-            consumer.qos(prefetch_count=self.prefetch_count)
-
+            consumer = self._build_consumer(provider, consumer_cls, channel)
             self._consumers[provider] = consumer
 
         return self._consumers.values()
@@ -393,8 +518,19 @@ class QueueConsumer(SharedExtension, ProviderCollector, ConsumerMixin):
     def on_iteration(self):
         """ Kombu callback for each `drain_events` loop iteration."""
         self._cancel_consumers_if_requested()
+        self._add_consumers_if_requested()
 
         if len(self._consumers) == 0:
+            if self._outstanding_messages:
+                # Every subscription is withdrawn but messages already
+                # delivered are still being handled. Keep draining so their
+                # acks/requeues are written on the original connection; only
+                # request stop once those receipts have settled.
+                _log.debug(
+                    'waiting for %d in-flight message(s) to settle before '
+                    'stopping %s', len(self._outstanding_messages), self)
+                return
+
             _log.debug('requesting stop after iteration')
             self.should_stop = True
 
@@ -454,6 +590,29 @@ class Consumer(Entrypoint, HeaderDecoder):
 
     def stop(self):
         self.queue_consumer.unregister_provider(self)
+
+    def pause(self):
+        """ Withdraw this subscription without stopping the service.
+
+        The AMQP consumer is cancelled on its connection, but messages already
+        delivered and still being handled are allowed to finish and acknowledge
+        on that original session: the consume loop does not close the
+        connection until those receipts settle. The worker process and
+        container keep serving; call :meth:`resume` to re-establish the
+        subscription in place.
+        """
+        self.stop()
+
+    def resume(self):
+        """ Re-establish a subscription previously withdrawn with :meth:`pause`.
+
+        Registers the provider again with the QueueConsumer. If the consume
+        loop is still running (for example because other providers share it),
+        a new AMQP consumer is added on the live channel; if the loop wound
+        down after the last withdrawal it is restarted in the same worker.
+        Either way the subscription recovers without restarting the process.
+        """
+        self.setup()
 
     def handle_message(self, body, message):
         args = (body,)
