@@ -85,13 +85,16 @@ module Async
 				# @returns [String | Nil] The next chunk of data.
 				def read
 					chunk = super
-					
+
 					@first_chunk_time ||= Clock.now
-					
+
 					if chunk
 						@sent += chunk.bytesize
+					else
+						# The body has been fully read, so the stream has reached its natural end. Complete the statistics now, rather than waiting for a subsequent `close`, which may occur much later (e.g. after the connection has been reused for another request):
+						complete_statistics
 					end
-					
+
 					return chunk
 				end
 				
@@ -118,9 +121,15 @@ module Async
 				private
 				
 				def complete_statistics(error = nil)
+					# Statistics are completed exactly once, either when the body is fully read, or when it is closed, whichever comes first. Subsequent calls (e.g. redundant `close` calls after the connection has been reused) must not update the end time or invoke the callback again, otherwise the stream's final record could be attributed to the wrong connection:
+					return if @end_time
+
 					@end_time = Clock.now
-					
-					@callback.call(self, error) if @callback
+
+					if callback = @callback
+						@callback = nil
+						callback.call(self, error)
+					end
 				end
 				
 				def format_duration(seconds)
