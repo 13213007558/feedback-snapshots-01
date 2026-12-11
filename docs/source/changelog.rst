@@ -11,6 +11,13 @@ All notable changes to this project will be documented in this file.
 Fixed
 ^^^^^
 
+* Expired messages are now rejected as soon as a worker receives them,
+  instead of after they have occupied a slot in the worker's in-memory
+  prefetch queue.  This stops a backlog of expired messages from
+  delaying fresh messages on the same or on other queues, and keeps a
+  message's admission and execution consistent: a message that was
+  accepted while within its age limit is no longer discarded just
+  because it waited in the work queue.
 * Treat ``redis.TimeoutError`` like ``redis.ConnectionError`` in the Redis
   broker, so a socket timeout while fetching, acking or nacking is reported
   as a closed connection instead of an unexpected error.

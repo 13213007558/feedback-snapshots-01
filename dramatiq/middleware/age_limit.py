@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import Optional
 
 from ..common import current_millis
+from ..errors import ActorNotFound
 from ..logging import get_logger
 from .middleware import Middleware, SkipMessage
 
@@ -42,8 +43,29 @@ class AgeLimit(Middleware):
     def actor_options(self):
         return {"max_age"}
 
+    def before_schedule_message(self, broker, message):
+        self._check_age_limit(broker, message)
+
     def before_process_message(self, broker, message):
-        actor = broker.get_actor(message.actor_name)
+        # Messages that have already gone through admission must not
+        # be re-evaluated: they may have waited in the in-memory work
+        # queue legitimately, and rejecting them now would discard
+        # work that was accepted when it still had value.
+        if getattr(message, "_age_limit_checked", False):
+            return
+
+        self._check_age_limit(broker, message)
+
+    def _check_age_limit(self, broker, message):
+        message._age_limit_checked = True
+
+        try:
+            actor = broker.get_actor(message.actor_name)
+        except ActorNotFound:
+            # Let the worker handle messages for undeclared actors so
+            # that they are dead-lettered consistently.
+            return
+
         max_age = message.options.get("max_age") or actor.options.get("max_age", self.max_age)
         if not max_age:
             return

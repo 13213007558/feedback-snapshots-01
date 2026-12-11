@@ -261,6 +261,14 @@ messages (given in milliseconds) on a per-actor basis::
   def count_words(url):
       ...
 
+Messages are checked against their age limit when a worker receives
+them from the broker, before they take up space in the worker's
+in-memory prefetch queue.  This means that expired messages do not
+delay newer messages that are still worth processing.  A message that
+was still within its age limit when it was received is allowed to
+finish processing even if it has to wait in the work queue for longer
+than its ``max_age``.
+
 Dead Letters
 ^^^^^^^^^^^^
 

@@ -196,3 +196,149 @@ def test_exception_from_actor_doesnt_leak(
     finally:
         # Re-enable GC after test is finished.
         gc.enable()
+
+
+def test_expired_messages_are_rejected_before_occupying_prefetch_slots(stub_broker) -> None:
+    """Expired messages must not consume in-memory prefetch slots."""
+
+    ran = []
+
+    @dramatiq.actor(max_age=1)
+    def stale():
+        ran.append("stale")
+
+    @dramatiq.actor(max_age=60000)
+    def healthy():
+        ran.append("healthy")
+
+    # Enqueue a message and let it expire while it is still stored on
+    # the broker, before any worker can receive it.
+    stale.send()
+    time.sleep(0.1)
+
+    # Allow a single message to be held in memory at a time.
+    stub_worker = dramatiq.worker.Worker(stub_broker, worker_timeout=100, worker_threads=1)
+    stub_worker.queue_prefetch = 1
+    stub_worker.start()
+    try:
+        healthy.send()
+
+        stub_broker.join(stale.queue_name, fail_fast=False)
+        stub_broker.join(healthy.queue_name, fail_fast=False)
+        stub_worker.join()
+
+        # The expired message was rejected without ever entering the
+        # work queue, so it could not hold the only prefetch slot.
+        assert ran == ["healthy"]
+        assert stub_worker.work_queue.qsize() == 0
+    finally:
+        stub_worker.stop()
+
+
+def test_messages_accepted_before_expiry_finish_even_if_they_wait(stub_broker) -> None:
+    """Admission and execution must agree for a single delivery."""
+
+    ran = []
+
+    @dramatiq.actor(max_age=100)
+    def slow(value):
+        ran.append(value)
+
+    with worker(stub_broker, worker_timeout=100, worker_threads=1) as stub_worker:
+        # Keep worker threads paused so accepted messages sit in the
+        # work queue until after their max_age has elapsed.
+        for worker_thread in stub_worker.workers:
+            worker_thread.pause()
+            worker_thread.paused_event.wait()
+
+        slow.send(1)
+        time.sleep(0.2)
+
+        # The message was accepted while it was still fresh, so it
+        # must still run after waiting in the work queue.
+        stub_worker.resume()
+        stub_broker.join(slow.queue_name)
+        stub_worker.join()
+
+        assert ran == [1]
+
+
+def test_expired_messages_do_not_block_other_queues(stub_broker) -> None:
+    """A backlog of expired messages must not starve a healthy queue."""
+
+    ran = []
+
+    @dramatiq.actor(max_age=1)
+    def stale():
+        ran.append("stale")
+
+    @dramatiq.actor(max_age=60000)
+    def healthy():
+        ran.append("healthy")
+
+    for _ in range(5):
+        stale.send()
+
+    time.sleep(0.1)
+
+    stub_worker = dramatiq.worker.Worker(stub_broker, worker_timeout=100, worker_threads=1)
+    stub_worker.queue_prefetch = 1
+    stub_worker.start()
+    try:
+        healthy.send()
+
+        stub_broker.join(stale.queue_name, fail_fast=False)
+        stub_broker.join(healthy.queue_name, fail_fast=False)
+        stub_worker.join()
+
+        # The healthy message ran and none of the expired ones did.
+        assert ran == ["healthy"]
+    finally:
+        stub_worker.stop()
+
+
+def test_age_limit_is_only_checked_once_per_delivery(stub_broker) -> None:
+    """The admission decision must not be re-evaluated at execution time."""
+
+    from dramatiq.middleware import AgeLimit
+
+    middleware = AgeLimit(max_age=100)
+
+    @dramatiq.actor(max_age=100)
+    def do_work():
+        pass
+
+    # Given a message that is admitted while it is still fresh
+    message = dramatiq.MessageProxy(do_work.message())
+    middleware.before_schedule_message(stub_broker, message)
+    assert message._age_limit_checked
+    assert not message.failed
+
+    # When it is executed after its max_age has elapsed
+    time.sleep(0.2)
+
+    # Then it must not be rejected again
+    middleware.before_process_message(stub_broker, message)
+    assert not message.failed
+
+
+def test_expired_delayed_messages_are_rejected_before_entering_the_delay_queue(stub_broker) -> None:
+    """Expired messages must not take up delay-queue prefetch slots either."""
+
+    ran = []
+
+    @dramatiq.actor(max_age=1)
+    def stale():
+        ran.append("stale")
+
+    # A delayed message is stored on the delay queue and only becomes
+    # deliverable once its eta passes -- by which point it is already
+    # older than its max_age.
+    stale.send_with_options(delay=5)
+    time.sleep(0.1)
+
+    with worker(stub_broker, worker_timeout=100, worker_threads=1) as stub_worker:
+        stub_broker.join(stale.queue_name, fail_fast=False)
+        stub_worker.join()
+
+        assert ran == []

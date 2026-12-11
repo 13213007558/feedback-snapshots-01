@@ -98,6 +98,18 @@ class Middleware:
     def before_delay_message(self, broker: Broker, message: MessageProxy) -> None:
         """Called before a message has been delayed in worker memory."""
 
+    def before_schedule_message(self, broker: Broker, message: MessageProxy) -> None:
+        """Called before a message that was received from a broker is
+        scheduled on an in-memory queue.
+
+        This hook runs in the consumer thread, before the message can
+        occupy a slot in the work queue or the delay queue.  Raising
+        :class:`SkipMessage` rejects the message immediately.
+
+        Raises:
+          SkipMessage: If the message should be rejected.
+        """
+
     def before_process_message(self, broker: Broker, message: MessageProxy) -> None:
         """Called before a message is processed.
 

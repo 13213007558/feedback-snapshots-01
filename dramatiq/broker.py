@@ -401,6 +401,10 @@ class MessageProxy:
         self.failed = False
         self._message = message
         self._exception: Optional[BaseException] = None
+        # Set once a delivery has been accepted for scheduling (or
+        # rejected) by the AgeLimit middleware.  This keeps admission
+        # and execution consistent for the lifetime of this delivery.
+        self._age_limit_checked = False
 
     def stuff_exception(self, exception: BaseException) -> None:
         """Stuff an exception into this message."""

@@ -378,6 +378,18 @@ class ConsumerThread(Thread):
                 message.options["eta"] = current_millis()
 
         try:
+            # Middleware may reject the message before it takes up a
+            # prefetch slot in either the work queue or the delay queue.
+            try:
+                self.broker.emit_before("schedule_message", message)
+            except SkipMessage as e:
+                if message.failed:
+                    message.stuff_exception(e)
+                self.logger.warning("Message %s was skipped.", message)
+                self.broker.emit_after("skip_message", message)
+                self.post_process_message(message)
+                return
+
             if "eta" in message.options:
                 self.logger.debug("Pushing message %r onto delay queue.", message.message_id)
                 self.broker.emit_before("delay_message", message)
