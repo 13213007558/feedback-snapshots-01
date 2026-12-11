@@ -5,6 +5,7 @@ require "cgi"
 require "digest"
 require "securerandom"
 require "faktory/io"
+require "faktory/fetch"
 require "openssl"
 
 module Faktory
@@ -65,6 +66,13 @@ module Faktory
       command "END"
       @sock.close
       @sock = nil
+    end
+
+    # Stable identity of the broker this connection talks to.  Reservations
+    # are scoped per broker so that the same JID leased from two independent
+    # Faktory servers during a cutover can never be confused with each other.
+    def broker_identity
+      @broker_identity ||= "#{@location.hostname}:#{@location.port}"
     end
 
     # Warning: this clears all job data in Faktory
@@ -194,6 +202,18 @@ module Faktory
         job = result!
       end
       JSON.parse(job) if job
+    end
+
+    # Fetch and wrap the job in a broker-pinned, fenced UnitOfWork.  Use this
+    # in a multi-broker (cutover/rollback) consumer instead of #fetch: the
+    # returned unit's acknowledge/fail is routed back to this same broker and
+    # guarded by a per-lease fencing token, preventing a late receipt from one
+    # broker from completing a same-numbered reservation on the other.
+    def fetch_reservation(*queues)
+      job = fetch(*queues)
+      return nil unless job
+
+      Faktory::Fetcher.new(strict: false, queues: queues).build_unit_of_work(self, job, self)
     end
 
     def ack(jid)

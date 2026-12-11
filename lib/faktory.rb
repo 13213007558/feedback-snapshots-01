@@ -7,6 +7,7 @@ require "faktory/client"
 require "faktory/middleware/chain"
 require "faktory/job"
 require "faktory/connection"
+require "faktory/reservation"
 
 require "json"
 

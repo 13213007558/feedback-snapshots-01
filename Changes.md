@@ -1,5 +1,16 @@
 # Changes
 
+## Unreleased
+
+- Fence job acknowledgements against stale or misrouted receipts during a
+  dual-broker cutover. Each FETCH is now recorded in a per-broker reservation
+  ledger with a unique fencing token, and ACK/FAIL is only sent when the
+  receipt matches the live reservation on the broker that leased the job.
+  This prevents a late completion from the old broker from completing a
+  same-numbered, still-valid reservation on the new broker.
+- Add `Faktory::Client#fetch_reservation`, which returns a broker-pinned,
+  fenced `UnitOfWork` for multi-broker consumers.
+
 ## 2.2.0
 
 - Add support for Active Job's transaction and iteration adapter hooks [#92]
