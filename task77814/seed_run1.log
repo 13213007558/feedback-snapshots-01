@@ -1,0 +1,3 @@
+[baseline] samples=9988 p95=0.300ms rss=26.3MiB health_ok=9988
+RESULT {"rounds_attempted": 4000, "elapsed_s": 32.76, "violations": 0, "violation_samples": [], "health_ok": 131509, "health_bad": 0, "base_samples": 9988, "stress_samples": 121777, "p95_baseline_ms": 0.2998, "p95_stress_ms": 0.4691, "p95_ratio": 1.5648, "rss_start_mib": 24.65, "rss_base_mib": 26.31, "rss_end_mib": 52.96, "rss_extra_mib": 26.65, "limits": {"p95_ratio_max": 1.12, "rss_extra_max_mib": 16.0}, "pass_integrity": true, "pass_p95": false, "pass_rss": false, "uvloop": "0.24.0", "python": "3.13.5", "strategy": "random", "seed": 77814}
+STRESS_FAIL

@@ -1,0 +1,5 @@
+[iter 0] handoffs=1 violations=0
+[iter 500] handoffs=501 violations=0
+RACE_DONE iters=1000 handoffs=1000 violations=0
+RACE_CLEAN
+RC=0

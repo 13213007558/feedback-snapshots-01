@@ -1,0 +1,58 @@
+FDS listener=11 vc=12 tc=13 nc=14 vs=15 ts=16 ns=17
+payloads old=108 new=720
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+TRIGGER_CB enter
+PY_REMOVE fd=16
+  File "/work/task77814/race_diag.py", line 85, in <module>
+    uvloop.run(main())
+  File "/work/uvloop/__init__.py", line 93, in run
+    return __asyncio.run(
+  File "/usr/lib/python3.13/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+  File "/usr/lib/python3.13/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+  File "/work/task77814/race_diag.py", line 39, in trigger_cb
+    try: loop.remove_reader(ts)
+  File "/work/task77814/race_diag.py", line 30, in traced_remove
+    traceback.print_stack(limit=6)
+T77814 STOP_READING fd=16 hcancel=?
+TRIGGER victim done=False waiter=<class 'NoneType'> waiter_cancelled=? must_cancel=False
+TRIGGER after cancel victim done=False waiter=<class 'NoneType'> waiter_cancelled=? must_cancel=True
+TRIGGER_CB exit
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473652062640 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473652062640 n=720 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+NEW_DONE 720
+T77814 STOP_READING fd=9 hcancel=?
+T77814 STOP_READING fd=9 hcancel=?
+T77814 STOP_READING fd=9 hcancel=?
+Traceback (most recent call last):
+  File "/work/task77814/race_diag.py", line 85, in <module>
+    uvloop.run(main())
+    ~~~~~~~~~~^^^^^^^^
+  File "/work/uvloop/__init__.py", line 93, in run
+    return __asyncio.run(
+           ~~~~~~~~~~~~~^
+        wrapper(),
+        ^^^^^^^^^^
+    ...<2 lines>...
+        **run_kwargs
+        ^^^^^^^^^^^^
+    )
+    ^
+  File "/usr/lib/python3.13/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "/usr/lib/python3.13/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "uvloop/loop.pyx", line 1540, in uvloop.loop.Loop.run_until_complete
+  File "/work/uvloop/__init__.py", line 48, in wrapper
+    return await main
+           ^^^^^^^^^^
+  File "/work/task77814/race_diag.py", line 62, in main
+    f"waiter_cancel={vt._fut_waiter.cancelled()}", flush=True)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'cancelled'
+RC=1

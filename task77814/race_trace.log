@@ -1,0 +1,127 @@
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144857776 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144857776 n=1580 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+[iter 0] handoffs=1 violations=0
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144858160 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144858160 n=316 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144857776 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144857776 n=395 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144858032 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144858032 n=1264 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144857776 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144857776 n=1106 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144858160 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144858160 n=395 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144857776 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144857776 n=158 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144858032 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144858032 n=1185 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144857776 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144857776 n=158 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144858160 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144858160 n=1264 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144857776 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144857776 n=711 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144858032 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144858032 n=395 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144857776 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144857776 n=158 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144858160 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144858160 n=158 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144857776 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144857776 n=1501 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144858160 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144858160 n=1106 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144857776 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144857776 n=632 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144858160 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144858160 n=158 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144857776 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144857776 n=711 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+T77814 POLL_CB fd=16 status=0 events=1 reading=True hcancel=-
+T77814 STOP_READING fd=16 hcancel=?
+T77814 POLL_CB fd=17 status=0 events=1 reading=True hcancel=-
+T77814 RECV_ENTER fd=17 bufid=281473144858032 fut_cancel=False fut_done=False
+T77814 RECV_OK fd=17 bufid=281473144858032 n=1264 fut_cancel=False
+T77814 STOP_READING fd=17 hcancel=?
+RACE_DONE iters=20 handoffs=20 violations=0
+RACE_CLEAN
+T77814 STOP_READING fd=9 hcancel=?
+T77814 STOP_READING fd=9 hcancel=?
+T77814 STOP_READING fd=9 hcancel=?
+RC=0

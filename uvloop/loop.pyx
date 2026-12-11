@@ -2533,7 +2533,18 @@ cdef class Loop:
             fut, sock, buf)
 
         self._add_reader(sock, handle)
-        return await fut
+        try:
+            return await fut
+        finally:
+            # Always detach the reader (and the handle referencing *buf*)
+            # when the receive ends, including cancellation that unwinds
+            # this coroutine directly.  Idempotent with the removal done by
+            # the read callback and _SyncSocketReaderFuture.cancel().  The
+            # fileno() guard mirrors that future's cleanup: the callback's
+            # removal may already have dropped the last IO reference and
+            # closed the socket, in which case there is nothing to remove.
+            if sock.fileno() != -1:
+                self._remove_reader(sock)
 
     @cython.iterable_coroutine
     async def sock_sendall(self, sock, data):

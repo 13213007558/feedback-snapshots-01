@@ -1,0 +1,3 @@
+[baseline] samples=76980 p95=0.3438 rss=25.33
+ACCEPT {"label": "seed", "rounds": 1500, "elapsed_s": 6.91, "violations": 0, "samples": [], "health_ok": 216399, "health_bad": 0, "base_n": 76980, "stress_n": 139419, "p95_base_ms": 0.3438, "p95_stress_ms": 1.4582, "p95_ratio": 4.2418, "rss_start": 21.91, "rss_base": 25.33, "rss_end": 27.32, "rss_hwm_end": 27.32, "rss_extra_mib": 1.99, "limits": {"p95_ratio_max": 1.12, "rss_extra_max_mib": 16.0}, "pass_integrity": true, "pass_p95": false, "pass_rss": true, "uvloop": "0.24.0", "python": "3.13.5"}
+ACCEPT_FAIL

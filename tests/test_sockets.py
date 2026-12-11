@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import os
 import pickle
 import select
@@ -481,6 +482,126 @@ class TestUVSockets(_TestSockets, tb.UVTestCase):
                 w = asyncio.wait_for(c, timeout=5.0)
                 r = self.loop.run_until_complete(w)
                 self.assertEqual(r, b'helo')
+
+    def test_socket_recv_into_cancel_buffer_pool_reuse(self):
+        # The shared-buffer-pool failure mode: a receiver using a pooled
+        # buffer is cancelled at the read-ready boundary and the very same
+        # buffer is handed to a new connection.  The new summary must only
+        # contain the new connection's bytes; cancellation must not leave a
+        # poll completion able to write the recycled buffer.  The invariant
+        # is asserted across many cancel/reuse rounds and a concurrently
+        # served already-admitted healthy connection.
+        async def run():
+            loop = self.loop
+            rounds = 60
+
+            health_lst = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            health_lst.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            health_lst.bind(('127.0.0.1', 0))
+            health_lst.listen(8)
+            health_lst.setblocking(False)
+
+            async def echo_server():
+                try:
+                    conn, _ = await loop.sock_accept(health_lst)
+                    conn.setblocking(False)
+                    try:
+                        while True:
+                            msg = await loop.sock_recv(conn, 256)
+                            if not msg:
+                                return
+                            await loop.sock_sendall(conn, msg)
+                    finally:
+                        conn.close()
+                except asyncio.CancelledError:
+                    pass
+
+            echo_task = loop.create_task(echo_server())
+            hc = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            hc.setblocking(False)
+            await loop.sock_connect(hc, health_lst.getsockname())
+
+            async def health_pings():
+                for i in range(20):
+                    msg = b'health-%04d-' % i + b'z' * 16
+                    await loop.sock_sendall(hc, msg)
+                    echo = await self.recv_all(hc, len(msg))
+                    self.assertEqual(echo, msg)
+                    await asyncio.sleep(0.002)
+
+            health_task = loop.create_task(health_pings())
+
+            try:
+                for r in range(rounds):
+                    lst = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                    lst.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    lst.bind(('127.0.0.1', 0))
+                    lst.listen(4)
+                    lst.setblocking(False)
+                    addr = lst.getsockname()
+                    try:
+                        old_c = socket.socket(
+                            socket.AF_INET, socket.SOCK_STREAM)
+                        old_c.setblocking(False)
+                        await loop.sock_connect(old_c, addr)
+                        old_s, _ = await loop.sock_accept(lst)
+                        old_s.setblocking(False)
+
+                        new_c = socket.socket(
+                            socket.AF_INET, socket.SOCK_STREAM)
+                        new_c.setblocking(False)
+                        await loop.sock_connect(new_c, addr)
+                        new_s, _ = await loop.sock_accept(lst)
+                        new_s.setblocking(False)
+
+                        # A single pooled buffer circulating across the
+                        # cancelled and the new connection.
+                        buf = bytearray(4096)
+                        old_tag = b'OLDTAG%04d' % r
+                        new_tag = b'NEWTAG%04d' % r
+                        old_payload = old_tag + b'O' * 300
+                        new_payload = new_tag + b'N' * 300
+
+                        old_recv = asyncio.ensure_future(
+                            loop.sock_recv_into(old_s, buf), loop=loop)
+                        # Let the reader register before the boundary.
+                        await asyncio.sleep(0.005)
+                        await loop.sock_sendall(old_c, old_payload)
+                        # Cancel at the read-ready boundary; the read may
+                        # either still be pending or have just completed.
+                        old_recv.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await old_recv
+
+                        old_s.close()
+                        old_c.close()
+
+                        await loop.sock_sendall(new_c, new_payload)
+                        n = await loop.sock_recv_into(new_s, buf)
+                        data = bytes(buf[:n])
+                        self.assertTrue(data.startswith(new_tag))
+                        self.assertNotIn(old_tag, data)
+
+                        new_s.close()
+                        new_c.close()
+                    finally:
+                        lst.close()
+
+                await asyncio.wait_for(health_task, timeout=5.0)
+                hc.close()
+                echo_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await echo_task
+                health_lst.close()
+            except BaseException:
+                health_task.cancel()
+                echo_task.cancel()
+                hc.close()
+                health_lst.close()
+                raise
+
+        self.loop.run_until_complete(
+            asyncio.wait_for(run(), timeout=30.0))
 
     def test_socket_send_and_close(self):
         ok = False

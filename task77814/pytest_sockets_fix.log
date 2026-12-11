@@ -1,0 +1,37 @@
+/opt/feedback-venv/lib/python3.13/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+....................F....
+=================================== FAILURES ===================================
+________________ TestUVSockets.test_socket_recv_into_and_close _________________
+Traceback (most recent call last):
+  File "/usr/lib/python3.13/unittest/case.py", line 58, in testPartExecutor
+    yield
+  File "/usr/lib/python3.13/unittest/case.py", line 651, in run
+    self._callTestMethod(testMethod)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/usr/lib/python3.13/unittest/case.py", line 606, in _callTestMethod
+    if method() is not None:
+       ~~~~~~^^
+  File "/work/tests/test_sockets.py", line 483, in test_socket_recv_into_and_close
+    r = self.loop.run_until_complete(w)
+  File "uvloop/loop.pyx", line 1514, in uvloop.loop.Loop.run_until_complete
+    return future.result()
+  File "/usr/lib/python3.13/asyncio/tasks.py", line 507, in wait_for
+    return await fut
+           ^^^^^^^^^
+  File "/work/tests/test_sockets.py", line 471, in client
+    rcvd = await f
+           ^^^^^^^
+  File "uvloop/loop.pyx", line 2543, in sock_recv_into
+    self._remove_reader(sock)
+  File "uvloop/loop.pyx", line 786, in uvloop.loop.Loop._remove_reader
+    fd = self._fileobj_to_fd(fileobj)
+  File "uvloop/loop.pyx", line 744, in uvloop.loop.Loop._fileobj_to_fd
+    raise ValueError("Invalid file descriptor: {}".format(fd))
+ValueError: Invalid file descriptor: -1
+=========================== short test summary info ============================
+FAILED tests/test_sockets.py::TestUVSockets::test_socket_recv_into_and_close
+1 failed, 24 passed in 10.32s
+PYTEST_RC=1
