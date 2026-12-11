@@ -277,6 +277,159 @@ module Rinda
 
   class RingFinger
 
+    ##
+    # The maximum number of late (out-of-window) replies retained for
+    # diagnostics.  The log is a ring buffer so retired instances that keep
+    # answering cannot make stale candidates accumulate.
+
+    MAX_LATE_REPLIES = 32
+
+    ##
+    # A Candidate pairs a discovered TupleSpace with the discovery window in
+    # which it was found.  The window deadline is the expiry of the lookup
+    # that produced the candidate, so every accepted answer stays traceable
+    # to the original valid address and the term of its discovery.
+
+    class Candidate # :nodoc:
+      attr_reader :ts, :uri, :deadline, :received_at
+
+      def initialize(ts, deadline)
+        @ts = ts
+        @uri = ts.__drburi rescue nil
+        @deadline = deadline
+        @received_at = Time.now
+      end
+
+      ##
+      # A candidate is only live while its discovery window has not elapsed.
+
+      def alive?
+        Time.now < @deadline
+      end
+
+      def stale?
+        !alive?
+      end
+
+      ##
+      # Identity used to de-duplicate answers from the same service.
+
+      def key
+        @uri || @ts.object_id
+      end
+    end
+
+    ##
+    # CandidateRegistry owns the bounded, expiring set of discovery results.
+    #
+    # Replies are accepted only while a discovery window is open and live.
+    # Answers that arrive after the window closed (the "late reply" of a
+    # retired instance) are never promoted to a discoverable result; they are
+    # recorded in a bounded ring buffer together with their source address and
+    # the original deadline so they remain auditable without accumulating.
+
+    class CandidateRegistry # :nodoc:
+      def initialize
+        @mutex = Mutex.new
+        @candidates = []
+        @accepted = []
+        @late_replies = []
+        @window_deadline = nil
+        @last_deadline = nil
+      end
+
+      ##
+      # Opens a discovery window that stays open for +timeout+ seconds.
+
+      def open(timeout)
+        @mutex.synchronize do
+          @window_deadline = Time.now + timeout
+          @last_deadline = @window_deadline
+          @candidates = []
+          @accepted = []
+        end
+      end
+
+      ##
+      # Closes the current window and returns every candidate accepted during
+      # it, ordered by arrival.  Safe to call more than once.  The last
+      # deadline is retained so replies that arrive afterwards remain
+      # traceable to their window.
+
+      def close
+        @mutex.synchronize do
+          @last_deadline = @window_deadline if @window_deadline
+          @window_deadline = nil
+          @accepted = @candidates.dup
+          @candidates = []
+          @accepted
+        end
+      end
+
+      ##
+      # Records an answer.  Returns the accepted Candidate when it belongs to
+      # an open, live window (and is not a duplicate), otherwise nil.
+      #
+      # Out-of-window answers are kept in the bounded late-reply log instead
+      # of becoming discoverable.
+
+      def accept(ts)
+        candidate = nil
+        @mutex.synchronize do
+          if @window_deadline && Time.now < @window_deadline
+            candidate = Candidate.new(ts, @window_deadline)
+            if @candidates.any? { |entry| entry.key == candidate.key }
+              candidate = nil
+            else
+              @candidates << candidate
+            end
+          else
+            record_late_locked(ts, @window_deadline || @last_deadline)
+          end
+        end
+        candidate
+      end
+
+      ##
+      # Candidates accepted during the current open window, oldest first.
+
+      def candidates
+        @mutex.synchronize { @candidates.dup }
+      end
+
+      ##
+      # Candidates accepted by the most recently closed window, oldest first.
+
+      def accepted
+        @mutex.synchronize { @accepted.dup }
+      end
+
+      ##
+      # A bounded audit trail of replies that arrived after their window
+      # elapsed.  Each entry records the source +:uri+ and the original
+      # +:deadline+ of the discovery it answered.
+
+      def late_replies
+        @mutex.synchronize { @late_replies.dup }
+      end
+
+      def empty?
+        @mutex.synchronize { @candidates.empty? }
+      end
+
+      private
+
+      def record_late_locked(ts, deadline)
+        uri = ts.__drburi rescue nil
+        @late_replies.shift if @late_replies.size >= MAX_LATE_REPLIES
+        @late_replies << {
+          uri: uri,
+          deadline: deadline,
+          received_at: Time.now,
+        }
+      end
+    end
+
     @@broadcast_list = ['<broadcast>', 'localhost']
 
     @@finger = nil
@@ -345,7 +498,11 @@ module Rinda
       @broadcast_list = broadcast_list || ['localhost']
       @port = port
       @primary = nil
+      @primary_candidate = nil
       @rings = []
+
+      @registry = CandidateRegistry.new
+      @registry_mutex = Mutex.new
 
       @multicast_hops = 1
       @multicast_interface = 0
@@ -355,7 +512,37 @@ module Rinda
     # Contains all discovered TupleSpaces except for the primary.
 
     def to_a
-      @rings
+      @registry_mutex.synchronize { @rings.map(&:ts) }
+    end
+
+    ##
+    # The bounded record of replies that arrived after their discovery window
+    # elapsed.  Entries preserve the originating address and the original
+    # deadline, but never become discoverable results.
+
+    def late_replies
+      @registry.late_replies
+    end
+
+    # :nodoc:
+    def candidate_registry
+      @registry
+    end
+
+    ##
+    # DRb entry point invoked by each RingServer with its TupleSpace.
+    #
+    # The answer is only forwarded to the discovery callback when it is
+    # accepted by the candidate registry (i.e. arrives inside an open, live
+    # window and is not a duplicate).  Retired-instance answers that arrive
+    # late are recorded and never forwarded, so they cannot become
+    # discoverable results.
+
+    def handle_reply(ts) # :nodoc:
+      candidate = @registry.accept(ts)
+      callback = @active_callback
+      callback.call(ts) if candidate && callback
+      nil
     end
 
     ##
@@ -365,29 +552,44 @@ module Rinda
       lookup_ring_any unless @primary
       return unless @primary
       yield(@primary)
-      @rings.each { |x| yield(x) }
+      to_a.each { |x| yield(x) }
     end
 
     ##
     # Looks up RingServers waiting +timeout+ seconds.  RingServers will be
     # given +block+ as a callback, which will be called with the remote
     # TupleSpace.
+    #
+    # Answers that arrive after the +timeout+ window has elapsed are not
+    # delivered to +block+; they are recorded as late replies instead so a
+    # retired instance can never re-enter the discoverable set.
 
     def lookup_ring(timeout=5, &block)
       return lookup_ring_any(timeout) unless block_given?
 
-      msg = Marshal.dump([[:lookup_ring, DRbObject.new(block)], timeout])
+      deadline = start_discovery(timeout, &block)
+
+      msg = Marshal.dump([[:lookup_ring, DRbObject.new(method(:handle_reply))], timeout])
       @broadcast_list.each do |it|
         send_message(it, msg)
       end
-      sleep(timeout)
+
+      wait_window(deadline)
+      finish_discovery
     end
 
     ##
     # Returns the first found remote TupleSpace.  Any further recovered
     # TupleSpaces can be found by calling +to_a+.
+    #
+    # The first in-window answer is returned immediately (the discovery window
+    # keeps collecting in the background).  Late answers from retired
+    # instances are gated before they ever reach the queue, so a late reply
+    # cannot displace a healthy primary.
 
     def lookup_ring_any(timeout=5)
+      forget_stale!
+
       queue = Thread::Queue.new
 
       Thread.new do
@@ -402,11 +604,76 @@ module Rinda
 
       Thread.new do
         while it = queue.pop
-          @rings.push(it)
+          promote_ring(it)
         end
       end
 
       @primary
+    end
+
+    private
+
+    ##
+    # Opens a fresh discovery window and wraps the user's callback so that
+    # every answer passes through the candidate registry.  Only in-window,
+    # non-duplicate answers reach the original block; late answers are logged
+    # and dropped.  Returns the absolute window deadline.
+
+    def start_discovery(timeout, &block)
+      @registry.open(timeout)
+      @active_callback = block
+      Time.now + timeout
+    end
+
+    ##
+    # Sleeps until the discovery window reaches +deadline+.
+
+    def wait_window(deadline)
+      remaining = deadline - Time.now
+      sleep(remaining) if remaining > 0
+    end
+
+    ##
+    # Closes the discovery window, promoting every surviving candidate and
+    # discarding expired ones.
+
+    def finish_discovery
+      accepted = @registry.close
+      @active_callback = nil
+
+      return if accepted.empty?
+
+      @registry_mutex.synchronize do
+        primary_candidate = accepted.first
+        @primary_candidate = primary_candidate
+        @primary = primary_candidate.ts
+        @rings = accepted[1..-1] || []
+      end
+    end
+
+    ##
+    # Stores an in-window ring discovered after the primary was chosen.
+
+    def promote_ring(ts)
+      candidate = Candidate.new(ts, @primary_candidate&.deadline || Time.now)
+      @registry_mutex.synchronize do
+        @rings << candidate unless @rings.any? { |entry| entry.key == candidate.key }
+      end
+    end
+
+    ##
+    # Drops cached results whose discovery term has elapsed so a new query
+    # always reaches a currently valid service.  Already established
+    # connections are untouched; only the cached discoverable view changes.
+
+    def forget_stale!
+      @registry_mutex.synchronize do
+        @rings.delete_if(&:stale?)
+        if @primary_candidate&.stale?
+          @primary_candidate = nil
+          @primary = nil
+        end
+      end
     end
 
     ##
