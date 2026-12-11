@@ -2,8 +2,9 @@ from __future__ import absolute_import, unicode_literals
 
 import inspect
 import sys
+import time
 import uuid
-from collections import deque
+from collections import deque, OrderedDict
 from logging import getLogger
 
 import eventlet
@@ -15,10 +16,14 @@ from greenlet import GreenletExit  # pylint: disable=E0611
 from nameko import serialization
 from nameko.constants import (
     CALL_ID_STACK_CONTEXT_KEY, DEFAULT_MAX_WORKERS,
-    DEFAULT_PARENT_CALLS_TRACKED, MAX_WORKERS_CONFIG_KEY,
-    PARENT_CALLS_CONFIG_KEY
+    DEFAULT_PARENT_CALLS_TRACKED, DEFAULT_WORKER_LIFECYCLE_MAX_RECORDS,
+    MAX_WORKERS_CONFIG_KEY, PARENT_CALLS_CONFIG_KEY,
+    WORKER_LIFECYCLE_MAX_RECORDS_CONFIG_KEY, WORKER_POOL_SIZES_CONFIG_KEY,
+    WORKER_TIMEOUTS_CONFIG_KEY
 )
-from nameko.exceptions import ConfigurationError, ContainerBeingKilled
+from nameko.exceptions import (
+    ConfigurationError, ContainerBeingKilled, WorkerTimeoutError
+)
 from nameko.extensions import (
     ENTRYPOINT_EXTENSIONS_ATTR, is_dependency, iter_extensions
 )
@@ -56,6 +61,98 @@ def get_container_cls(config):
 
 def new_call_id():
     return str(uuid.uuid4())
+
+
+class WorkerLifecycleRegistry(object):
+    """ Tracks the lifecycle of every worker spawned by a container.
+
+    Each worker moves through the states ``accepted`` (spawn requested),
+    ``started`` (actually executing) and finally ``completed`` or
+    ``failed``. Records are retained (up to ``max_records``) after a
+    worker finishes, so querying a call id always yields its final state
+    rather than going silent once the worker exits.
+    """
+
+    ACCEPTED = 'accepted'
+    STARTED = 'started'
+    COMPLETED = 'completed'
+    FAILED = 'failed'
+
+    def __init__(self, max_records=1024):
+        self._max_records = max_records
+        self._records = OrderedDict()
+
+    def worker_accepted(self, worker_ctx):
+        self._records[worker_ctx.call_id] = {
+            'call_id': worker_ctx.call_id,
+            'service_name': worker_ctx.service_name,
+            'method_name': worker_ctx.entrypoint.method_name,
+            'state': self.ACCEPTED,
+            'accepted_at': time.time(),
+            'started_at': None,
+            'finished_at': None,
+            'error': None,
+        }
+        self._evict_finished()
+
+    def worker_started(self, worker_ctx):
+        record = self._records.get(worker_ctx.call_id)
+        if record is not None:
+            record['state'] = self.STARTED
+            # clamp so timestamps always reflect causal order, even if
+            # the wall clock steps backwards
+            record['started_at'] = max(time.time(), record['accepted_at'])
+
+    def worker_finished(self, worker_ctx, exc_info=None):
+        record = self._records.get(worker_ctx.call_id)
+        if record is None:
+            return
+        record['finished_at'] = max(time.time(), record['started_at'] or 0)
+        if exc_info is None:
+            record['state'] = self.COMPLETED
+        else:
+            record['state'] = self.FAILED
+            record['error'] = '{}: {}'.format(
+                getattr(exc_info[0], '__name__', exc_info[0]), exc_info[1])
+
+    def get(self, call_id):
+        """ Return the lifecycle record for `call_id`, or ``None``.
+        """
+        record = self._records.get(call_id)
+        if record is not None:
+            return dict(record)
+
+    def snapshot(self):
+        """ Return a copy of all retained records, keyed by call id.
+        """
+        return {
+            call_id: dict(record)
+            for call_id, record in self._records.items()
+        }
+
+    def counts(self):
+        """ Return the number of retained workers in each state.
+        """
+        counts = {
+            self.ACCEPTED: 0, self.STARTED: 0,
+            self.COMPLETED: 0, self.FAILED: 0,
+        }
+        for record in self._records.values():
+            counts[record['state']] += 1
+        return counts
+
+    def _evict_finished(self):
+        # evict the oldest finished records first, preferring successful
+        # ones so that failures remain queryable for longer; never evict
+        # a worker that is still active
+        for state in (self.COMPLETED, self.FAILED):
+            while len(self._records) > self._max_records:
+                for call_id, record in list(self._records.items()):
+                    if record['state'] == state:
+                        del self._records[call_id]
+                        break
+                else:
+                    break
 
 
 class WorkerContext(object):
@@ -161,6 +258,11 @@ class ServiceContainer(object):
 
         self.started = False
         self._worker_pool = GreenPool(size=self.max_workers)
+        self._dedicated_worker_pools = {}
+        self.lifecycle = WorkerLifecycleRegistry(
+            max_records=config.get(
+                WORKER_LIFECYCLE_MAX_RECORDS_CONFIG_KEY,
+                DEFAULT_WORKER_LIFECYCLE_MAX_RECORDS))
 
         self._worker_threads = {}
         self._managed_threads = {}
@@ -233,7 +335,7 @@ class ServiceContainer(object):
 
             # there might still be some running workers, which we have to
             # wait for to complete before we can stop dependencies
-            self._worker_pool.waitall()
+            self._wait_worker_pools()
 
             # it should be safe now to stop any dependency as there is no
             # active worker which could be using it
@@ -341,13 +443,50 @@ class ServiceContainer(object):
         )
 
         _log.debug('spawning %s', worker_ctx)
-        gt = self._worker_pool.spawn(
+        self.lifecycle.worker_accepted(worker_ctx)
+        gt = self._get_worker_pool(entrypoint).spawn(
             self._run_worker, worker_ctx, handle_result
         )
         gt.link(self._handle_worker_thread_exited, worker_ctx)
 
         self._worker_threads[worker_ctx] = gt
         return worker_ctx
+
+    def _get_worker_pool(self, entrypoint):
+        """ Return the :class:`GreenPool` that should run workers for
+        `entrypoint`.
+
+        Entrypoints named by the ``worker_pool_sizes`` config key (as
+        ``<service>.<method>`` or bare ``<method>``) get a dedicated pool
+        of the configured size, so that a slow or stuck method can only
+        exhaust its own budget and never starves workers of other
+        entrypoints. All other entrypoints share the container-wide pool.
+        """
+        pool_sizes = self.config.get(WORKER_POOL_SIZES_CONFIG_KEY) or {}
+        method_name = entrypoint.method_name
+        size = pool_sizes.get(
+            '{}.{}'.format(self.service_name, method_name))
+        if size is None:
+            size = pool_sizes.get(method_name)
+        if size is None:
+            return self._worker_pool
+        pool = self._dedicated_worker_pools.get(method_name)
+        if pool is None:
+            pool = GreenPool(size=size)
+            self._dedicated_worker_pools[method_name] = pool
+        return pool
+
+    def _get_worker_timeout(self, entrypoint):
+        """ Return the configured worker timeout for `entrypoint`, or
+        ``None`` if the entrypoint has no timeout configured.
+        """
+        timeouts = self.config.get(WORKER_TIMEOUTS_CONFIG_KEY) or {}
+        method_name = entrypoint.method_name
+        timeout = timeouts.get(
+            '{}.{}'.format(self.service_name, method_name))
+        if timeout is None:
+            timeout = timeouts.get(method_name)
+        return timeout
 
     def spawn_managed_thread(self, fn, identifier=None):
         """ Spawn a managed thread to run ``fn`` on behalf of an extension.
@@ -376,47 +515,88 @@ class ServiceContainer(object):
         _log.debug('call stack for %s: %s',
                    worker_ctx, '->'.join(worker_ctx.call_id_stack))
 
-        with _log_time('ran worker %s', worker_ctx):
+        self.lifecycle.worker_started(worker_ctx)
+        final_exc_info = None
+        try:
+            with _log_time('ran worker %s', worker_ctx):
 
-            self._inject_dependencies(worker_ctx)
-            self._worker_setup(worker_ctx)
+                self._inject_dependencies(worker_ctx)
+                self._worker_setup(worker_ctx)
 
-            result = exc_info = None
-            method_name = worker_ctx.entrypoint.method_name
-            method = getattr(worker_ctx.service, method_name)
-            try:
+                result = exc_info = None
+                method_name = worker_ctx.entrypoint.method_name
+                method = getattr(worker_ctx.service, method_name)
+                try:
 
-                _log.debug('calling handler for %s', worker_ctx)
+                    _log.debug('calling handler for %s', worker_ctx)
 
-                with _log_time('ran handler for %s', worker_ctx):
-                    result = method(*worker_ctx.args, **worker_ctx.kwargs)
-            except Exception as exc:
-                if isinstance(exc, worker_ctx.entrypoint.expected_exceptions):
-                    _log.warning(
-                        '(expected) error handling worker %s: %s',
-                        worker_ctx, exc, exc_info=True)
-                else:
-                    _log.exception(
-                        'error handling worker %s: %s', worker_ctx, exc)
-                exc_info = sys.exc_info()
+                    timeout = self._get_worker_timeout(worker_ctx.entrypoint)
+                    with _log_time('ran handler for %s', worker_ctx):
+                        if timeout is None:
+                            result = method(
+                                *worker_ctx.args, **worker_ctx.kwargs)
+                        else:
+                            with eventlet.Timeout(
+                                timeout,
+                                WorkerTimeoutError(
+                                    '{}.{} exceeded worker timeout of {} '
+                                    'seconds'.format(
+                                        worker_ctx.service_name,
+                                        method_name, timeout))
+                            ):
+                                result = method(
+                                    *worker_ctx.args, **worker_ctx.kwargs)
+                except Exception as exc:
+                    if isinstance(
+                            exc, worker_ctx.entrypoint.expected_exceptions):
+                        _log.warning(
+                            '(expected) error handling worker %s: %s',
+                            worker_ctx, exc, exc_info=True)
+                    else:
+                        _log.exception(
+                            'error handling worker %s: %s', worker_ctx, exc)
+                    exc_info = sys.exc_info()
 
-            if handle_result is not None:
-                _log.debug('handling result for %s', worker_ctx)
+                if handle_result is not None:
+                    _log.debug('handling result for %s', worker_ctx)
 
-                with _log_time('handled result for %s', worker_ctx):
-                    result, exc_info = handle_result(
-                        worker_ctx, result, exc_info)
+                    with _log_time('handled result for %s', worker_ctx):
+                        result, exc_info = handle_result(
+                            worker_ctx, result, exc_info)
 
-            with _log_time('tore down worker %s', worker_ctx):
+                with _log_time('tore down worker %s', worker_ctx):
 
-                self._worker_result(worker_ctx, result, exc_info)
+                    self._worker_result(worker_ctx, result, exc_info)
 
-                # we don't need this any more, and breaking the cycle means
-                # this can be reclaimed immediately, rather than waiting for a
-                # gc sweep
-                del exc_info
+                    final_exc_info = exc_info
 
-                self._worker_teardown(worker_ctx)
+                    # we don't need this any more, and breaking the cycle
+                    # means this can be reclaimed immediately, rather than
+                    # waiting for a gc sweep
+                    del exc_info
+
+                    self._worker_teardown(worker_ctx)
+        finally:
+            if final_exc_info is None and sys.exc_info()[0] is not None:
+                final_exc_info = sys.exc_info()
+            self.lifecycle.worker_finished(worker_ctx, final_exc_info)
+
+    def _wait_worker_pools(self):
+        """ Wait until all worker pools are drained.
+
+        ``GreenPool.waitall`` can return early if another greenlet is
+        blocked in ``spawn`` waiting for a free slot (the pool's internal
+        event is replaced when the queued worker is finally added), so
+        keep waiting until no pool has running or queued workers.
+        """
+        pools = [self._worker_pool]
+        pools.extend(self._dedicated_worker_pools.values())
+        for pool in pools:
+            while True:
+                pool.waitall()
+                if not pool.running() and not pool.waiting():
+                    break
+                eventlet.sleep(0)
 
     def _inject_dependencies(self, worker_ctx):
         for provider in self.dependencies:

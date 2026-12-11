@@ -24,6 +24,14 @@ class ReplyQueueExpiredWithPendingReplies(Exception):
     pass
 
 
+class WorkerTimeoutError(Exception):
+    """Raised inside a worker when it exceeds its configured timeout.
+
+    Only the timed-out worker's own result is affected; the worker's slot
+    in its pool is released and sibling workers are not interrupted.
+    """
+
+
 class ContainerBeingKilled(Exception):
     """Raised by :meth:`Container.spawn_worker` if it has started a ``kill``
     sequence.

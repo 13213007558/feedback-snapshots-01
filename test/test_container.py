@@ -11,8 +11,13 @@ from eventlet.event import Event
 from mock import ANY, Mock, call, patch
 
 from nameko.constants import MAX_WORKERS_CONFIG_KEY
-from nameko.containers import ServiceContainer, get_service_name
-from nameko.exceptions import ConfigurationError
+from nameko.constants import (
+    WORKER_POOL_SIZES_CONFIG_KEY, WORKER_TIMEOUTS_CONFIG_KEY
+)
+from nameko.containers import (
+    ServiceContainer, WorkerContext, WorkerLifecycleRegistry, get_service_name
+)
+from nameko.exceptions import ConfigurationError, WorkerTimeoutError
 from nameko.extensions import DependencyProvider, Entrypoint
 from nameko.testing.utils import get_extension
 
@@ -556,3 +561,285 @@ def test_logging_managed_threads(container, logger):
     assert call("killing managed thread `%s`", "wait") in call_args_list
     assert call("killing managed thread `%s`", "<unknown>") in call_args_list
     assert call("killing managed thread `%s`", "named") in call_args_list
+
+
+class TestWorkerIsolation(object):
+
+    def test_dedicated_pool_isolates_slow_method(self):
+        block = Event()
+
+        class Service(object):
+            name = 'isolated'
+
+            @foobar
+            def slow(self):
+                block.wait()
+
+            @foobar
+            def fast(self):
+                return 'fast'
+
+        config = {
+            MAX_WORKERS_CONFIG_KEY: 1,
+            WORKER_POOL_SIZES_CONFIG_KEY: {'isolated.slow': 1},
+        }
+        container = ServiceContainer(Service, config)
+
+        slow_dep = get_extension(container, Entrypoint, method_name='slow')
+        fast_dep = get_extension(container, Entrypoint, method_name='fast')
+
+        results = {}
+
+        def handle_result(worker_ctx, result, exc_info):
+            results[worker_ctx.entrypoint.method_name] = result
+            return result, exc_info
+
+        # occupy the dedicated "slow" pool with a stuck worker; without
+        # isolation it would hold the only shared worker slot
+        container.spawn_worker(slow_dep, [], {}, handle_result=handle_result)
+
+        # excess "slow" calls queue on the dedicated pool only
+        queued = spawn(
+            container.spawn_worker, slow_dep, [], {},
+            handle_result=handle_result)
+
+        # "fast" still runs immediately on the shared pool
+        with Timeout(1):
+            container.spawn_worker(
+                fast_dep, [], {}, handle_result=handle_result)
+            while 'fast' not in results:
+                sleep(0.01)
+
+        assert results['fast'] == 'fast'
+        assert not queued.dead
+
+        block.send(None)
+        queued.wait()
+
+    def test_dedicated_pool_limits_concurrency(self):
+        entered = []
+        release = Event()
+
+        class Service(object):
+            name = 'limited'
+
+            @foobar
+            def slow(self, arg):
+                entered.append(arg)
+                release.wait()
+
+        # bare method names also match
+        config = {WORKER_POOL_SIZES_CONFIG_KEY: {'slow': 1}}
+        container = ServiceContainer(Service, config)
+
+        dep = get_extension(container, Entrypoint)
+
+        container.spawn_worker(dep, ['a'], {})
+        gt = spawn(container.spawn_worker, dep, ['b'], {})
+
+        with Timeout(1):
+            sleep(0.1)
+            assert entered == ['a']
+            assert not gt.dead
+            release.send(None)
+            gt.wait()
+
+        assert entered == ['a', 'b']
+
+    def test_stop_waits_for_dedicated_pool_workers(self):
+        release = Event()
+        finished = Event()
+
+        class Service(object):
+            name = 'drain'
+
+            @foobar
+            def slow(self):
+                release.wait()
+                finished.send(True)
+
+        config = {WORKER_POOL_SIZES_CONFIG_KEY: {'drain.slow': 1}}
+        container = ServiceContainer(Service, config)
+
+        dep = get_extension(container, Entrypoint)
+        container.spawn_worker(dep, [], {})
+
+        stopper = spawn(container.stop)
+        sleep(0.1)
+        assert not stopper.dead
+        release.send(None)
+        with Timeout(1):
+            stopper.wait()
+        assert finished.ready()
+
+
+class TestWorkerLifecycle(object):
+
+    def test_states_are_queryable_separately(self, container):
+        ham_dep = get_extension(container, Entrypoint, method_name='ham')
+        egg_dep = get_extension(container, Entrypoint, method_name='egg')
+
+        handle_result = Mock()
+        handle_result.side_effect = (
+            lambda worker_ctx, res, exc_info: (res, exc_info))
+
+        ham_ctx = container.spawn_worker(
+            ham_dep, [], {}, handle_result=handle_result)
+        egg_ctx = container.spawn_worker(
+            egg_dep, [], {}, handle_result=handle_result)
+        container._worker_pool.waitall()
+
+        ham_record = container.lifecycle.get(ham_ctx.call_id)
+        assert ham_record['state'] == 'completed'
+        assert ham_record['method_name'] == 'ham'
+        assert ham_record['error'] is None
+        assert (
+            ham_record['accepted_at'] <=
+            ham_record['started_at'] <=
+            ham_record['finished_at']
+        )
+
+        egg_record = container.lifecycle.get(egg_ctx.call_id)
+        assert egg_record['state'] == 'failed'
+        assert 'broken' in egg_record['error']
+
+        # finished records are retained rather than going silent
+        snapshot = container.lifecycle.snapshot()
+        assert ham_ctx.call_id in snapshot
+        assert egg_ctx.call_id in snapshot
+
+        counts = container.lifecycle.counts()
+        assert counts['completed'] == 1
+        assert counts['failed'] == 1
+        assert counts['accepted'] == 0
+        assert counts['started'] == 0
+
+    def test_accepted_state_visible_while_queued(self):
+        release = Event()
+
+        class Service(object):
+            name = 'lifecycle'
+
+            @foobar
+            def wait(self):
+                release.wait()
+
+        container = ServiceContainer(
+            Service, config={MAX_WORKERS_CONFIG_KEY: 1})
+        dep = get_extension(container, Entrypoint)
+
+        container.spawn_worker(dep, [], {})
+        gt = spawn(container.spawn_worker, dep, [], {})
+
+        with Timeout(1):
+            sleep(0.1)
+            states = sorted(
+                record['state']
+                for record in container.lifecycle.snapshot().values()
+            )
+            assert states == ['accepted', 'started']
+
+        release.send(None)
+        gt.wait()
+        container._worker_pool.waitall()
+
+    def test_unknown_call_id(self, container):
+        assert container.lifecycle.get('no-such-call') is None
+
+
+class TestWorkerTimeout(object):
+
+    def test_timeout_only_affects_own_result(self):
+        class Service(object):
+            name = 'timeouts'
+
+            @foobar
+            def slow(self):
+                sleep(5)
+
+            @foobar
+            def fast(self):
+                return 'fast'
+
+        config = {WORKER_TIMEOUTS_CONFIG_KEY: {'timeouts.slow': 0.1}}
+        container = ServiceContainer(Service, config)
+
+        slow_dep = get_extension(container, Entrypoint, method_name='slow')
+        fast_dep = get_extension(container, Entrypoint, method_name='fast')
+
+        results = {}
+
+        def handle_result(worker_ctx, result, exc_info):
+            results[worker_ctx.entrypoint.method_name] = (result, exc_info)
+            return result, exc_info
+
+        slow_ctx = container.spawn_worker(
+            slow_dep, [], {}, handle_result=handle_result)
+        fast_ctx = container.spawn_worker(
+            fast_dep, [], {}, handle_result=handle_result)
+
+        with Timeout(2):
+            container._worker_pool.waitall()
+
+        result, exc_info = results['slow']
+        assert result is None
+        assert isinstance(exc_info[1], WorkerTimeoutError)
+
+        assert results['fast'] == ('fast', None)
+
+        slow_record = container.lifecycle.get(slow_ctx.call_id)
+        assert slow_record['state'] == 'failed'
+        assert 'WorkerTimeoutError' in slow_record['error']
+        fast_record = container.lifecycle.get(fast_ctx.call_id)
+        assert fast_record['state'] == 'completed'
+
+    def test_no_timeout_configured_by_default(self, container):
+        ham_dep = get_extension(container, Entrypoint, method_name='ham')
+        assert container._get_worker_timeout(ham_dep) is None
+
+
+class TestWorkerLifecycleRegistry(object):
+
+    @pytest.fixture
+    def registry(self):
+        return WorkerLifecycleRegistry(max_records=4)
+
+    def make_ctx(self, container, method_name='ham'):
+        entrypoint = get_extension(
+            container, Entrypoint, method_name=method_name)
+        service = container.service_cls()
+        return WorkerContext(container, service, entrypoint)
+
+    def test_evicts_oldest_completed_first(self, registry, container):
+        ctxs = [self.make_ctx(container) for _ in range(4)]
+        for ctx in ctxs:
+            registry.worker_accepted(ctx)
+            registry.worker_started(ctx)
+
+        registry.worker_finished(ctxs[0])                    # completed
+        try:
+            raise egg_error
+        except Exception:
+            registry.worker_finished(ctxs[1], sys.exc_info())  # failed
+        registry.worker_finished(ctxs[2])                    # completed
+        # ctxs[3] still started
+
+        registry.worker_accepted(self.make_ctx(container))
+        assert registry.get(ctxs[0].call_id) is None         # evicted
+        assert registry.get(ctxs[1].call_id) is not None     # failed kept
+
+        registry.worker_accepted(self.make_ctx(container))
+        # completed ctxs[2] evicted before failed ctxs[1]
+        assert registry.get(ctxs[2].call_id) is None
+        assert registry.get(ctxs[1].call_id) is not None
+
+        registry.worker_accepted(self.make_ctx(container))
+        # no completed records left, failed record evicted next
+        assert registry.get(ctxs[1].call_id) is None
+        # active workers are never evicted
+        assert registry.get(ctxs[3].call_id)['state'] == 'started'
+
+    def test_max_records_configurable(self):
+        container = ServiceContainer(
+            Service, config={'worker_lifecycle_max_records': 7})
+        assert container.lifecycle._max_records == 7

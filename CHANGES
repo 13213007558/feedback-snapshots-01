@@ -5,6 +5,22 @@ Here you can see the full list of changes between nameko versions. Versions
 are in form of *headline.major.minor* numbers. Backwards-compatible changes
 increment the minor version number only.
 
+Unreleased
+----------
+
+* Per-entrypoint worker pools via the ``worker_pool_sizes`` config key, so a
+  slow or stuck method can only exhaust its own budget and no longer starves
+  other methods of the service
+* Per-entrypoint worker timeouts via the ``worker_timeouts`` config key; a
+  timed-out worker fails with ``nameko.exceptions.WorkerTimeoutError`` and
+  only its own result is affected
+* Worker lifecycle tracking on the container (``accepted`` / ``started`` /
+  ``completed`` / ``failed``), queryable via ``container.lifecycle``; the
+  number of retained records is configurable with
+  ``worker_lifecycle_max_records``
+* Fix ``ServiceContainer.stop`` potentially hanging when workers are queued
+  on a full worker pool during shutdown
+
 Version 2.14.1
 --------------
 

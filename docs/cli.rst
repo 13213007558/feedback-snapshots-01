@@ -32,6 +32,11 @@ and providing a simple YAML configuration file:
     rpc_exchange: 'nameko-rpc'
     max_workers: 10
     parent_calls_tracked: 10
+    worker_pool_sizes:
+        myservice.slow_method: 2
+    worker_timeouts:
+        myservice.slow_method: 30
+    worker_lifecycle_max_records: 1024
 
     LOGGING:
         version: 1
@@ -44,6 +49,24 @@ and providing a simple YAML configuration file:
 
 
 The ``LOGGING`` entry is passed to :func:`logging.config.dictConfig` and should conform to the schema for that call.
+
+``worker_pool_sizes`` gives the named entrypoints (``<service>.<method>``, or a
+bare ``<method>``) a dedicated worker pool of the configured size, so a slow or
+stuck method can only exhaust its own budget and never starves the other
+methods of the service. Entrypoints without an entry share the container-wide
+pool of ``max_workers`` workers.
+
+``worker_timeouts`` applies a per-entrypoint timeout, in seconds, to worker
+execution. A worker that exceeds its timeout fails with
+:class:`nameko.exceptions.WorkerTimeoutError`; only that worker's own result is
+affected and its pool slot is released.
+
+Every worker's lifecycle is tracked by the container: ``accepted`` (spawn
+requested), ``started`` (actually executing) and finally ``completed`` or
+``failed``. Records are queryable via ``container.lifecycle`` (``get(call_id)``,
+``snapshot()`` and ``counts()``) and the most recent
+``worker_lifecycle_max_records`` records are retained, with failed records kept
+longer than successful ones.
 
 Config values can be read via the built-in :ref:`config_dependency_provider` dependency provider.
 
