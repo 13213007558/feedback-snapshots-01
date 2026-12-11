@@ -21,11 +21,12 @@ from inspect import iscoroutinefunction
 import keyword
 import re
 from re import Pattern
-from threading import Lock
+from threading import RLock
 from typing import (
     Any,
     Callable,
     cast,
+    NamedTuple,
     TYPE_CHECKING,
     Union,
 )
@@ -57,6 +58,23 @@ _FIELD_PATTERN = re.compile(
 _IDENTIFIER_PATTERN = re.compile('[A-Za-z_][A-Za-z0-9_]*$')
 
 
+class _RouterState(NamedTuple):
+    """An immutable snapshot of the compiled routing table.
+
+    Instances of this class are the single commit point for routing table
+    updates: :meth:`.CompiledRouter.find` reads the current snapshot with one
+    atomic attribute access, so a request always routes through a consistent
+    table, even while another thread is compiling a new one.
+    """
+
+    find: Callable[..., Any]
+    return_values: list[CompiledRouterNode]
+    patterns: list[Pattern[Any]]
+    converters: list[converters.BaseConverter]
+    finder_src: str
+    version: int
+
+
 class CompiledRouter:
     """Fast URI router which compiles its routing logic to Python code.
 
@@ -80,13 +98,18 @@ class CompiledRouter:
         When using a multi-threaded web server to host the application, it is
         possible that multiple requests may be routed at the same time upon
         startup. Therefore, the framework employs a lock to ensure that only a
-        single compilation of the decision tree is performed.
+        single compilation of the decision tree is performed. While a new
+        routing table is being compiled, concurrent lookups keep being served
+        from the latest committed table, which is swapped in atomically once
+        the new one is ready; the :attr:`~.CompiledRouter.version` property
+        identifies the table currently in effect.
 
     See also :meth:`.CompiledRouter.add_route`
     """
 
     __slots__ = (
         '_ast',
+        '_committed',
         '_converter_map',
         '_converters',
         '_find',
@@ -95,6 +118,8 @@ class CompiledRouter:
         '_patterns',
         '_return_values',
         '_roots',
+        '_state',
+        '_version',
         '_compile_lock',
     )
 
@@ -116,11 +141,45 @@ class CompiledRouter:
         # NOTE(caselit): set _find to the delayed compile method to ensure that
         # compile is called when the router is first used
         self._find = self._compile_and_find
-        self._compile_lock = Lock()
+
+        # NOTE: The artifacts produced by a compilation are bundled into a
+        #   single immutable snapshot. find() reads this one tuple atomically,
+        #   so an in-flight request always sees a consistent routing table,
+        #   even while another thread is compiling a new set of routes. The
+        #   snapshot is only replaced once the new table has been fully
+        #   built, and requests that are still using the previous snapshot
+        #   are allowed to finish naturally. While a (re)compilation is in
+        #   progress, lookups keep being served from the latest committed
+        #   snapshot instead of blocking.
+        self._version: int = 0
+        self._state: _RouterState = _RouterState(
+            self._find,
+            self._return_values,
+            self._patterns,
+            self._converters,
+            self._finder_src,
+            self._version,
+        )
+        self._committed: _RouterState = self._state
+
+        # NOTE: An RLock is used so that a batch of routes may be published
+        #   atomically by holding the lock across multiple add_route() calls.
+        self._compile_lock = RLock()
 
     @property
     def options(self) -> CompiledRouterOptions:
         return self._options
+
+    @property
+    def version(self) -> int:
+        """The version of the currently active routing table.
+
+        The version is incremented each time a newly compiled routing table
+        atomically replaces the previous one. It can be used to verify that
+        the routing table in effect matches the one that was confirmed by a
+        (re)publication of the application's routes.
+        """
+        return self._version
 
     @property
     def finder_src(self) -> str:
@@ -313,13 +372,28 @@ class CompiledRouter:
                     )
                 insert(new_node.children, path_index + 1)
 
-        insert(self._roots)
-        # NOTE(caselit): when compile is True run the actual compile step, otherwise
-        # reset the _find, so that _compile will be called on the next find use
-        if kwargs.get('compile', False):
-            self._find = self._compile()
-        else:
-            self._find = self._compile_and_find
+        # NOTE: Guard the tree mutation and the (re)compilation with the
+        #   compile lock so that a concurrent lazy compilation never walks
+        #   a half-updated route tree. The lock is reentrant, so a batch of
+        #   routes may be published atomically by holding it around several
+        #   add_route() calls.
+        with self._compile_lock:
+            insert(self._roots)
+            # NOTE(caselit): when compile is True run the actual compile step,
+            # otherwise reset the _find, so that _compile will be called on the
+            # next find use
+            if kwargs.get('compile', False):
+                self._find = self._compile()
+            else:
+                self._find = self._compile_and_find
+                self._state = _RouterState(
+                    self._find,
+                    self._return_values,
+                    self._patterns,
+                    self._converters,
+                    self._finder_src,
+                    self._version,
+                )
 
     # NOTE(caselit): keep Request as string otherwise sphinx complains that it resolves
     # to multiple classes, since the symbol is imported only for type check.
@@ -347,8 +421,14 @@ class CompiledRouter:
 
         path = uri.lstrip('/').split('/')
         params: dict[str, Any] = {}
-        node: CompiledRouterNode | None = self._find(
-            path, self._return_values, self._patterns, self._converters, params
+
+        # NOTE: Read the current snapshot exactly once so that the finder
+        #   function and its data always come from the same consistent
+        #   routing table, even if another thread commits a new table
+        #   while this request is being routed.
+        state = self._state
+        node: CompiledRouterNode | None = state.find(
+            path, state.return_values, state.patterns, state.converters, params
         )
 
         if node is not None:
@@ -454,6 +534,7 @@ class CompiledRouter:
         return_values: list[CompiledRouterNode],
         patterns: list[Pattern[Any]],
         params_stack: list[_CxElement],
+        converter_instances: list[converters.BaseConverter],
         level: int = 0,
         fast_return: bool = True,
     ) -> None:
@@ -515,7 +596,7 @@ class CompiledRouter:
                     if node.var_converter_map:
                         parent.append_child(_CxPrefetchGroupsFromPatternMatch())
                         parent = self._generate_conversion_ast(
-                            parent, node, params_stack
+                            parent, node, params_stack, converter_instances
                         )
 
                     else:
@@ -540,8 +621,8 @@ class CompiledRouter:
                         converter_obj = self._instantiate_converter(
                             converter_class, converter_argstr
                         )
-                        converter_idx = len(self._converters)
-                        self._converters.append(converter_obj)
+                        converter_idx = len(converter_instances)
+                        converter_instances.append(converter_obj)
                         if converters._consumes_multiple_segments(converter_obj):
                             consume_multiple_segments = True
                             parent.append_child(_CxSetFragmentFromRemainingPaths(level))
@@ -596,6 +677,7 @@ class CompiledRouter:
                 return_values,
                 patterns,
                 params_stack.copy(),
+                converter_instances,
                 level + 1,
                 fast_return,
             )
@@ -631,6 +713,7 @@ class CompiledRouter:
         parent: _CxParent,
         node: CompiledRouterNode,
         params_stack: list[_CxElement],
+        converter_instances: list[converters.BaseConverter],
     ) -> _CxParent:
         # NOTE(kgriffs): Unroll the converter loop into
         # a series of nested "if" constructs.
@@ -641,8 +724,8 @@ class CompiledRouter:
             converter_obj = self._instantiate_converter(
                 converter_class, converter_argstr
             )
-            converter_idx = len(self._converters)
-            self._converters.append(converter_obj)
+            converter_idx = len(converter_instances)
+            converter_instances.append(converter_obj)
 
             parent.append_child(_CxSetFragmentFromField(field_name))
 
@@ -679,13 +762,21 @@ class CompiledRouter:
             _TAB_STR + 'path_len = len(path)',
         ]
 
-        self._return_values = []
-        self._patterns = []
-        self._converters = []
+        # NOTE: The new routing table is built from scratch into local
+        #   structures, so that requests routed via the current snapshot
+        #   are not disturbed while compilation is in progress.
+        return_values: list[CompiledRouterNode] = []
+        patterns: list[Pattern[Any]] = []
+        converter_instances: list[converters.BaseConverter] = []
 
         self._ast = _CxParent()
         self._generate_ast(
-            self._roots, self._ast, self._return_values, self._patterns, params_stack=[]
+            self._roots,
+            self._ast,
+            return_values,
+            patterns,
+            params_stack=[],
+            converter_instances=converter_instances,
         )
 
         src_lines.append(self._ast.src(0))
@@ -693,12 +784,45 @@ class CompiledRouter:
         # PERF(kgriffs): Explicit return of None is faster than implicit
         src_lines.append(_TAB_STR + 'return None')
 
-        self._finder_src = '\n'.join(src_lines)
+        finder_src = '\n'.join(src_lines)
 
         scope: MethodDict = {}
-        exec(compile(self._finder_src, '<string>', 'exec'), scope)
+        exec(compile(finder_src, '<string>', 'exec'), scope)
+        find = scope['find']
 
-        return scope['find']
+        # NOTE: The new routing table is only published once it has been
+        #   fully built; requests that are still being routed via the
+        #   previous snapshot finish naturally.
+        self._commit(find, return_values, patterns, converter_instances, finder_src)
+
+        return find
+
+    def _commit(
+        self,
+        find: Callable[..., Any],
+        return_values: list[CompiledRouterNode],
+        patterns: list[Pattern[Any]],
+        converters: list[converters.BaseConverter],
+        finder_src: str,
+    ) -> None:
+        """Atomically replace the active routing table with a new snapshot."""
+        self._version += 1
+        self._return_values = return_values
+        self._patterns = patterns
+        self._converters = converters
+        self._finder_src = finder_src
+        self._find = find
+
+        # PERF: The state tuple is the single commit point read by find();
+        #   assigning it last ensures that a concurrent find() never observes
+        #   a partially updated routing table.
+        self._state = _RouterState(
+            find, return_values, patterns, converters, finder_src, self._version
+        )
+        # NOTE: The committed snapshot is tracked separately so that a lookup
+        #   arriving while the next table is being built can keep being served
+        #   by this consistent snapshot instead of blocking.
+        self._committed = self._state
 
     def _instantiate_converter(
         self, klass: type, argstr: str | None = None
@@ -726,16 +850,36 @@ class CompiledRouter:
         This method must have the same signature as the function returned by the
         :meth:`.CompiledRouter._compile`.
         """
-        with self._compile_lock:
+        # NOTE: If another thread is already compiling or publishing a new
+        #   routing table, keep serving this request from the latest
+        #   committed snapshot instead of blocking on the lock; the new
+        #   table becomes visible to lookups as soon as it is committed.
+        if not self._compile_lock.acquire(blocking=False):
+            committed = self._committed
+            if committed.find != self._compile_and_find:
+                return committed.find(
+                    path,
+                    committed.return_values,
+                    committed.patterns,
+                    committed.converters,
+                    params,
+                )
+            # NOTE: No table has ever been committed yet, so there is no
+            #   snapshot to fall back to; wait for the ongoing compilation.
+            self._compile_lock.acquire()
+        try:
             if self._find == self._compile_and_find:
                 # NOTE(caselit): replace the find with the result of the
                 # router compilation
                 self._find = self._compile()
-        # NOTE(caselit): return_values, patterns, converters are reset by the _compile
-        # method, so the updated ones must be used
-        return self._find(
-            path, self._return_values, self._patterns, self._converters, params
-        )
+            # NOTE(caselit): return_values, patterns, converters are reset by the
+            # _compile method, so the updated ones must be used. They are read
+            # while still holding the lock, so they are consistent with _find.
+            return self._find(
+                path, self._return_values, self._patterns, self._converters, params
+            )
+        finally:
+            self._compile_lock.release()
 
 
 _NO_CHILDREN_ERR = (
