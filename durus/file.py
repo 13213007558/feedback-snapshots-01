@@ -71,9 +71,11 @@ class File (object):
         assert not self.is_temporary()
         self.obtain_lock()
         self.close()
-        if exists(name):
-            os.unlink(name)
-        os.rename(old_name, name)
+        # os.replace() is atomic: there is never a window in which the
+        # destination path is missing because the old target was unlinked
+        # before the rename.  A crash can leave either the old or the new
+        # path, never neither.
+        os.replace(old_name, name)
         self.file = open(name, 'r+b')
         self.obtain_lock()
 
