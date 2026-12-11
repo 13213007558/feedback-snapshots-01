@@ -1,5 +1,7 @@
 # frozen_string_literal: false
 require_relative 'drbtest'
+require 'tmpdir'
+require 'fileutils'
 
 begin
   require 'drb/ssl'
@@ -130,6 +132,132 @@ class TestDRbSSLContext < Test::Unit::TestCase
     cert.public_key = key
     cert.sign(key, "SHA256")
     [cert, key]
+  end
+end
+
+class TestDRbSSLCertificateRotation < Test::Unit::TestCase
+  def setup
+    if RUBY_PLATFORM.match?(/mswin|mingw/)
+      omit 'This test seems to randomly hang on Windows'
+    end
+    @dir = Dir.mktmpdir('drb-ssl-rotation')
+    @cert_a, @key_a = generate_certificate(101, 'a')
+    @cert_b, @key_b = generate_certificate(202, 'b')
+    @cert_file = File.join(@dir, 'server.crt')
+    @key_file  = File.join(@dir, 'server.key')
+    install(@cert_a, @key_a)
+    @server = DRb::DRbServer.new('drbssl://localhost:0', Front.new,
+                                 {SSLCertificateFile: @cert_file,
+                                  SSLPrivateKeyFile: @key_file})
+    DRb.primary_server = nil
+    @client = DRbObject.new_with_uri(@server.uri)
+  end
+
+  def teardown
+    @server.stop_service if @server&.alive?
+    DRb::DRbConn.stop_pool
+    FileUtils.remove_entry(@dir) if @dir && File.exist?(@dir)
+  end
+
+  class Front
+    def ping; 'pong'; end
+    def slow(n); sleep n; "slow-#{n}"; end
+  end
+
+  def test_new_handshake_uses_rotated_certificate
+    assert_equal('pong', @client.ping)
+    install(@cert_b, @key_b)
+    @server.reload_ssl!
+    assert_equal(202, @server.certificate.serial.to_i)
+
+    DRb::DRbConn.stop_pool
+    assert_equal('pong', @client.ping)
+
+    serials = @server.handshakes.map {|h| h[:serial] }
+    assert_equal(101, serials.first)
+    assert_equal(202, serials.last)
+    refute(@server.handshakes.last[:reused])
+  end
+
+  def test_established_call_finishes_across_rotation
+    slow = Thread.new { @client.slow(0.6) }
+    sleep 0.15
+    install(@cert_b, @key_b)
+    @server.reload_ssl!
+    assert_equal('slow-0.6', slow.value)
+  end
+
+  def test_invalid_material_keeps_current_certificate
+    assert_equal(101, @server.certificate.serial.to_i)
+    File.binwrite(@cert_file, 'not a certificate')
+    assert_raise(DRb::DRbSSLSocket::CertificateError) { @server.reload_ssl! }
+    assert_equal(101, @server.certificate.serial.to_i)
+
+    DRb::DRbConn.stop_pool
+    assert_equal('pong', @client.ping)
+  end
+
+  def test_mismatched_key_is_rejected
+    assert_raise(DRb::DRbSSLSocket::CertificateError) do
+      @server.reload_ssl!(certificate: @cert_b, private_key: @key_a)
+    end
+    assert_equal(101, @server.certificate.serial.to_i)
+  end
+
+  def test_session_from_retired_material_is_not_reused
+    serial, = tls_handshake(@server.uri)
+    assert_equal(101, serial)
+
+    install(@cert_b, @key_b)
+    @server.reload_ssl!
+    serial, = tls_handshake(@server.uri)
+    assert_equal(202, serial)
+  end
+
+  def test_plain_server_rejects_reload
+    plain = DRb::DRbServer.new('druby://localhost:0', Front.new, {})
+    begin
+      assert_raise(DRb::DRbError) { plain.reload_ssl! }
+    ensure
+      plain.stop_service
+    end
+  end
+
+  private
+
+  def install(cert, key)
+    File.binwrite(@cert_file, cert.to_pem)
+    File.binwrite(@key_file, key.to_pem)
+  end
+
+  def generate_certificate(serial, cn)
+    key = OpenSSL::PKey::RSA.new(2048)
+    cert = OpenSSL::X509::Certificate.new
+    name = OpenSSL::X509::Name.new([["CN", cn]])
+    cert.version = 2
+    cert.serial = serial
+    cert.subject = name
+    cert.issuer = name
+    cert.not_before = Time.now - 60
+    cert.not_after = Time.now + 3600
+    cert.public_key = key.public_key
+    cert.sign(key, 'SHA256')
+    [cert, key]
+  end
+
+  def tls_handshake(uri)
+    host, port = DRb::DRbSSLSocket.parse_uri(uri)
+    tcp = TCPSocket.new(host, port)
+    ctx = OpenSSL::SSL::SSLContext.new
+    ctx.verify_mode = OpenSSL::SSL::VERIFY_NONE
+    ctx.min_version = OpenSSL::SSL::TLS1_2_VERSION
+    ctx.max_version = OpenSSL::SSL::TLS1_2_VERSION
+    ssl = OpenSSL::SSL::SSLSocket.new(tcp, ctx)
+    ssl.sync_close = true
+    ssl.connect
+    [ssl.peer_cert.serial.to_i, ssl.session_reused?]
+  ensure
+    ssl&.close
   end
 end
 

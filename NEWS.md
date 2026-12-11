@@ -1,5 +1,22 @@
 # News
 
+## Unreleased
+
+### Improvements
+
+  * SSL: Added online certificate material rotation for drbssl.  A running
+    server can switch the certificate/key used for new TLS handshakes with
+    `DRb.reload_ssl!` / `DRbServer#reload_ssl!`, or by pointing it at PEM
+    files with the new `:SSLCertificateFile` / `:SSLPrivateKeyFile` options
+    and replacing them.  Calls that already completed their handshake keep
+    their negotiated context and finish normally.  Each effective context has
+    its own session cache and a certificate-derived `session_id_context`, so
+    session tickets minted for retired material cannot be resumed against the
+    new one, and a rejected replacement leaves the previous material in
+    place.  `DRbServer#handshakes` reports handshake time, direction,
+    generation, presented serial and whether the session was reused.  PEM
+    files are read per handshake change and never held open.
+
 ## 2.3.0 - 2026-12-08
 
 ### Improvements

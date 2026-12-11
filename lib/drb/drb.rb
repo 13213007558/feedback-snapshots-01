@@ -1524,6 +1524,40 @@ module DRb
     # In verbose mode, failed calls are logged to stdout.
     def verbose; @config[:verbose]; end
 
+    # The transport used by this server.  The SSL transport answers
+    # #reload_ssl! and #handshakes; the plain TCP transport does not.
+    def protocol
+      @protocol
+    end
+
+    # Switch the certificate material used for new TLS handshakes, when this
+    # server runs on the drbssl transport.  Already established calls keep
+    # the context they negotiated with and finish normally; connections
+    # accepted after this returns use the new material.
+    #
+    # Options are forwarded to DRb::DRbSSLSocket::SSLConfig#reload_ssl!:
+    # +certificate+, +private_key+, +certificate_file+ and +private_key_file+
+    # may be given to install explicit material for this server only.
+    #
+    # Raises DRb::DRbError when this server is not TLS.
+    def reload_ssl!(ssl_ctx = nil, **options)
+      unless @protocol.respond_to?(:reload_ssl!)
+        raise DRbError, 'server does not use TLS'
+      end
+      @protocol.reload_ssl!(ssl_ctx, **options)
+    end
+
+    # Handshake records for this server when it runs on TLS, else an empty
+    # Array.  See DRb::DRbSSLSocket::BasicSSLConfig#handshakes.
+    def handshakes
+      @protocol.respond_to?(:handshakes) ? @protocol.handshakes : []
+    end
+
+    # The certificate currently used for new handshakes, or nil.
+    def certificate
+      @protocol.respond_to?(:certificate) ? @protocol.certificate : nil
+    end
+
     # Is this server alive?
     def alive?
       @thread.alive?
@@ -1879,6 +1913,37 @@ module DRb
     DRbServer.make_config
   end
   module_function :config
+
+  # Switch the certificate material used for new TLS handshakes on the
+  # current server without restarting it.  Calls that are already connected
+  # keep their negotiated context and finish normally.
+  #
+  #   DRb.reload_ssl!
+  #   DRb.reload_ssl!(certificate: cert, private_key: key)
+  #   DRb.reload_ssl!(certificate_file: 'server.crt',
+  #                   private_key_file: 'server.key')
+  #
+  # See DRbServer#reload_ssl! for details.
+  def reload_ssl!(ssl_ctx = nil, **options)
+    current_server.reload_ssl!(ssl_ctx, **options)
+  end
+  module_function :reload_ssl!
+
+  # Handshake records of the current server when it uses TLS, else [].
+  def handshakes
+    current_server.handshakes
+  rescue DRbServerNotFound
+    []
+  end
+  module_function :handshakes
+
+  # The certificate the current server presents for new handshakes, or nil.
+  def certificate
+    current_server.certificate
+  rescue DRbServerNotFound
+    nil
+  end
+  module_function :certificate
 
   # Get the front object of the current server.
   #
