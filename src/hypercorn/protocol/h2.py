@@ -175,9 +175,14 @@ class H2Protocol:
         except (h2.exceptions.StreamClosedError, KeyError, h2.exceptions.ProtocolError):
             # Stream or connection has closed whilst waiting to send
             # data, not a problem - just force close it.
-            await self.stream_buffers[stream_id].close()
-            del self.stream_buffers[stream_id]
-            self.priority.remove_stream(stream_id)
+            if stream_id in self.stream_buffers:
+                await self.stream_buffers[stream_id].close()
+                del self.stream_buffers[stream_id]
+            try:
+                self.priority.remove_stream(stream_id)
+            except priority.MissingStreamError:
+                # Already removed whilst closing the stream
+                pass
 
     async def handle(self, event: Event) -> None:
         if isinstance(event, RawData):
@@ -221,14 +226,15 @@ class H2Protocol:
                 self.connection.send_headers(event.stream_id, event.headers, end_stream=True)
                 await self._flush()
             elif isinstance(event, StreamClosed):
-                await self._close_stream(event.stream_id)
-                idle = len(self.streams) == 0 or all(
-                    stream.idle for stream in self.streams.values()
-                )
-                if idle and self.context.terminated.is_set():
-                    self.connection.close_connection()
-                    await self._flush()
-                await self.send(Updated(idle=idle))
+                if event.stream_id in self.streams:
+                    await self._close_stream(event.stream_id)
+                    idle = len(self.streams) == 0 or all(
+                        stream.idle for stream in self.streams.values()
+                    )
+                    if idle and self.context.terminated.is_set():
+                        self.connection.close_connection()
+                        await self._flush()
+                    await self.send(Updated(idle=idle))
             elif isinstance(event, Request):
                 await self._create_server_push(event.stream_id, event.raw_path, event.headers)
         except (
@@ -398,3 +404,22 @@ class H2Protocol:
             stream = self.streams.pop(stream_id)
             await stream.handle(StreamClosed(stream_id=stream_id))
             await self.has_data.set()
+        buffer = self.stream_buffers.get(stream_id)
+        if buffer is not None and not buffer.complete:
+            # The stream has ended before the response was completed
+            # (e.g. the app returned early or the client went away).
+            # Reset it so the client receives a definite failure
+            # rather than waiting for an end that will never arrive,
+            # and wake any tasks blocked sending on this stream.
+            if not self.closed:
+                try:
+                    self.connection.reset_stream(stream_id)
+                    await self._flush()
+                except h2.exceptions.ProtocolError:
+                    pass  # Stream or connection is already closed
+            await buffer.close()
+            del self.stream_buffers[stream_id]
+            try:
+                self.priority.remove_stream(stream_id)
+            except priority.MissingStreamError:
+                pass

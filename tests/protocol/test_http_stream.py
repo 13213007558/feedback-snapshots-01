@@ -300,6 +300,26 @@ async def test_send_trailers_ignored(stream: HTTPStream) -> None:
 
 
 @pytest.mark.asyncio
+async def test_send_closed_after_close_does_not_log_again(stream: HTTPStream) -> None:
+    await stream.handle(
+        Request(
+            stream_id=1,
+            http_version="2",
+            headers=[],
+            raw_path=b"/?a=b",
+            method="GET",
+            state=ConnectionState({}),
+        )
+    )
+    await stream.handle(StreamClosed(stream_id=1))
+    stream.config._log.access.reset_mock()  # type: ignore
+    await stream._send_closed()
+    # The closure was already logged when the stream closed, so this
+    # must not log a second (phantom success) entry.
+    stream.config._log.access.assert_not_called()  # type: ignore
+
+
+@pytest.mark.asyncio
 async def test_send_app_error(stream: HTTPStream) -> None:
     await stream.handle(
         Request(

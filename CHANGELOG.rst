@@ -1,3 +1,15 @@
+Unreleased
+----------
+
+* Bugfix reset HTTP/2 streams that end before the response completes
+  (e.g. the app returned early or the client went away), so clients
+  receive a definite failure rather than waiting for an end that will
+  never arrive.
+* Bugfix wake senders blocked on a stream buffer when the stream or
+  connection closes, so no tasks are leaked waiting.
+* Bugfix don't write a second (phantom success) access log line when a
+  response completes after its stream has already closed.
+
 0.18.0 2025-11-08
 -----------------
 
