@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+- Add `Faktory::Deadline`: absolute result deadlines for archived artifacts.
+  The deadline is fixed once at admission and never reset by a dual-write, a
+  retry, a newer worker group or the other broker. A result is committed
+  exactly once and never withdrawn; a slow job that started before its
+  deadline may finish and commit after it.
+
 ## 2.2.0
 
 - Add support for Active Job's transaction and iteration adapter hooks [#92]

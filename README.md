@@ -75,6 +75,47 @@ those jobs.
 bundle exec faktory-worker
 ```
 
+## Result deadlines
+
+Archived artifacts can carry an absolute result deadline. The deadline is
+stored once (in a small ledger outside the brokers) and copied to both brokers
+during a cutover; it is never reset by a retry, a dual-write or a newer worker
+version.
+
+```ruby
+require "faktory/deadline"
+
+ledger = Faktory::Deadline.file_ledger("/data/faktory/deadlines.json")
+plan = Faktory::Deadline::Plan.new(key: "catalog-0007:page-1",
+                                  deadline_at: Time.now + 30, ledger: ledger)
+
+# identical deadline and artifact key on both independent brokers
+old_client.push(plan.stamp(payload, broker_tag: "old"))
+new_client.push(plan.stamp(payload, broker_tag: "new"))
+```
+
+```ruby
+class ArchivePageJob
+  include Faktory::Job
+  include Faktory::Deadline::Job
+
+  def perform(catalog_id, page)
+    with_result_deadline("#{catalog_id}:#{page}") do |ctx|
+      artifact = produce(page)
+      ctx.commit("succeeded", payload: artifact)
+      artifact
+    end
+  end
+end
+```
+
+The worker middleware skips a job whose absolute deadline already passed, so
+an expired short artifact cannot be re-timed by a broker switch. A job whose
+claim was granted before the deadline stays valid and may commit after it,
+which keeps a legitimate slow job from being withdrawn early. Results are
+exactly-once per artifact identity: a duplicate copy on the other broker, a
+retry or an old-side withdrawal never produces or removes a second copy.
+
 ## Why not Sidekiq?
 
 Sidekiq is awesome; it's stable and useful. It suffers from two design limitations:

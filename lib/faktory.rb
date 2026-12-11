@@ -170,3 +170,4 @@ end
 
 require "faktory/rails" if defined?(::Rails::Engine)
 require "faktory/batch"
+require "faktory/deadline"
