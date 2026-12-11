@@ -48,7 +48,117 @@ class TestThreadedTaskDispatcher(unittest.TestCase):
         inst = self._makeOne()
         inst.threads = {0, 1}
         inst.set_thread_count(1)
-        self.assertEqual(inst.stop_count, 1)
+        # Resizes are target driven: the desired size is recorded and parked
+        # workers retire themselves at a safe point.  The global stop token
+        # counter is only used for explicit stops / shutdown.
+        self.assertEqual(inst.target_threads, 1)
+        self.assertEqual(inst.stop_count, 0)
+
+    def test_set_thread_count_restores_target_after_overlap(self):
+        inst = self._makeOne()
+        started = []
+        inst.start_new_thread = lambda target, no: started.append(no)
+        inst.set_thread_count(4)
+        self.assertEqual(inst.target_threads, 4)
+        self.assertEqual(started, [0, 1, 2, 3])
+        # A shrink followed by a restore before any worker exits must not
+        # leave stale stop tokens that new expansion threads could consume.
+        inst.set_thread_count(1)
+        self.assertEqual(inst.target_threads, 1)
+        self.assertEqual(inst.stop_count, 0)
+        inst.set_thread_count(4)
+        self.assertEqual(inst.target_threads, 4)
+        self.assertEqual(started, [0, 1, 2, 3])
+
+    def test_overlapping_resize_never_orphans_queue(self):
+        import threading
+        import time
+
+        inst = self._makeOne()
+        inst.logger = DummyLogger()
+        inst.set_thread_count(6)
+        time.sleep(0.1)
+
+        class TicketTask(DummyTask):
+            def __init__(self, ticket, hold=0.0):
+                self.ticket = ticket
+                self.hold = hold
+                self.done = threading.Event()
+
+            def service(self):
+                if self.hold:
+                    time.sleep(self.hold)
+                self.done.set()
+
+        slow_gates = [threading.Event() for _ in range(4)]
+        slow = []
+        for i, gate in enumerate(slow_gates):
+            task = TicketTask(f"upload-{i}")
+
+            def make_service(gate, task):
+                def service():
+                    gate.wait(5)
+                    task.done.set()
+                return service
+
+            task.service = make_service(gate, task)
+            slow.append(task)
+            inst.add_task(task)
+
+        for _ in range(50):
+            if inst.active_count >= 4:
+                break
+            time.sleep(0.01)
+
+        accepted = []
+
+        def batch(prefix, count):
+            tasks = []
+            for i in range(count):
+                task = TicketTask(f"{prefix}-{i}")
+                accepted.append(task)
+                tasks.append(task)
+                inst.add_task(task)
+            return tasks
+
+        for cycle in range(3):
+            inst.set_thread_count(2)
+            time.sleep(0.01)
+            batch(f"A{cycle}", 6)
+            inst.set_thread_count(8)
+            time.sleep(0.01)
+            batch(f"B{cycle}", 5)
+            inst.set_thread_count(3)
+            time.sleep(0.005)
+            inst.set_thread_count(8)
+            for gate in slow_gates[:2]:
+                gate.set()
+            time.sleep(0.02)
+            for gate in slow_gates[2:]:
+                gate.set()
+
+        deadline = time.time() + 5
+        while time.time() < deadline and any(not t.done.is_set() for t in accepted):
+            time.sleep(0.02)
+
+        self.assertTrue(all(t.done.is_set() for t in accepted),
+                        "queued short tasks were orphaned by resize overlap")
+        self.assertEqual(len(inst.queue), 0)
+        inst.shutdown(cancel_pending=True, timeout=2)
+
+    def test_resize_wakes_parked_workers_when_target_lowered(self):
+        import time
+
+        inst = self._makeOne()
+        inst.set_thread_count(3)
+        time.sleep(0.1)
+        self.assertEqual(len(inst.threads), 3)
+        inst.set_thread_count(1)
+        deadline = time.time() + 3
+        while time.time() < deadline and len(inst.threads) > 1:
+            time.sleep(0.02)
+        self.assertEqual(len(inst.threads), 1)
+        inst.shutdown(cancel_pending=True, timeout=2)
 
     def test_set_thread_count_same(self):
         inst = self._makeOne()

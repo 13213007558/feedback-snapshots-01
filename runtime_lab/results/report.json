@@ -1,0 +1,779 @@
+{
+  "question": "feedback-20261210-system-storage-400-R001",
+  "started_at": "2026-12-11T21:41:45+0000",
+  "python": "3.13.5 (main, Aug 10 2026, 12:06:59) [GCC 14.2.0]",
+  "work": "/work",
+  "phases": {
+    "pristine": {
+      "pid": 7,
+      "ports": {
+        "data": 18080,
+        "ctl": 18081
+      },
+      "ready_pid": 7,
+      "baseline_p99": {
+        "n": 200,
+        "ok": 200,
+        "failures": 0,
+        "p50_ms": 4.773,
+        "p95_ms": 7.777,
+        "p99_ms": 8.977,
+        "max_ms": 10.244,
+        "errors": []
+      },
+      "upload_payload_bytes": 262144,
+      "upload_expected_sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "uploads_pinned_state": {
+        "queue": 0,
+        "thread_count": 8,
+        "active_count": 8,
+        "stop_count": 0,
+        "cls": "ThreadedTaskDispatcher"
+      },
+      "batch_a_enqueue_mono": 20415.785870615,
+      "buggy_timeline": [
+        {
+          "queue": 6,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 0,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 0,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 0,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 0,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 0,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 0,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 0,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 0,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        }
+      ],
+      "stalled_state": {
+        "queue": 8,
+        "thread_count": 8,
+        "active_count": 8,
+        "stop_count": 0,
+        "cls": "ThreadedTaskDispatcher",
+        "queue_ids": [
+          "A-00",
+          "A-01",
+          "A-02",
+          "A-03",
+          "A-04",
+          "A-05",
+          "A-06",
+          "A-07"
+        ]
+      },
+      "a_pending_before_hotfix": [
+        "A-00",
+        "A-01",
+        "A-02",
+        "A-03",
+        "A-04",
+        "A-05",
+        "A-06",
+        "A-07"
+      ],
+      "strace": {
+        "ran": true,
+        "bytes": 421,
+        "stderr_tail": "e: Process 7 attached with 13 threads\nstrace: Process 17 detached\nstrace: Process 20 detached\nstrace: Process 19 detached\nstrace: Process 18 detached\nstrace: Process 16 detached\nstrace: Process 15 detached\nstrace: Process 14 detached\nstrace: Process 13 detached\nstrace: Process 12 detached\nstrace: Process 11 detached\nstrace: Process 10 detached\nstrace: Process 9 detached\nstrace: Process 7 detached\n"
+      },
+      "admin_probe_green_during_outage": true,
+      "data_health_during_outage": {
+        "ok": false,
+        "status": 0,
+        "ms": 2006.0,
+        "error": "TimeoutError: timed out"
+      },
+      "hotfix_response": {
+        "ok": true,
+        "status": 200,
+        "error": null,
+        "json": {
+          "ok": true,
+          "pid": 7,
+          "cls": "FixedThreadedTaskDispatcher",
+          "snapshot": {
+            "queue": 9,
+            "queue_ids": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "threads": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15
+            ],
+            "thread_count": 16,
+            "stop_count": 0,
+            "active_count": 16,
+            "target_threads": 16,
+            "started_now": 8
+          }
+        }
+      },
+      "pid_unchanged_after_hotfix": true,
+      "a_still_pending_after_hotfix": [],
+      "batch_a_clients": [
+        {
+          "ticket": "A-00",
+          "client_ok": true,
+          "status": 200,
+          "ms": 9604.87,
+          "error": null,
+          "response_ticket": "A-00",
+          "service_count": 1
+        },
+        {
+          "ticket": "A-01",
+          "client_ok": true,
+          "status": 200,
+          "ms": 9605.28,
+          "error": null,
+          "response_ticket": "A-01",
+          "service_count": 1
+        },
+        {
+          "ticket": "A-02",
+          "client_ok": true,
+          "status": 200,
+          "ms": 9604.88,
+          "error": null,
+          "response_ticket": "A-02",
+          "service_count": 1
+        },
+        {
+          "ticket": "A-03",
+          "client_ok": true,
+          "status": 200,
+          "ms": 9605.22,
+          "error": null,
+          "response_ticket": "A-03",
+          "service_count": 1
+        },
+        {
+          "ticket": "A-04",
+          "client_ok": true,
+          "status": 200,
+          "ms": 9605.22,
+          "error": null,
+          "response_ticket": "A-04",
+          "service_count": 1
+        },
+        {
+          "ticket": "A-05",
+          "client_ok": true,
+          "status": 200,
+          "ms": 9605.22,
+          "error": null,
+          "response_ticket": "A-05",
+          "service_count": 1
+        },
+        {
+          "ticket": "A-06",
+          "client_ok": true,
+          "status": 200,
+          "ms": 9605.24,
+          "error": null,
+          "response_ticket": "A-06",
+          "service_count": 1
+        },
+        {
+          "ticket": "A-07",
+          "client_ok": true,
+          "status": 200,
+          "ms": 9605.45,
+          "error": null,
+          "response_ticket": "A-07",
+          "service_count": 1
+        }
+      ],
+      "data_health_after_hotfix": {
+        "ok": true,
+        "status": 200,
+        "ms": 0.4,
+        "error": null,
+        "queue": 0
+      },
+      "upload_release": {
+        "ok": true,
+        "released": [
+          "up-00",
+          "up-02",
+          "up-01",
+          "up-04",
+          "up-03",
+          "up-05",
+          "up-06",
+          "up-07"
+        ]
+      },
+      "uploads": [
+        {
+          "id": "up-00",
+          "client_ok": true,
+          "status": 200,
+          "ms": 10126.5,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-01",
+          "client_ok": true,
+          "status": 200,
+          "ms": 10127.2,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-02",
+          "client_ok": true,
+          "status": 200,
+          "ms": 10123.3,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-03",
+          "client_ok": true,
+          "status": 200,
+          "ms": 10124.2,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-04",
+          "client_ok": true,
+          "status": 200,
+          "ms": 10125.9,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-05",
+          "client_ok": true,
+          "status": 200,
+          "ms": 10123.6,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-06",
+          "client_ok": true,
+          "status": 200,
+          "ms": 10120.6,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-07",
+          "client_ok": true,
+          "status": 200,
+          "ms": 10121.1,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        }
+      ],
+      "uploads_all_intact": true,
+      "uploads_pending": 0,
+      "stable_state_same_pid": {
+        "queue": 0,
+        "thread_count": 8,
+        "active_count": 0,
+        "stop_count": 0,
+        "cls": "FixedThreadedTaskDispatcher",
+        "target_threads": 8
+      },
+      "post_hotfix_p99": {
+        "n": 200,
+        "ok": 200,
+        "failures": 0,
+        "p50_ms": 4.006,
+        "p95_ms": 5.252,
+        "p99_ms": 5.911,
+        "max_ms": 6.031,
+        "errors": []
+      },
+      "p99_ratio_posthotfix_vs_baseline": 0.6585,
+      "server_events_count": 910,
+      "batch_a_server_start_counts": {
+        "A-00": 1,
+        "A-01": 1,
+        "A-02": 1,
+        "A-03": 1,
+        "A-04": 1,
+        "A-05": 1,
+        "A-06": 1,
+        "A-07": 1
+      },
+      "batch_a_server_end_counts": {
+        "A-00": 1,
+        "A-02": 1,
+        "A-01": 1,
+        "A-03": 1,
+        "A-04": 1,
+        "A-05": 1,
+        "A-06": 1,
+        "A-07": 1
+      },
+      "batch_a_exactly_once": true
+    },
+    "fixed": {
+      "pid": 87,
+      "ports": {
+        "data": 18090,
+        "ctl": 18091
+      },
+      "ready_pid": 87,
+      "baseline_p99": {
+        "n": 200,
+        "ok": 200,
+        "failures": 0,
+        "p50_ms": 3.05,
+        "p95_ms": 4.192,
+        "p99_ms": 4.981,
+        "max_ms": 5.282,
+        "errors": []
+      },
+      "batch_pending": [],
+      "batch_clients": [
+        {
+          "ticket": "FA-00",
+          "client_ok": true,
+          "status": 200,
+          "ms": 5.28,
+          "error": null
+        },
+        {
+          "ticket": "FA-01",
+          "client_ok": true,
+          "status": 200,
+          "ms": 5.87,
+          "error": null
+        },
+        {
+          "ticket": "FA-02",
+          "client_ok": true,
+          "status": 200,
+          "ms": 5.41,
+          "error": null
+        },
+        {
+          "ticket": "FA-03",
+          "client_ok": true,
+          "status": 200,
+          "ms": 4.91,
+          "error": null
+        },
+        {
+          "ticket": "FA-04",
+          "client_ok": true,
+          "status": 200,
+          "ms": 6.7,
+          "error": null
+        },
+        {
+          "ticket": "FA-05",
+          "client_ok": true,
+          "status": 200,
+          "ms": 7.38,
+          "error": null
+        },
+        {
+          "ticket": "FB-00",
+          "client_ok": true,
+          "status": 200,
+          "ms": 5.76,
+          "error": null
+        },
+        {
+          "ticket": "FB-01",
+          "client_ok": true,
+          "status": 200,
+          "ms": 5.82,
+          "error": null
+        },
+        {
+          "ticket": "FB-02",
+          "client_ok": true,
+          "status": 200,
+          "ms": 5.19,
+          "error": null
+        },
+        {
+          "ticket": "FB-03",
+          "client_ok": true,
+          "status": 200,
+          "ms": 5.87,
+          "error": null
+        },
+        {
+          "ticket": "FB-04",
+          "client_ok": true,
+          "status": 200,
+          "ms": 5.54,
+          "error": null
+        },
+        {
+          "ticket": "FB-05",
+          "client_ok": true,
+          "status": 200,
+          "ms": 7.43,
+          "error": null
+        }
+      ],
+      "batch_all_ok": true,
+      "uploads": [
+        {
+          "id": "fup-00",
+          "client_ok": true,
+          "sha_match": true,
+          "bytes": 262144
+        },
+        {
+          "id": "fup-01",
+          "client_ok": true,
+          "sha_match": true,
+          "bytes": 262144
+        },
+        {
+          "id": "fup-02",
+          "client_ok": true,
+          "sha_match": true,
+          "bytes": 262144
+        },
+        {
+          "id": "fup-03",
+          "client_ok": true,
+          "sha_match": true,
+          "bytes": 262144
+        }
+      ],
+      "uploads_all_intact": true,
+      "final_state": {
+        "queue": 0,
+        "thread_count": 8,
+        "active_count": 0,
+        "stop_count": 0,
+        "cls": "ThreadedTaskDispatcher",
+        "target_threads": 8
+      },
+      "post_p99": {
+        "n": 200,
+        "ok": 200,
+        "failures": 0,
+        "p50_ms": 3.108,
+        "p95_ms": 4.363,
+        "p99_ms": 5.052,
+        "max_ms": 5.426,
+        "errors": []
+      },
+      "p99_ratio": 1.0143,
+      "server_end_counts": {
+        "FA-00": 1,
+        "FA-03": 1,
+        "FA-02": 1,
+        "FA-01": 1,
+        "FA-04": 1,
+        "FA-05": 1,
+        "FB-02": 1,
+        "FB-00": 1,
+        "FB-01": 1,
+        "FB-04": 1,
+        "FB-03": 1,
+        "FB-05": 1
+      },
+      "batch_exactly_once": true
+    }
+  },
+  "checks": {
+    "pristine_reproduced_orphan_state": true,
+    "same_pid_continued": true,
+    "data_plane_health_recovered_after_hotfix": true,
+    "orphan_batch_all_completed_once_after_hotfix": true,
+    "slow_uploads_intact_same_pid": true,
+    "same_pid_p99_ratio_lt_1_2": true,
+    "fixed_tree_batch_all_ok": true,
+    "fixed_tree_exactly_once": true,
+    "fixed_tree_uploads_intact": true,
+    "fixed_tree_p99_ratio_lt_1_2": true
+  },
+  "all_checks_passed": true
+}

@@ -1,0 +1,33 @@
+[21:41:45] == phase 1: PRISTINE seed task.py reproduction + same-PID hotfix ==
+[21:41:45] pristine server PID=7 ready (ready-file pid=7)
+[21:41:45] baseline short P99 = 8.977 ms (ok=200/200)
+[21:41:46] 8 slow uploads processing; dispatcher={'queue': 0, 'thread_count': 8, 'active_count': 8, 'stop_count': 0, 'cls': 'ThreadedTaskDispatcher'}
+[21:41:48] restored thread count to 8 over pending shrink tokens
+[21:41:49] BUGGY stalled state: q=8 threads=8 active=8 stop=0; A pending=['A-00', 'A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'A-06', 'A-07']
+[21:41:53] strace evidence: {'ran': True, 'bytes': 421}
+[21:41:55] admin probe green=True; data /health during outage (expected blocked): {'ok': False, 'status': 0, 'ms': 2006.0, 'error': 'TimeoutError: timed out'}
+[21:41:55] applying SAME-PID live hot fix (class swap + drain capacity target=16)
+[21:41:55] hotfix applied on PID 7 (server PID 7); class=FixedThreadedTaskDispatcher; pid_unchanged=True
+[21:41:55] batch A after hotfix: 8/8 client responses; pending=[]
+[21:41:55] data /health after hotfix: {'ok': True, 'status': 200, 'ms': 0.4, 'error': None, 'queue': 0}
+[21:41:55] slow uploads intact: True (sha256 match 8/8)
+[21:41:57] same-PID post-hotfix P99=5.911 ms vs baseline 8.977 ms -> ratio 0.6585 (<1.2 required)
+[21:41:57] == phase 2: PATCHED /work/src tree, two overlap cycles ==
+[21:41:57] fixed baseline P99=4.981 ms
+[21:41:58] fixed phase: batch_all_ok=True exactly_once=True uploads_intact=True P99 ratio=1.0143
+[21:41:58] 
+R001 DRILL SUMMARY
+checks:
+  [PASS] pristine_reproduced_orphan_state
+  [PASS] same_pid_continued
+  [PASS] data_plane_health_recovered_after_hotfix
+  [PASS] orphan_batch_all_completed_once_after_hotfix
+  [PASS] slow_uploads_intact_same_pid
+  [PASS] same_pid_p99_ratio_lt_1_2
+  [PASS] fixed_tree_batch_all_ok
+  [PASS] fixed_tree_exactly_once
+  [PASS] fixed_tree_uploads_intact
+  [PASS] fixed_tree_p99_ratio_lt_1_2
+pristine same-PID P99 baseline=8.977 post-hotfix=5.911 ratio=0.6585
+fixed-tree P99 baseline=4.981 post=5.052 ratio=1.0143
+correlation rows: 16 -> correlation.csv

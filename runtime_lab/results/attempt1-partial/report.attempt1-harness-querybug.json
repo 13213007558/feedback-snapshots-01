@@ -1,0 +1,713 @@
+{
+  "question": "feedback-20261210-system-storage-400-R001",
+  "started_at": "2026-12-11T21:36:13+0000",
+  "python": "3.13.5 (main, Aug 10 2026, 12:06:59) [GCC 14.2.0]",
+  "work": "/work",
+  "phases": {
+    "pristine": {
+      "pid": 7,
+      "ports": {
+        "data": 18080,
+        "ctl": 18081
+      },
+      "ready_pid": 7,
+      "baseline_p99": {
+        "n": 200,
+        "ok": 200,
+        "failures": 0,
+        "p50_ms": 3.213,
+        "p95_ms": 5.002,
+        "p99_ms": 5.726,
+        "max_ms": 6.366,
+        "errors": []
+      },
+      "upload_payload_bytes": 262144,
+      "upload_expected_sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "uploads_pinned_state": {
+        "queue": 0,
+        "thread_count": 8,
+        "active_count": 8,
+        "stop_count": 0,
+        "cls": "ThreadedTaskDispatcher"
+      },
+      "batch_a_enqueue_mono": 20083.32437266,
+      "buggy_timeline": [
+        {
+          "queue": 4,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        },
+        {
+          "queue": 8,
+          "thread_count": 8,
+          "active_count": 8,
+          "stop_count": 7,
+          "queue_ids": [
+            "A-00",
+            "A-01",
+            "A-02",
+            "A-03",
+            "A-04",
+            "A-05",
+            "A-06",
+            "A-07"
+          ]
+        }
+      ],
+      "stalled_state": {
+        "queue": 8,
+        "thread_count": 8,
+        "active_count": 8,
+        "stop_count": 7,
+        "cls": "ThreadedTaskDispatcher",
+        "queue_ids": [
+          "A-00",
+          "A-01",
+          "A-02",
+          "A-03",
+          "A-04",
+          "A-05",
+          "A-06",
+          "A-07"
+        ]
+      },
+      "a_pending_before_hotfix": [
+        "A-00",
+        "A-01",
+        "A-02",
+        "A-03",
+        "A-04",
+        "A-05",
+        "A-06",
+        "A-07"
+      ],
+      "strace": {
+        "ran": true,
+        "bytes": 421,
+        "stderr_tail": "e: Process 7 attached with 13 threads\nstrace: Process 17 detached\nstrace: Process 20 detached\nstrace: Process 19 detached\nstrace: Process 18 detached\nstrace: Process 16 detached\nstrace: Process 15 detached\nstrace: Process 14 detached\nstrace: Process 13 detached\nstrace: Process 12 detached\nstrace: Process 11 detached\nstrace: Process 10 detached\nstrace: Process 9 detached\nstrace: Process 7 detached\n"
+      },
+      "admin_probe_green_during_outage": true,
+      "data_health_during_outage": {
+        "ok": false,
+        "status": 0,
+        "ms": 4005.2,
+        "error": "TimeoutError: timed out"
+      },
+      "hotfix_response": {
+        "ok": true,
+        "status": 200,
+        "error": null,
+        "json": {
+          "ok": true,
+          "pid": 7,
+          "cls": "FixedThreadedTaskDispatcher",
+          "snapshot": {
+            "queue": 9,
+            "queue_ids": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "threads": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14
+            ],
+            "thread_count": 15,
+            "stop_count": 7,
+            "active_count": 15,
+            "target_threads": 8,
+            "started_now": 7
+          }
+        }
+      },
+      "pid_unchanged_after_hotfix": true,
+      "a_still_pending_after_hotfix": [],
+      "batch_a_clients": [
+        {
+          "ticket": "A-00",
+          "client_ok": false,
+          "status": 0,
+          "ms": 60059.85,
+          "error": "TimeoutError: timed out",
+          "response_ticket": null,
+          "service_count": null
+        },
+        {
+          "ticket": "A-01",
+          "client_ok": false,
+          "status": 0,
+          "ms": 60059.46,
+          "error": "TimeoutError: timed out",
+          "response_ticket": null,
+          "service_count": null
+        },
+        {
+          "ticket": "A-02",
+          "client_ok": false,
+          "status": 0,
+          "ms": 60060.67,
+          "error": "TimeoutError: timed out",
+          "response_ticket": null,
+          "service_count": null
+        },
+        {
+          "ticket": "A-03",
+          "client_ok": false,
+          "status": 0,
+          "ms": 60059.02,
+          "error": "TimeoutError: timed out",
+          "response_ticket": null,
+          "service_count": null
+        },
+        {
+          "ticket": "A-04",
+          "client_ok": false,
+          "status": 0,
+          "ms": 60058.78,
+          "error": "TimeoutError: timed out",
+          "response_ticket": null,
+          "service_count": null
+        },
+        {
+          "ticket": "A-05",
+          "client_ok": false,
+          "status": 0,
+          "ms": 60058.71,
+          "error": "TimeoutError: timed out",
+          "response_ticket": null,
+          "service_count": null
+        },
+        {
+          "ticket": "A-06",
+          "client_ok": false,
+          "status": 0,
+          "ms": 60060.88,
+          "error": "TimeoutError: timed out",
+          "response_ticket": null,
+          "service_count": null
+        },
+        {
+          "ticket": "A-07",
+          "client_ok": false,
+          "status": 0,
+          "ms": 60058.51,
+          "error": "TimeoutError: timed out",
+          "response_ticket": null,
+          "service_count": null
+        }
+      ],
+      "upload_release": {
+        "ok": true,
+        "released": [
+          "up-1797024973402538993",
+          "up-1797024973403658346",
+          "up-1797024973404595460",
+          "up-1797024973404812532",
+          "up-1797024973405158304",
+          "up-1797024973405238716",
+          "up-1797024973405328294",
+          "up-1797024973405420164"
+        ]
+      },
+      "uploads": [
+        {
+          "id": "up-00",
+          "client_ok": true,
+          "status": 200,
+          "ms": 60571.0,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-01",
+          "client_ok": true,
+          "status": 200,
+          "ms": 60569.6,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-02",
+          "client_ok": true,
+          "status": 200,
+          "ms": 60572.2,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-03",
+          "client_ok": true,
+          "status": 200,
+          "ms": 60570.0,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-04",
+          "client_ok": true,
+          "status": 200,
+          "ms": 60571.3,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-05",
+          "client_ok": true,
+          "status": 200,
+          "ms": 60570.9,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-06",
+          "client_ok": true,
+          "status": 200,
+          "ms": 60571.3,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        },
+        {
+          "id": "up-07",
+          "client_ok": true,
+          "status": 200,
+          "ms": 60569.6,
+          "bytes": 262144,
+          "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+          "sha_match": true,
+          "error": null
+        }
+      ],
+      "uploads_all_intact": true,
+      "uploads_pending": 0,
+      "stable_state_same_pid": {
+        "queue": 0,
+        "thread_count": 8,
+        "active_count": 0,
+        "stop_count": 0,
+        "cls": "FixedThreadedTaskDispatcher",
+        "target_threads": 1
+      },
+      "post_hotfix_p99": {
+        "n": 200,
+        "ok": 200,
+        "failures": 0,
+        "p50_ms": 5.708,
+        "p95_ms": 11.904,
+        "p99_ms": 19.186,
+        "max_ms": 21.01,
+        "errors": []
+      },
+      "p99_ratio_posthotfix_vs_baseline": 3.3507,
+      "server_events_count": 846,
+      "batch_a_server_start_counts": {},
+      "batch_a_server_end_counts": {},
+      "batch_a_exactly_once": false
+    },
+    "fixed": {
+      "pid": 447,
+      "ports": {
+        "data": 18090,
+        "ctl": 18091
+      },
+      "ready_pid": 447,
+      "baseline_p99": {
+        "n": 200,
+        "ok": 200,
+        "failures": 0,
+        "p50_ms": 3.697,
+        "p95_ms": 7.206,
+        "p99_ms": 8.937,
+        "max_ms": 9.583,
+        "errors": []
+      },
+      "batch_pending": [],
+      "batch_clients": [
+        {
+          "ticket": "FA-00",
+          "client_ok": true,
+          "status": 200,
+          "ms": 257.55,
+          "error": null
+        },
+        {
+          "ticket": "FA-01",
+          "client_ok": true,
+          "status": 200,
+          "ms": 256.76,
+          "error": null
+        },
+        {
+          "ticket": "FA-02",
+          "client_ok": true,
+          "status": 200,
+          "ms": 257.26,
+          "error": null
+        },
+        {
+          "ticket": "FA-03",
+          "client_ok": true,
+          "status": 200,
+          "ms": 259.32,
+          "error": null
+        },
+        {
+          "ticket": "FA-04",
+          "client_ok": true,
+          "status": 200,
+          "ms": 256.79,
+          "error": null
+        },
+        {
+          "ticket": "FA-05",
+          "client_ok": true,
+          "status": 200,
+          "ms": 258.97,
+          "error": null
+        },
+        {
+          "ticket": "FB-00",
+          "client_ok": true,
+          "status": 200,
+          "ms": 4.16,
+          "error": null
+        },
+        {
+          "ticket": "FB-01",
+          "client_ok": true,
+          "status": 200,
+          "ms": 6.23,
+          "error": null
+        },
+        {
+          "ticket": "FB-02",
+          "client_ok": true,
+          "status": 200,
+          "ms": 8.9,
+          "error": null
+        },
+        {
+          "ticket": "FB-03",
+          "client_ok": true,
+          "status": 200,
+          "ms": 10.6,
+          "error": null
+        },
+        {
+          "ticket": "FB-04",
+          "client_ok": true,
+          "status": 200,
+          "ms": 13.01,
+          "error": null
+        },
+        {
+          "ticket": "FB-05",
+          "client_ok": true,
+          "status": 200,
+          "ms": 15.82,
+          "error": null
+        }
+      ],
+      "batch_all_ok": true,
+      "uploads": [
+        {
+          "id": "fup-00",
+          "client_ok": true,
+          "sha_match": true,
+          "bytes": 262144
+        },
+        {
+          "id": "fup-01",
+          "client_ok": true,
+          "sha_match": true,
+          "bytes": 262144
+        },
+        {
+          "id": "fup-02",
+          "client_ok": true,
+          "sha_match": true,
+          "bytes": 262144
+        },
+        {
+          "id": "fup-03",
+          "client_ok": true,
+          "sha_match": true,
+          "bytes": 262144
+        }
+      ],
+      "uploads_all_intact": true,
+      "final_state": {
+        "queue": 0,
+        "thread_count": 1,
+        "active_count": 0,
+        "stop_count": 0,
+        "cls": "ThreadedTaskDispatcher",
+        "target_threads": 1
+      }
+    }
+  },
+  "fatal": "Traceback (most recent call last):\n  File \"/work/runtime_lab/drill.py\", line 585, in main\n    fixed = run_fixed_phase(outdir, report)\n  File \"/work/runtime_lab/drill.py\", line 518, in run_fixed_phase\n    post = short_load(data_port, \"fpost\", 200, 8, work_ms=2)\n  File \"/work/runtime_lab/drill.py\", line 139, in short_load\n    thread.start()\n    ~~~~~~~~~~~~^^\n  File \"/usr/lib/python3.13/threading.py\", line 975, in start\n    _start_joinable_thread(self._bootstrap, handle=self._handle,\n    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                           daemon=self.daemon)\n                           ^^^^^^^^^^^^^^^^^^^\nRuntimeError: can't start new thread\n"
+}

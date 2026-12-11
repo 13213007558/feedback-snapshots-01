@@ -1,0 +1,778 @@
+{
+  "queue": 8,
+  "queue_ids": [
+    "A-00",
+    "A-01",
+    "A-02",
+    "A-03",
+    "A-04",
+    "A-05",
+    "A-06",
+    "A-07"
+  ],
+  "threads": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "thread_count": 8,
+  "stop_count": 0,
+  "active_count": 8,
+  "target_threads": null,
+  "cls": "ThreadedTaskDispatcher",
+  "frames": [
+    {
+      "thread": "r001-ctl-loop",
+      "stack": "  File \"/usr/lib/python3.13/threading.py\", line 1014, in _bootstrap\n    self._bootstrap_inner()\n  File \"/usr/lib/python3.13/threading.py\", line 1043, in _bootstrap_inner\n    self.run()\n  File \"/usr/lib/python3.13/threading.py\", line 994, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/server.py\", line 325, in run\n    self.asyncore.loop(\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/wasyncore.py\", line 240, in loop\n    poll_fun(timeout, map)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/wasyncore.py\", line 167, in poll\n    r, w, e = select.select(r, w, e, timeout)\n"
+    },
+    {
+      "thread": "r001-data-loop",
+      "stack": "  File \"/usr/lib/python3.13/threading.py\", line 1014, in _bootstrap\n    self._bootstrap_inner()\n  File \"/usr/lib/python3.13/threading.py\", line 1043, in _bootstrap_inner\n    self.run()\n  File \"/usr/lib/python3.13/threading.py\", line 994, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/server.py\", line 325, in run\n    self.asyncore.loop(\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/wasyncore.py\", line 240, in loop\n    poll_fun(timeout, map)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/wasyncore.py\", line 167, in poll\n    r, w, e = select.select(r, w, e, timeout)\n"
+    },
+    {
+      "thread": "waitress-1",
+      "stack": "  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/channel.py\", line 432, in service\n    task.service()\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 167, in service\n    self.execute()\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 438, in execute\n    app_iter = self.channel.server.application(environ, start_response)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/proxy_headers.py\", line 64, in translate_proxy_headers\n    return app(environ, start_response)\n  File \"/work/runtime_lab/incident_server.py\", line 193, in app\n    snap = dispatcher_snapshot(d, frames=query.get(\"frames\", [\"0\"])[0] == \"1\")\n  File \"/work/runtime_lab/incident_server.py\", line 105, in dispatcher_snapshot\n    \"stack\": \"\".join(traceback.format_stack(frame)[-6:]),\n"
+    },
+    {
+      "thread": "waitress-0",
+      "stack": "  File \"/usr/lib/python3.13/threading.py\", line 1014, in _bootstrap\n    self._bootstrap_inner()\n  File \"/usr/lib/python3.13/threading.py\", line 1043, in _bootstrap_inner\n    self.run()\n  File \"/usr/lib/python3.13/threading.py\", line 994, in run\n    self._target(*self._args, **self._kwargs)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 71, in handler_thread\n    self.queue_cv.wait()\n  File \"/usr/lib/python3.13/threading.py\", line 359, in wait\n    waiter.acquire()\n"
+    },
+    {
+      "thread": "waitress-7",
+      "stack": "  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 167, in service\n    self.execute()\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 438, in execute\n    app_iter = self.channel.server.application(environ, start_response)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/proxy_headers.py\", line 64, in translate_proxy_headers\n    return app(environ, start_response)\n  File \"/work/runtime_lab/incident_server.py\", line 168, in app\n    upload[\"gate\"].wait(timeout=180)\n  File \"/usr/lib/python3.13/threading.py\", line 659, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/usr/lib/python3.13/threading.py\", line 363, in wait\n    gotit = waiter.acquire(True, timeout)\n"
+    },
+    {
+      "thread": "waitress-6",
+      "stack": "  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 167, in service\n    self.execute()\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 438, in execute\n    app_iter = self.channel.server.application(environ, start_response)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/proxy_headers.py\", line 64, in translate_proxy_headers\n    return app(environ, start_response)\n  File \"/work/runtime_lab/incident_server.py\", line 168, in app\n    upload[\"gate\"].wait(timeout=180)\n  File \"/usr/lib/python3.13/threading.py\", line 659, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/usr/lib/python3.13/threading.py\", line 363, in wait\n    gotit = waiter.acquire(True, timeout)\n"
+    },
+    {
+      "thread": "waitress-5",
+      "stack": "  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 167, in service\n    self.execute()\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 438, in execute\n    app_iter = self.channel.server.application(environ, start_response)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/proxy_headers.py\", line 64, in translate_proxy_headers\n    return app(environ, start_response)\n  File \"/work/runtime_lab/incident_server.py\", line 168, in app\n    upload[\"gate\"].wait(timeout=180)\n  File \"/usr/lib/python3.13/threading.py\", line 659, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/usr/lib/python3.13/threading.py\", line 363, in wait\n    gotit = waiter.acquire(True, timeout)\n"
+    },
+    {
+      "thread": "waitress-4",
+      "stack": "  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 167, in service\n    self.execute()\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 438, in execute\n    app_iter = self.channel.server.application(environ, start_response)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/proxy_headers.py\", line 64, in translate_proxy_headers\n    return app(environ, start_response)\n  File \"/work/runtime_lab/incident_server.py\", line 168, in app\n    upload[\"gate\"].wait(timeout=180)\n  File \"/usr/lib/python3.13/threading.py\", line 659, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/usr/lib/python3.13/threading.py\", line 363, in wait\n    gotit = waiter.acquire(True, timeout)\n"
+    },
+    {
+      "thread": "waitress-3",
+      "stack": "  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 167, in service\n    self.execute()\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 438, in execute\n    app_iter = self.channel.server.application(environ, start_response)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/proxy_headers.py\", line 64, in translate_proxy_headers\n    return app(environ, start_response)\n  File \"/work/runtime_lab/incident_server.py\", line 168, in app\n    upload[\"gate\"].wait(timeout=180)\n  File \"/usr/lib/python3.13/threading.py\", line 659, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/usr/lib/python3.13/threading.py\", line 363, in wait\n    gotit = waiter.acquire(True, timeout)\n"
+    },
+    {
+      "thread": "waitress-2",
+      "stack": "  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 167, in service\n    self.execute()\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 438, in execute\n    app_iter = self.channel.server.application(environ, start_response)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/proxy_headers.py\", line 64, in translate_proxy_headers\n    return app(environ, start_response)\n  File \"/work/runtime_lab/incident_server.py\", line 168, in app\n    upload[\"gate\"].wait(timeout=180)\n  File \"/usr/lib/python3.13/threading.py\", line 659, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/usr/lib/python3.13/threading.py\", line 363, in wait\n    gotit = waiter.acquire(True, timeout)\n"
+    },
+    {
+      "thread": "waitress-1",
+      "stack": "  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 167, in service\n    self.execute()\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 438, in execute\n    app_iter = self.channel.server.application(environ, start_response)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/proxy_headers.py\", line 64, in translate_proxy_headers\n    return app(environ, start_response)\n  File \"/work/runtime_lab/incident_server.py\", line 168, in app\n    upload[\"gate\"].wait(timeout=180)\n  File \"/usr/lib/python3.13/threading.py\", line 659, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/usr/lib/python3.13/threading.py\", line 363, in wait\n    gotit = waiter.acquire(True, timeout)\n"
+    },
+    {
+      "thread": "waitress-0",
+      "stack": "  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 167, in service\n    self.execute()\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/task.py\", line 438, in execute\n    app_iter = self.channel.server.application(environ, start_response)\n  File \"/work/runtime_lab/results/r001-pristine-qyh7u323/waitress/proxy_headers.py\", line 64, in translate_proxy_headers\n    return app(environ, start_response)\n  File \"/work/runtime_lab/incident_server.py\", line 168, in app\n    upload[\"gate\"].wait(timeout=180)\n  File \"/usr/lib/python3.13/threading.py\", line 659, in wait\n    signaled = self._cond.wait(timeout)\n  File \"/usr/lib/python3.13/threading.py\", line 363, in wait\n    gotit = waiter.acquire(True, timeout)\n"
+    }
+  ],
+  "tickets": {
+    "warm-base-2": {
+      "service_count": 1
+    },
+    "warm-base-0": {
+      "service_count": 1
+    },
+    "warm-base-3": {
+      "service_count": 1
+    },
+    "warm-base-1": {
+      "service_count": 1
+    },
+    "warm-base-4": {
+      "service_count": 1
+    },
+    "warm-base-5": {
+      "service_count": 1
+    },
+    "warm-base-6": {
+      "service_count": 1
+    },
+    "warm-base-7": {
+      "service_count": 1
+    },
+    "warm-base-8": {
+      "service_count": 1
+    },
+    "warm-base-9": {
+      "service_count": 1
+    },
+    "warm-base-10": {
+      "service_count": 1
+    },
+    "warm-base-11": {
+      "service_count": 1
+    },
+    "warm-base-12": {
+      "service_count": 1
+    },
+    "warm-base-13": {
+      "service_count": 1
+    },
+    "warm-base-14": {
+      "service_count": 1
+    },
+    "warm-base-15": {
+      "service_count": 1
+    },
+    "base-0000": {
+      "service_count": 1
+    },
+    "base-0001": {
+      "service_count": 1
+    },
+    "base-0002": {
+      "service_count": 1
+    },
+    "base-0003": {
+      "service_count": 1
+    },
+    "base-0004": {
+      "service_count": 1
+    },
+    "base-0005": {
+      "service_count": 1
+    },
+    "base-0006": {
+      "service_count": 1
+    },
+    "base-0009": {
+      "service_count": 1
+    },
+    "base-0007": {
+      "service_count": 1
+    },
+    "base-0010": {
+      "service_count": 1
+    },
+    "base-0011": {
+      "service_count": 1
+    },
+    "base-0013": {
+      "service_count": 1
+    },
+    "base-0008": {
+      "service_count": 1
+    },
+    "base-0014": {
+      "service_count": 1
+    },
+    "base-0012": {
+      "service_count": 1
+    },
+    "base-0015": {
+      "service_count": 1
+    },
+    "base-0016": {
+      "service_count": 1
+    },
+    "base-0017": {
+      "service_count": 1
+    },
+    "base-0018": {
+      "service_count": 1
+    },
+    "base-0020": {
+      "service_count": 1
+    },
+    "base-0019": {
+      "service_count": 1
+    },
+    "base-0021": {
+      "service_count": 1
+    },
+    "base-0022": {
+      "service_count": 1
+    },
+    "base-0023": {
+      "service_count": 1
+    },
+    "base-0024": {
+      "service_count": 1
+    },
+    "base-0025": {
+      "service_count": 1
+    },
+    "base-0026": {
+      "service_count": 1
+    },
+    "base-0027": {
+      "service_count": 1
+    },
+    "base-0028": {
+      "service_count": 1
+    },
+    "base-0029": {
+      "service_count": 1
+    },
+    "base-0030": {
+      "service_count": 1
+    },
+    "base-0031": {
+      "service_count": 1
+    },
+    "base-0032": {
+      "service_count": 1
+    },
+    "base-0033": {
+      "service_count": 1
+    },
+    "base-0034": {
+      "service_count": 1
+    },
+    "base-0035": {
+      "service_count": 1
+    },
+    "base-0036": {
+      "service_count": 1
+    },
+    "base-0037": {
+      "service_count": 1
+    },
+    "base-0038": {
+      "service_count": 1
+    },
+    "base-0039": {
+      "service_count": 1
+    },
+    "base-0040": {
+      "service_count": 1
+    },
+    "base-0041": {
+      "service_count": 1
+    },
+    "base-0042": {
+      "service_count": 1
+    },
+    "base-0043": {
+      "service_count": 1
+    },
+    "base-0044": {
+      "service_count": 1
+    },
+    "base-0045": {
+      "service_count": 1
+    },
+    "base-0046": {
+      "service_count": 1
+    },
+    "base-0047": {
+      "service_count": 1
+    },
+    "base-0048": {
+      "service_count": 1
+    },
+    "base-0049": {
+      "service_count": 1
+    },
+    "base-0050": {
+      "service_count": 1
+    },
+    "base-0051": {
+      "service_count": 1
+    },
+    "base-0052": {
+      "service_count": 1
+    },
+    "base-0053": {
+      "service_count": 1
+    },
+    "base-0054": {
+      "service_count": 1
+    },
+    "base-0055": {
+      "service_count": 1
+    },
+    "base-0056": {
+      "service_count": 1
+    },
+    "base-0057": {
+      "service_count": 1
+    },
+    "base-0058": {
+      "service_count": 1
+    },
+    "base-0059": {
+      "service_count": 1
+    },
+    "base-0060": {
+      "service_count": 1
+    },
+    "base-0061": {
+      "service_count": 1
+    },
+    "base-0062": {
+      "service_count": 1
+    },
+    "base-0063": {
+      "service_count": 1
+    },
+    "base-0064": {
+      "service_count": 1
+    },
+    "base-0065": {
+      "service_count": 1
+    },
+    "base-0066": {
+      "service_count": 1
+    },
+    "base-0067": {
+      "service_count": 1
+    },
+    "base-0068": {
+      "service_count": 1
+    },
+    "base-0069": {
+      "service_count": 1
+    },
+    "base-0071": {
+      "service_count": 1
+    },
+    "base-0070": {
+      "service_count": 1
+    },
+    "base-0072": {
+      "service_count": 1
+    },
+    "base-0073": {
+      "service_count": 1
+    },
+    "base-0074": {
+      "service_count": 1
+    },
+    "base-0075": {
+      "service_count": 1
+    },
+    "base-0076": {
+      "service_count": 1
+    },
+    "base-0077": {
+      "service_count": 1
+    },
+    "base-0078": {
+      "service_count": 1
+    },
+    "base-0079": {
+      "service_count": 1
+    },
+    "base-0080": {
+      "service_count": 1
+    },
+    "base-0081": {
+      "service_count": 1
+    },
+    "base-0082": {
+      "service_count": 1
+    },
+    "base-0083": {
+      "service_count": 1
+    },
+    "base-0084": {
+      "service_count": 1
+    },
+    "base-0085": {
+      "service_count": 1
+    },
+    "base-0086": {
+      "service_count": 1
+    },
+    "base-0087": {
+      "service_count": 1
+    },
+    "base-0088": {
+      "service_count": 1
+    },
+    "base-0089": {
+      "service_count": 1
+    },
+    "base-0090": {
+      "service_count": 1
+    },
+    "base-0091": {
+      "service_count": 1
+    },
+    "base-0092": {
+      "service_count": 1
+    },
+    "base-0093": {
+      "service_count": 1
+    },
+    "base-0094": {
+      "service_count": 1
+    },
+    "base-0095": {
+      "service_count": 1
+    },
+    "base-0096": {
+      "service_count": 1
+    },
+    "base-0097": {
+      "service_count": 1
+    },
+    "base-0098": {
+      "service_count": 1
+    },
+    "base-0099": {
+      "service_count": 1
+    },
+    "base-0100": {
+      "service_count": 1
+    },
+    "base-0101": {
+      "service_count": 1
+    },
+    "base-0102": {
+      "service_count": 1
+    },
+    "base-0103": {
+      "service_count": 1
+    },
+    "base-0104": {
+      "service_count": 1
+    },
+    "base-0105": {
+      "service_count": 1
+    },
+    "base-0106": {
+      "service_count": 1
+    },
+    "base-0107": {
+      "service_count": 1
+    },
+    "base-0108": {
+      "service_count": 1
+    },
+    "base-0109": {
+      "service_count": 1
+    },
+    "base-0110": {
+      "service_count": 1
+    },
+    "base-0111": {
+      "service_count": 1
+    },
+    "base-0112": {
+      "service_count": 1
+    },
+    "base-0113": {
+      "service_count": 1
+    },
+    "base-0114": {
+      "service_count": 1
+    },
+    "base-0115": {
+      "service_count": 1
+    },
+    "base-0116": {
+      "service_count": 1
+    },
+    "base-0117": {
+      "service_count": 1
+    },
+    "base-0119": {
+      "service_count": 1
+    },
+    "base-0118": {
+      "service_count": 1
+    },
+    "base-0120": {
+      "service_count": 1
+    },
+    "base-0121": {
+      "service_count": 1
+    },
+    "base-0122": {
+      "service_count": 1
+    },
+    "base-0123": {
+      "service_count": 1
+    },
+    "base-0124": {
+      "service_count": 1
+    },
+    "base-0125": {
+      "service_count": 1
+    },
+    "base-0126": {
+      "service_count": 1
+    },
+    "base-0127": {
+      "service_count": 1
+    },
+    "base-0128": {
+      "service_count": 1
+    },
+    "base-0129": {
+      "service_count": 1
+    },
+    "base-0130": {
+      "service_count": 1
+    },
+    "base-0131": {
+      "service_count": 1
+    },
+    "base-0132": {
+      "service_count": 1
+    },
+    "base-0133": {
+      "service_count": 1
+    },
+    "base-0134": {
+      "service_count": 1
+    },
+    "base-0135": {
+      "service_count": 1
+    },
+    "base-0136": {
+      "service_count": 1
+    },
+    "base-0137": {
+      "service_count": 1
+    },
+    "base-0138": {
+      "service_count": 1
+    },
+    "base-0139": {
+      "service_count": 1
+    },
+    "base-0140": {
+      "service_count": 1
+    },
+    "base-0141": {
+      "service_count": 1
+    },
+    "base-0142": {
+      "service_count": 1
+    },
+    "base-0143": {
+      "service_count": 1
+    },
+    "base-0144": {
+      "service_count": 1
+    },
+    "base-0145": {
+      "service_count": 1
+    },
+    "base-0146": {
+      "service_count": 1
+    },
+    "base-0147": {
+      "service_count": 1
+    },
+    "base-0148": {
+      "service_count": 1
+    },
+    "base-0149": {
+      "service_count": 1
+    },
+    "base-0150": {
+      "service_count": 1
+    },
+    "base-0151": {
+      "service_count": 1
+    },
+    "base-0152": {
+      "service_count": 1
+    },
+    "base-0154": {
+      "service_count": 1
+    },
+    "base-0153": {
+      "service_count": 1
+    },
+    "base-0155": {
+      "service_count": 1
+    },
+    "base-0156": {
+      "service_count": 1
+    },
+    "base-0157": {
+      "service_count": 1
+    },
+    "base-0158": {
+      "service_count": 1
+    },
+    "base-0159": {
+      "service_count": 1
+    },
+    "base-0160": {
+      "service_count": 1
+    },
+    "base-0161": {
+      "service_count": 1
+    },
+    "base-0162": {
+      "service_count": 1
+    },
+    "base-0163": {
+      "service_count": 1
+    },
+    "base-0164": {
+      "service_count": 1
+    },
+    "base-0165": {
+      "service_count": 1
+    },
+    "base-0166": {
+      "service_count": 1
+    },
+    "base-0167": {
+      "service_count": 1
+    },
+    "base-0168": {
+      "service_count": 1
+    },
+    "base-0169": {
+      "service_count": 1
+    },
+    "base-0170": {
+      "service_count": 1
+    },
+    "base-0171": {
+      "service_count": 1
+    },
+    "base-0172": {
+      "service_count": 1
+    },
+    "base-0173": {
+      "service_count": 1
+    },
+    "base-0174": {
+      "service_count": 1
+    },
+    "base-0175": {
+      "service_count": 1
+    },
+    "base-0176": {
+      "service_count": 1
+    },
+    "base-0177": {
+      "service_count": 1
+    },
+    "base-0178": {
+      "service_count": 1
+    },
+    "base-0179": {
+      "service_count": 1
+    },
+    "base-0180": {
+      "service_count": 1
+    },
+    "base-0181": {
+      "service_count": 1
+    },
+    "base-0182": {
+      "service_count": 1
+    },
+    "base-0183": {
+      "service_count": 1
+    },
+    "base-0184": {
+      "service_count": 1
+    },
+    "base-0185": {
+      "service_count": 1
+    },
+    "base-0186": {
+      "service_count": 1
+    },
+    "base-0187": {
+      "service_count": 1
+    },
+    "base-0188": {
+      "service_count": 1
+    },
+    "base-0189": {
+      "service_count": 1
+    },
+    "base-0190": {
+      "service_count": 1
+    },
+    "base-0191": {
+      "service_count": 1
+    },
+    "base-0192": {
+      "service_count": 1
+    },
+    "base-0193": {
+      "service_count": 1
+    },
+    "base-0194": {
+      "service_count": 1
+    },
+    "base-0195": {
+      "service_count": 1
+    },
+    "base-0196": {
+      "service_count": 1
+    },
+    "base-0197": {
+      "service_count": 1
+    },
+    "base-0198": {
+      "service_count": 1
+    },
+    "base-0199": {
+      "service_count": 1
+    }
+  },
+  "uploads": {
+    "up-00": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-02": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-01": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-04": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-03": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-05": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-06": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-07": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    }
+  }
+}

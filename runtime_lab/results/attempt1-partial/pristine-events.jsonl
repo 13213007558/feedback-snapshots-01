@@ -1,0 +1,846 @@
+{"wall": 1797024973.156627, "mono": 20082.57389, "pid": 7, "kind": "server_ready", "mode": "pristine", "data_port": "18080", "ctl_port": "18081"}
+{"wall": 1797024973.312703, "mono": 20082.729966, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973312695163", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.312782, "mono": 20082.730044, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973312775283", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.312969, "mono": 20082.730229, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973312964064", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.313184, "mono": 20082.730444, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973313180302", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.313357, "mono": 20082.730617, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973313352084", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.313528, "mono": 20082.730788, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973313523783", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.313585, "mono": 20082.730844, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973313581321", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.313754, "mono": 20082.731013, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973313750145", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.315021, "mono": 20082.73228, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973312695163", "count": 1}
+{"wall": 1797024973.315128, "mono": 20082.732388, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973312775283", "count": 1}
+{"wall": 1797024973.315396, "mono": 20082.732656, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973312964064", "count": 1}
+{"wall": 1797024973.315719, "mono": 20082.732979, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973313180302", "count": 1}
+{"wall": 1797024973.316005, "mono": 20082.733265, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973313523783", "count": 1}
+{"wall": 1797024973.316373, "mono": 20082.733632, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973313750145", "count": 1}
+{"wall": 1797024973.316105, "mono": 20082.733364, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973313581321", "count": 1}
+{"wall": 1797024973.316843, "mono": 20082.734102, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973316839430", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.316513, "mono": 20082.733772, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973316509907", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.317057, "mono": 20082.734317, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973317052502", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.317114, "mono": 20082.734374, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973317111123", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.31589, "mono": 20082.733149, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973313352084", "count": 1}
+{"wall": 1797024973.317164, "mono": 20082.734423, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973317162120", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.317238, "mono": 20082.734497, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973317236450", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.317346, "mono": 20082.734605, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973317342485", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.318292, "mono": 20082.735551, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973318288974", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.319263, "mono": 20082.736522, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973316839430", "count": 1}
+{"wall": 1797024973.31944, "mono": 20082.736699, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973316509907", "count": 1}
+{"wall": 1797024973.319601, "mono": 20082.73686, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973317052502", "count": 1}
+{"wall": 1797024973.319669, "mono": 20082.736929, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973317111123", "count": 1}
+{"wall": 1797024973.319986, "mono": 20082.737245, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973317162120", "count": 1}
+{"wall": 1797024973.320171, "mono": 20082.73743, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973317342485", "count": 1}
+{"wall": 1797024973.320385, "mono": 20082.737645, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973317236450", "count": 1}
+{"wall": 1797024973.320522, "mono": 20082.737782, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973320517682", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.320939, "mono": 20082.738198, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973320935200", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.321416, "mono": 20082.738675, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973321413132", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.320545, "mono": 20082.737804, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973318288974", "count": 1}
+{"wall": 1797024973.321233, "mono": 20082.738492, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973321230017", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.321253, "mono": 20082.738512, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973321251974", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.321368, "mono": 20082.738627, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973321363884", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.320689, "mono": 20082.737948, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973320685881", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.321937, "mono": 20082.739196, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973321932019", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.322781, "mono": 20082.74004, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973320517682", "count": 1}
+{"wall": 1797024973.32347, "mono": 20082.740729, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973320935200", "count": 1}
+{"wall": 1797024973.323567, "mono": 20082.740826, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973321413132", "count": 1}
+{"wall": 1797024973.323863, "mono": 20082.741122, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973323860119", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.323909, "mono": 20082.741168, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973321230017", "count": 1}
+{"wall": 1797024973.323936, "mono": 20082.741195, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973321251974", "count": 1}
+{"wall": 1797024973.323961, "mono": 20082.74122, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973321363884", "count": 1}
+{"wall": 1797024973.32486, "mono": 20082.742119, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973324856397", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.324226, "mono": 20082.741485, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973320685881", "count": 1}
+{"wall": 1797024973.324235, "mono": 20082.741494, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973321932019", "count": 1}
+{"wall": 1797024973.324134, "mono": 20082.741392, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973324130312", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.325375, "mono": 20082.742634, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973325372243", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.325427, "mono": 20082.742686, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973325425031", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.326035, "mono": 20082.743294, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973326029581", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.326121, "mono": 20082.74338, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973326118451", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.326139, "mono": 20082.743398, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973326137950", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.326428, "mono": 20082.743687, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973323860119", "count": 1}
+{"wall": 1797024973.326842, "mono": 20082.744101, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973326839744", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.327191, "mono": 20082.74445, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973324856397", "count": 1}
+{"wall": 1797024973.327651, "mono": 20082.74491, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973324130312", "count": 1}
+{"wall": 1797024973.327746, "mono": 20082.745005, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973327743318", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.327764, "mono": 20082.745023, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973325372243", "count": 1}
+{"wall": 1797024973.327895, "mono": 20082.745154, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973325425031", "count": 1}
+{"wall": 1797024973.328295, "mono": 20082.745554, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973326029581", "count": 1}
+{"wall": 1797024973.328552, "mono": 20082.745811, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973326137950", "count": 1}
+{"wall": 1797024973.32837, "mono": 20082.745629, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973326118451", "count": 1}
+{"wall": 1797024973.328899, "mono": 20082.746157, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973328896003", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.32919, "mono": 20082.746449, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973326839744", "count": 1}
+{"wall": 1797024973.32948, "mono": 20082.746739, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973329477679", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.329089, "mono": 20082.746348, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973329086201", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.3286, "mono": 20082.745859, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973328597437", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.329375, "mono": 20082.746634, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973329372018", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.329007, "mono": 20082.746266, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973329004122", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.329971, "mono": 20082.74723, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973329968360", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.330012, "mono": 20082.747271, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973327743318", "count": 1}
+{"wall": 1797024973.330753, "mono": 20082.748012, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973330750399", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.331281, "mono": 20082.74854, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973328896003", "count": 1}
+{"wall": 1797024973.331591, "mono": 20082.74885, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973331586769", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.331639, "mono": 20082.748898, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973329477679", "count": 1}
+{"wall": 1797024973.331957, "mono": 20082.749216, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973331954998", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.332108, "mono": 20082.749367, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973329086201", "count": 1}
+{"wall": 1797024973.332207, "mono": 20082.749466, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973328597437", "count": 1}
+{"wall": 1797024973.332439, "mono": 20082.749698, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973332436513", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.332672, "mono": 20082.749931, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973332669833", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.33222, "mono": 20082.749478, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973329372018", "count": 1}
+{"wall": 1797024973.332525, "mono": 20082.749784, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973329968360", "count": 1}
+{"wall": 1797024973.332303, "mono": 20082.749562, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973329004122", "count": 1}
+{"wall": 1797024973.333209, "mono": 20082.750468, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973333207261", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.332924, "mono": 20082.750183, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973330750399", "count": 1}
+{"wall": 1797024973.333486, "mono": 20082.750745, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973333483662", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.333715, "mono": 20082.750974, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973333712149", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.333829, "mono": 20082.751088, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973331586769", "count": 1}
+{"wall": 1797024973.333915, "mono": 20082.751174, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973333912971", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.334196, "mono": 20082.751455, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973334193039", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.334292, "mono": 20082.751551, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973331954998", "count": 1}
+{"wall": 1797024973.334564, "mono": 20082.751823, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973334562227", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.334788, "mono": 20082.752047, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973332436513", "count": 1}
+{"wall": 1797024973.334812, "mono": 20082.752071, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973332669833", "count": 1}
+{"wall": 1797024973.335181, "mono": 20082.75244, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973335171526", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.335284, "mono": 20082.752543, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973335281436", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.335395, "mono": 20082.752654, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973333207261", "count": 1}
+{"wall": 1797024973.335773, "mono": 20082.753031, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973335769742", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.335808, "mono": 20082.753067, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973333483662", "count": 1}
+{"wall": 1797024973.335895, "mono": 20082.753154, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973333712149", "count": 1}
+{"wall": 1797024973.336231, "mono": 20082.75349, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973333912971", "count": 1}
+{"wall": 1797024973.336274, "mono": 20082.753533, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973336270589", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.336472, "mono": 20082.75373, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973336468911", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.336482, "mono": 20082.75374, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973334193039", "count": 1}
+{"wall": 1797024973.336548, "mono": 20082.753807, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973336546324", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.336941, "mono": 20082.754199, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973336938801", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.336957, "mono": 20082.754216, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973334562227", "count": 1}
+{"wall": 1797024973.337301, "mono": 20082.75456, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973337298073", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.337404, "mono": 20082.754663, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973335171526", "count": 1}
+{"wall": 1797024973.337574, "mono": 20082.754833, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973335281436", "count": 1}
+{"wall": 1797024973.337734, "mono": 20082.754993, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973337731715", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.338003, "mono": 20082.755296, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973335769742", "count": 1}
+{"wall": 1797024973.338175, "mono": 20082.755433, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973338171857", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.338531, "mono": 20082.75579, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973338529004", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.33863, "mono": 20082.755888, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973336270589", "count": 1}
+{"wall": 1797024973.338742, "mono": 20082.756023, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973336468911", "count": 1}
+{"wall": 1797024973.33894, "mono": 20082.756199, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973336546324", "count": 1}
+{"wall": 1797024973.339102, "mono": 20082.756361, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973336938801", "count": 1}
+{"wall": 1797024973.33947, "mono": 20082.756729, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973339466910", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.339541, "mono": 20082.7568, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973339538197", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.339249, "mono": 20082.756508, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973339246255", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.339576, "mono": 20082.756835, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973337298073", "count": 1}
+{"wall": 1797024973.339688, "mono": 20082.756947, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973339686397", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.340107, "mono": 20082.757366, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973340105374", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.340322, "mono": 20082.757581, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973337731715", "count": 1}
+{"wall": 1797024973.340554, "mono": 20082.757813, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973338171857", "count": 1}
+{"wall": 1797024973.340635, "mono": 20082.757894, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973340632969", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.340744, "mono": 20082.758004, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973338529004", "count": 1}
+{"wall": 1797024973.340923, "mono": 20082.758181, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973340920495", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.341195, "mono": 20082.758453, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973341192688", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.341726, "mono": 20082.758985, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973339466910", "count": 1}
+{"wall": 1797024973.341739, "mono": 20082.758998, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973339538197", "count": 1}
+{"wall": 1797024973.341901, "mono": 20082.75916, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973339246255", "count": 1}
+{"wall": 1797024973.342287, "mono": 20082.759546, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973342284168", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.342421, "mono": 20082.75968, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973340105374", "count": 1}
+{"wall": 1797024973.342556, "mono": 20082.759815, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973342551028", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.342732, "mono": 20082.759991, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973342728268", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.342863, "mono": 20082.760123, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973339686397", "count": 1}
+{"wall": 1797024973.342895, "mono": 20082.760154, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973340632969", "count": 1}
+{"wall": 1797024973.343325, "mono": 20082.760585, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973341192688", "count": 1}
+{"wall": 1797024973.343519, "mono": 20082.760778, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973343517015", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.343775, "mono": 20082.761034, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973343772168", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.343173, "mono": 20082.760432, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973340920495", "count": 1}
+{"wall": 1797024973.343809, "mono": 20082.761068, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973343807166", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.343068, "mono": 20082.760327, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973343065957", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.344279, "mono": 20082.761538, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973344276431", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.344574, "mono": 20082.761834, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973342284168", "count": 1}
+{"wall": 1797024973.344893, "mono": 20082.762151, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973344890480", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.34503, "mono": 20082.76229, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973342551028", "count": 1}
+{"wall": 1797024973.345237, "mono": 20082.762495, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973342728268", "count": 1}
+{"wall": 1797024973.345368, "mono": 20082.762627, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973345365995", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.345665, "mono": 20082.762924, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973345663312", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.345771, "mono": 20082.76303, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973343517015", "count": 1}
+{"wall": 1797024973.346034, "mono": 20082.763293, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973343772168", "count": 1}
+{"wall": 1797024973.346203, "mono": 20082.763462, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973343807166", "count": 1}
+{"wall": 1797024973.346465, "mono": 20082.763724, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973344276431", "count": 1}
+{"wall": 1797024973.346255, "mono": 20082.763513, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973343065957", "count": 1}
+{"wall": 1797024973.346397, "mono": 20082.763656, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973346394021", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.346139, "mono": 20082.763397, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973346136368", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.34671, "mono": 20082.763969, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973346708378", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.347004, "mono": 20082.764263, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973346998070", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.347587, "mono": 20082.764846, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973345365995", "count": 1}
+{"wall": 1797024973.347283, "mono": 20082.764542, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973347279929", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.347831, "mono": 20082.765091, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973345663312", "count": 1}
+{"wall": 1797024973.347086, "mono": 20082.764346, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973344890480", "count": 1}
+{"wall": 1797024973.348382, "mono": 20082.76564, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973348378992", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.348116, "mono": 20082.765375, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973348113341", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.348541, "mono": 20082.7658, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973348537900", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.349607, "mono": 20082.766866, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973346394021", "count": 1}
+{"wall": 1797024973.349646, "mono": 20082.766905, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973346708378", "count": 1}
+{"wall": 1797024973.350103, "mono": 20082.767362, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973350099687", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.349703, "mono": 20082.766962, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973346136368", "count": 1}
+{"wall": 1797024973.3499, "mono": 20082.767159, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973347279929", "count": 1}
+{"wall": 1797024973.34967, "mono": 20082.766929, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973346998070", "count": 1}
+{"wall": 1797024973.350974, "mono": 20082.768232, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973350971888", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.350648, "mono": 20082.767908, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973348378992", "count": 1}
+{"wall": 1797024973.350781, "mono": 20082.76804, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973348113341", "count": 1}
+{"wall": 1797024973.350798, "mono": 20082.768058, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973348537900", "count": 1}
+{"wall": 1797024973.35091, "mono": 20082.768169, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973350907975", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.350226, "mono": 20082.767485, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973350223097", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.351186, "mono": 20082.768445, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973351183835", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.351484, "mono": 20082.768742, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973351481360", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.351577, "mono": 20082.768835, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973351574771", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.351809, "mono": 20082.769068, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973351806592", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.352425, "mono": 20082.769684, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973350099687", "count": 1}
+{"wall": 1797024973.352702, "mono": 20082.769961, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973352700416", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.353624, "mono": 20082.770884, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973350971888", "count": 1}
+{"wall": 1797024973.353763, "mono": 20082.771022, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973350907975", "count": 1}
+{"wall": 1797024973.353913, "mono": 20082.771172, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973350223097", "count": 1}
+{"wall": 1797024973.354258, "mono": 20082.771516, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973354256037", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.354082, "mono": 20082.77134, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973354079214", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.354103, "mono": 20082.771362, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973351574771", "count": 1}
+{"wall": 1797024973.354179, "mono": 20082.771438, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973351481360", "count": 1}
+{"wall": 1797024973.354294, "mono": 20082.771553, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973351806592", "count": 1}
+{"wall": 1797024973.353971, "mono": 20082.77123, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973351183835", "count": 1}
+{"wall": 1797024973.354509, "mono": 20082.771768, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973354506607", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.354914, "mono": 20082.772173, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973352700416", "count": 1}
+{"wall": 1797024973.355713, "mono": 20082.772972, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973355711039", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.355477, "mono": 20082.772736, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973355475011", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.355646, "mono": 20082.772905, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973355643793", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.354946, "mono": 20082.772205, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973354943790", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.355933, "mono": 20082.773192, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973355930943", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.356575, "mono": 20082.773834, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973354256037", "count": 1}
+{"wall": 1797024973.356697, "mono": 20082.773956, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973354079214", "count": 1}
+{"wall": 1797024973.356921, "mono": 20082.77418, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973356918888", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.35709, "mono": 20082.774349, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973357087795", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.357691, "mono": 20082.774949, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973354506607", "count": 1}
+{"wall": 1797024973.357975, "mono": 20082.775234, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973357972954", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.358027, "mono": 20082.775286, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973355711039", "count": 1}
+{"wall": 1797024973.358105, "mono": 20082.775364, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973355475011", "count": 1}
+{"wall": 1797024973.35822, "mono": 20082.775479, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973355643793", "count": 1}
+{"wall": 1797024973.358321, "mono": 20082.77558, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973355930943", "count": 1}
+{"wall": 1797024973.358988, "mono": 20082.776247, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973358985897", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.35919, "mono": 20082.776449, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973356918888", "count": 1}
+{"wall": 1797024973.359362, "mono": 20082.776621, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973357087795", "count": 1}
+{"wall": 1797024973.359674, "mono": 20082.776932, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973359671483", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.35853, "mono": 20082.775789, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973354943790", "count": 1}
+{"wall": 1797024973.358404, "mono": 20082.775663, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973358400346", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.360223, "mono": 20082.777481, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973360220411", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.359878, "mono": 20082.777137, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973359875555", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.360054, "mono": 20082.777313, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973360052170", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.360248, "mono": 20082.777507, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973357972954", "count": 1}
+{"wall": 1797024973.359262, "mono": 20082.776521, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973359259840", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.36085, "mono": 20082.778108, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973360847084", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.361377, "mono": 20082.778636, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973358985897", "count": 1}
+{"wall": 1797024973.361676, "mono": 20082.778935, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973361674662", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.362072, "mono": 20082.77933, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973359671483", "count": 1}
+{"wall": 1797024973.362253, "mono": 20082.779513, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973358400346", "count": 1}
+{"wall": 1797024973.362472, "mono": 20082.779731, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973359875555", "count": 1}
+{"wall": 1797024973.362683, "mono": 20082.779941, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973362680814", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.362368, "mono": 20082.779627, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973362365332", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.36253, "mono": 20082.779788, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973360052170", "count": 1}
+{"wall": 1797024973.362495, "mono": 20082.779754, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973360220411", "count": 1}
+{"wall": 1797024973.362869, "mono": 20082.780128, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973359259840", "count": 1}
+{"wall": 1797024973.363542, "mono": 20082.780801, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973363538599", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.362999, "mono": 20082.780258, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973360847084", "count": 1}
+{"wall": 1797024973.36391, "mono": 20082.781168, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973361674662", "count": 1}
+{"wall": 1797024973.363854, "mono": 20082.781113, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973363851665", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.362952, "mono": 20082.78021, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973362948883", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.363323, "mono": 20082.780582, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973363320695", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.364399, "mono": 20082.781658, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973364396843", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.364455, "mono": 20082.781713, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973364452090", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.364898, "mono": 20082.782157, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973362680814", "count": 1}
+{"wall": 1797024973.365066, "mono": 20082.782326, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973362365332", "count": 1}
+{"wall": 1797024973.365224, "mono": 20082.782483, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973365222088", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.365459, "mono": 20082.782718, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973365456492", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.365844, "mono": 20082.783103, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973363538599", "count": 1}
+{"wall": 1797024973.366175, "mono": 20082.783434, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973366173493", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.366564, "mono": 20082.783823, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973362948883", "count": 1}
+{"wall": 1797024973.366681, "mono": 20082.783939, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973363320695", "count": 1}
+{"wall": 1797024973.366582, "mono": 20082.78384, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973363851665", "count": 1}
+{"wall": 1797024973.366719, "mono": 20082.783978, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973364396843", "count": 1}
+{"wall": 1797024973.366741, "mono": 20082.784011, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973364452090", "count": 1}
+{"wall": 1797024973.367501, "mono": 20082.784759, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973367497627", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.36728, "mono": 20082.784539, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973367277223", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.367604, "mono": 20082.784863, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973365456492", "count": 1}
+{"wall": 1797024973.367676, "mono": 20082.784935, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973365222088", "count": 1}
+{"wall": 1797024973.367768, "mono": 20082.785027, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973367765320", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.368463, "mono": 20082.785722, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973366173493", "count": 1}
+{"wall": 1797024973.367939, "mono": 20082.785197, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973367936352", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.367855, "mono": 20082.785114, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973367853315", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.369049, "mono": 20082.786308, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973369046832", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.36884, "mono": 20082.786099, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973368837802", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.368573, "mono": 20082.785832, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973368569859", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.37024, "mono": 20082.787499, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973367497627", "count": 1}
+{"wall": 1797024973.370378, "mono": 20082.787637, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973367277223", "count": 1}
+{"wall": 1797024973.370607, "mono": 20082.787866, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973367765320", "count": 1}
+{"wall": 1797024973.370546, "mono": 20082.787804, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973370543331", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.370928, "mono": 20082.788187, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973370925560", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.370957, "mono": 20082.788216, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973367936352", "count": 1}
+{"wall": 1797024973.371233, "mono": 20082.788492, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973369046832", "count": 1}
+{"wall": 1797024973.371114, "mono": 20082.788373, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973367853315", "count": 1}
+{"wall": 1797024973.371094, "mono": 20082.788353, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973371091634", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.37152, "mono": 20082.788779, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973371517026", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.371693, "mono": 20082.788951, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973368837802", "count": 1}
+{"wall": 1797024973.371751, "mono": 20082.78901, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973368569859", "count": 1}
+{"wall": 1797024973.372072, "mono": 20082.789331, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973372069287", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.372186, "mono": 20082.789447, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973372183739", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.372622, "mono": 20082.789881, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973372619714", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.372688, "mono": 20082.789947, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973372685127", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.373143, "mono": 20082.790402, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973370543331", "count": 1}
+{"wall": 1797024973.373268, "mono": 20082.790528, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973370925560", "count": 1}
+{"wall": 1797024973.373487, "mono": 20082.790745, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973373483999", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.373601, "mono": 20082.79086, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973373598451", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.374031, "mono": 20082.79129, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973371091634", "count": 1}
+{"wall": 1797024973.374213, "mono": 20082.791472, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973371517026", "count": 1}
+{"wall": 1797024973.374348, "mono": 20082.791607, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973374345243", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.374628, "mono": 20082.791887, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973374625227", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.374711, "mono": 20082.791969, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973372069287", "count": 1}
+{"wall": 1797024973.374821, "mono": 20082.79208, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973372183739", "count": 1}
+{"wall": 1797024973.375274, "mono": 20082.792533, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973375271232", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.375, "mono": 20082.792259, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973372685127", "count": 1}
+{"wall": 1797024973.374923, "mono": 20082.792182, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973372619714", "count": 1}
+{"wall": 1797024973.375733, "mono": 20082.792992, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973375729581", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.375754, "mono": 20082.793013, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973373598451", "count": 1}
+{"wall": 1797024973.37579, "mono": 20082.793049, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973373483999", "count": 1}
+{"wall": 1797024973.375319, "mono": 20082.792577, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973375316730", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.376618, "mono": 20082.793877, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973376615157", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.376656, "mono": 20082.793915, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973376653863", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.376679, "mono": 20082.793937, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973374345243", "count": 1}
+{"wall": 1797024973.376718, "mono": 20082.793976, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973376715568", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.376776, "mono": 20082.794035, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973374625227", "count": 1}
+{"wall": 1797024973.37718, "mono": 20082.794439, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973377178083", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.377331, "mono": 20082.794589, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973377328325", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.377495, "mono": 20082.794754, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973375271232", "count": 1}
+{"wall": 1797024973.377801, "mono": 20082.79506, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973377799049", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.377879, "mono": 20082.795138, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973375729581", "count": 1}
+{"wall": 1797024973.378154, "mono": 20082.795412, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973378151112", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.378538, "mono": 20082.795797, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973375316730", "count": 1}
+{"wall": 1797024973.378786, "mono": 20082.796045, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973376615157", "count": 1}
+{"wall": 1797024973.378922, "mono": 20082.796181, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973376653863", "count": 1}
+{"wall": 1797024973.37887, "mono": 20082.796128, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973378867697", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.379335, "mono": 20082.796595, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973377178083", "count": 1}
+{"wall": 1797024973.379596, "mono": 20082.796855, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973377328325", "count": 1}
+{"wall": 1797024973.379817, "mono": 20082.797075, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973379814810", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.37995, "mono": 20082.797209, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973377799049", "count": 1}
+{"wall": 1797024973.37975, "mono": 20082.797009, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973379747606", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.37906, "mono": 20082.796319, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973376715568", "count": 1}
+{"wall": 1797024973.379162, "mono": 20082.796421, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973379159597", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.380054, "mono": 20082.797314, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973380050464", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.380334, "mono": 20082.797593, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973380330490", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.380363, "mono": 20082.797622, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973378151112", "count": 1}
+{"wall": 1797024973.380632, "mono": 20082.797891, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973380630140", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.381045, "mono": 20082.798304, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973381042325", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.381495, "mono": 20082.798755, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973378867697", "count": 1}
+{"wall": 1797024973.381775, "mono": 20082.799034, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973381773159", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.382061, "mono": 20082.79932, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973379814810", "count": 1}
+{"wall": 1797024973.38235, "mono": 20082.799609, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973382347918", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.38237, "mono": 20082.799629, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973379747606", "count": 1}
+{"wall": 1797024973.382599, "mono": 20082.799858, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973379159597", "count": 1}
+{"wall": 1797024973.384321, "mono": 20082.80158, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973380330490", "count": 1}
+{"wall": 1797024973.384633, "mono": 20082.801892, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973380050464", "count": 1}
+{"wall": 1797024973.384394, "mono": 20082.801653, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973381773159", "count": 1}
+{"wall": 1797024973.385219, "mono": 20082.802477, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973385216549", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.384455, "mono": 20082.801714, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973384449217", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.384729, "mono": 20082.801988, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973384726368", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.384753, "mono": 20082.802012, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973382347918", "count": 1}
+{"wall": 1797024973.384356, "mono": 20082.801615, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973381042325", "count": 1}
+{"wall": 1797024973.385066, "mono": 20082.802325, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973385063391", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.384415, "mono": 20082.801674, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973380630140", "count": 1}
+{"wall": 1797024973.385417, "mono": 20082.802675, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973385413829", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.385983, "mono": 20082.803242, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973385981172", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.386174, "mono": 20082.803433, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973386171787", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.386575, "mono": 20082.803834, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973386572264", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.387687, "mono": 20082.804946, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973385216549", "count": 1}
+{"wall": 1797024973.387707, "mono": 20082.804966, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973384726368", "count": 1}
+{"wall": 1797024973.387717, "mono": 20082.804976, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973384449217", "count": 1}
+{"wall": 1797024973.388164, "mono": 20082.805422, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973388161133", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.388214, "mono": 20082.805473, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973385063391", "count": 1}
+{"wall": 1797024973.389064, "mono": 20082.806323, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973386572264", "count": 1}
+{"wall": 1797024973.388679, "mono": 20082.805939, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973385981172", "count": 1}
+{"wall": 1797024973.38871, "mono": 20082.805969, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973386171787", "count": 1}
+{"wall": 1797024973.38834, "mono": 20082.805599, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973388337457", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.38926, "mono": 20082.806519, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973385413829", "count": 1}
+{"wall": 1797024973.389473, "mono": 20082.806731, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973389469768", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.389818, "mono": 20082.807078, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973389815624", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.389871, "mono": 20082.80713, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973389867121", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.390231, "mono": 20082.80749, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973390229351", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.390282, "mono": 20082.807541, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973390278973", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.390616, "mono": 20082.807875, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973390613579", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.390779, "mono": 20082.808038, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973388161133", "count": 1}
+{"wall": 1797024973.391413, "mono": 20082.808672, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973391409951", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.392361, "mono": 20082.80962, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973388337457", "count": 1}
+{"wall": 1797024973.392527, "mono": 20082.809785, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973389469768", "count": 1}
+{"wall": 1797024973.392703, "mono": 20082.809962, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973392700628", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.392727, "mono": 20082.809986, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973389815624", "count": 1}
+{"wall": 1797024973.393143, "mono": 20082.810402, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973390278973", "count": 1}
+{"wall": 1797024973.392939, "mono": 20082.810198, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973390229351", "count": 1}
+{"wall": 1797024973.393805, "mono": 20082.811064, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973391409951", "count": 1}
+{"wall": 1797024973.39398, "mono": 20082.811239, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973393976807", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.392857, "mono": 20082.810117, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973389867121", "count": 1}
+{"wall": 1797024973.39307, "mono": 20082.810338, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973393066233", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.394648, "mono": 20082.811907, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973394645936", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.393167, "mono": 20082.810426, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973390613579", "count": 1}
+{"wall": 1797024973.39426, "mono": 20082.811518, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973394257916", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.394384, "mono": 20082.811643, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973394381492", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797024973.393901, "mono": 20082.81116, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973393897770", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797024973.395027, "mono": 20082.812286, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973392700628", "count": 1}
+{"wall": 1797024973.39514, "mono": 20082.812398, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973395136283", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797024973.395637, "mono": 20082.812896, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973395634089", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797024973.396343, "mono": 20082.813602, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973393976807", "count": 1}
+{"wall": 1797024973.396676, "mono": 20082.813934, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973396674364", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797024973.396784, "mono": 20082.814043, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973394645936", "count": 1}
+{"wall": 1797024973.396885, "mono": 20082.814144, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973393066233", "count": 1}
+{"wall": 1797024973.397113, "mono": 20082.814372, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973397110173", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797024973.397145, "mono": 20082.814404, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973394257916", "count": 1}
+{"wall": 1797024973.397246, "mono": 20082.814505, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973394381492", "count": 1}
+{"wall": 1797024973.397292, "mono": 20082.814551, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973397289204", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797024973.397386, "mono": 20082.814645, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973393897770", "count": 1}
+{"wall": 1797024973.397841, "mono": 20082.8151, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973395634089", "count": 1}
+{"wall": 1797024973.397788, "mono": 20082.815046, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797024973397784843", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797024973.397562, "mono": 20082.814821, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973395136283", "count": 1}
+{"wall": 1797024973.398929, "mono": 20082.816188, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973396674364", "count": 1}
+{"wall": 1797024973.399461, "mono": 20082.81672, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973397110173", "count": 1}
+{"wall": 1797024973.399945, "mono": 20082.817204, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973397289204", "count": 1}
+{"wall": 1797024973.400186, "mono": 20082.817445, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797024973397784843", "count": 1}
+{"wall": 1797024973.402545, "mono": 20082.819805, "pid": 7, "kind": "upload_enter", "id": "up-1797024973402538993"}
+{"wall": 1797024973.4034, "mono": 20082.82066, "pid": 7, "kind": "upload_body", "id": "up-1797024973402538993", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797024973.403663, "mono": 20082.820922, "pid": 7, "kind": "upload_enter", "id": "up-1797024973403658346"}
+{"wall": 1797024973.404154, "mono": 20082.821414, "pid": 7, "kind": "upload_body", "id": "up-1797024973403658346", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797024973.404599, "mono": 20082.821858, "pid": 7, "kind": "upload_enter", "id": "up-1797024973404595460"}
+{"wall": 1797024973.404817, "mono": 20082.822077, "pid": 7, "kind": "upload_enter", "id": "up-1797024973404812532"}
+{"wall": 1797024973.405425, "mono": 20082.822684, "pid": 7, "kind": "upload_enter", "id": "up-1797024973405420164"}
+{"wall": 1797024973.405162, "mono": 20082.822421, "pid": 7, "kind": "upload_enter", "id": "up-1797024973405158304"}
+{"wall": 1797024973.405713, "mono": 20082.822972, "pid": 7, "kind": "upload_body", "id": "up-1797024973405420164", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797024973.405332, "mono": 20082.822591, "pid": 7, "kind": "upload_enter", "id": "up-1797024973405328294"}
+{"wall": 1797024973.404984, "mono": 20082.822243, "pid": 7, "kind": "upload_body", "id": "up-1797024973404595460", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797024973.405632, "mono": 20082.82289, "pid": 7, "kind": "upload_body", "id": "up-1797024973404812532", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797024973.405242, "mono": 20082.822514, "pid": 7, "kind": "upload_enter", "id": "up-1797024973405238716"}
+{"wall": 1797024973.405835, "mono": 20082.823094, "pid": 7, "kind": "upload_body", "id": "up-1797024973405158304", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797024973.406067, "mono": 20082.823326, "pid": 7, "kind": "upload_body", "id": "up-1797024973405328294", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797024973.406397, "mono": 20082.823656, "pid": 7, "kind": "upload_body", "id": "up-1797024973405238716", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797024973.65597, "mono": 20083.073234, "pid": 7, "kind": "resize", "n": 1, "snapshot": {"queue": 0, "queue_ids": [], "threads": [0, 1, 2, 3, 4, 5, 6, 7], "thread_count": 8, "stop_count": 7, "active_count": 8, "target_threads": null, "cls": "ThreadedTaskDispatcher"}}
+{"wall": 1797024975.691744, "mono": 20085.109007, "pid": 7, "kind": "resize", "n": 1, "snapshot": {"queue": 8, "queue_ids": ["A-00", "A-01", "A-02", "A-03", "A-04", "A-05", "A-06", "A-07"], "threads": [0, 1, 2, 3, 4, 5, 6, 7], "thread_count": 8, "stop_count": 7, "active_count": 8, "target_threads": null, "cls": "ThreadedTaskDispatcher"}}
+{"wall": 1797024985.495056, "mono": 20094.912318, "pid": 7, "kind": "live_hotfix", "target": 8, "cls": "FixedThreadedTaskDispatcher", "snapshot": {"queue": 9, "queue_ids": [null, null, null, null, null, null, null, null, null], "threads": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "thread_count": 15, "stop_count": 7, "active_count": 15, "target_threads": 8, "started_now": 7}}
+{"wall": 1797025033.970214, "mono": 20143.387477, "pid": 7, "kind": "upload_release", "ids": ["up-1797024973402538993", "up-1797024973403658346", "up-1797024973404595460", "up-1797024973404812532", "up-1797024973405158304", "up-1797024973405238716", "up-1797024973405328294", "up-1797024973405420164"]}
+{"wall": 1797025033.970308, "mono": 20143.387571, "pid": 7, "kind": "upload_done", "id": "up-1797024973402538993", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797025033.97098, "mono": 20143.38824, "pid": 7, "kind": "upload_done", "id": "up-1797024973405420164", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797025033.97041, "mono": 20143.38767, "pid": 7, "kind": "upload_done", "id": "up-1797024973404595460", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797025033.970452, "mono": 20143.387713, "pid": 7, "kind": "upload_done", "id": "up-1797024973404812532", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797025033.970676, "mono": 20143.387936, "pid": 7, "kind": "upload_done", "id": "up-1797024973405238716", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797025033.970712, "mono": 20143.387971, "pid": 7, "kind": "upload_done", "id": "up-1797024973405158304", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797025033.970803, "mono": 20143.388063, "pid": 7, "kind": "upload_done", "id": "up-1797024973405328294", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797025033.970368, "mono": 20143.387629, "pid": 7, "kind": "upload_done", "id": "up-1797024973403658346", "bytes": 262144, "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d"}
+{"wall": 1797025033.971116, "mono": 20143.388376, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025033971109255", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025033.971692, "mono": 20143.388951, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025033971688894", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025033.971965, "mono": 20143.389225, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025033971960422", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025033.972764, "mono": 20143.390023, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025033972758216", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025033.97294, "mono": 20143.390199, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025033972936915", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025033.973172, "mono": 20143.390431, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025033973170237", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025033.973562, "mono": 20143.390821, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025033973558760", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025033.973776, "mono": 20143.391035, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025033973773791", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025033.97603, "mono": 20143.39329, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025033971109255", "count": 1}
+{"wall": 1797025033.976216, "mono": 20143.393479, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025033971688894", "count": 1}
+{"wall": 1797025033.976296, "mono": 20143.393556, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025033971960422", "count": 1}
+{"wall": 1797025033.976469, "mono": 20143.393729, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025033972936915", "count": 1}
+{"wall": 1797025033.977087, "mono": 20143.394346, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025033973773791", "count": 1}
+{"wall": 1797025033.97668, "mono": 20143.393939, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025033972758216", "count": 1}
+{"wall": 1797025033.976907, "mono": 20143.394167, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025033973558760", "count": 1}
+{"wall": 1797025033.976551, "mono": 20143.393811, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025033973170237", "count": 1}
+{"wall": 1797025034.974507, "mono": 20144.391771, "pid": 7, "kind": "resize", "n": 1, "snapshot": {"queue": 0, "queue_ids": [], "threads": [0, 1, 2, 3, 4, 5, 6, 7], "thread_count": 8, "stop_count": 0, "active_count": 0, "target_threads": 1, "cls": "FixedThreadedTaskDispatcher"}}
+{"wall": 1797025034.976934, "mono": 20144.394195, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034976929066", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025034.977117, "mono": 20144.39438, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034977099016", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025034.97725, "mono": 20144.394509, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034977246467", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025034.978792, "mono": 20144.396053, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034978786641", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025034.979163, "mono": 20144.396423, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034979159748", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025034.979391, "mono": 20144.39665, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034976929066", "count": 1}
+{"wall": 1797025034.979241, "mono": 20144.396501, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034979236453", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025034.979548, "mono": 20144.396808, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034977099016", "count": 1}
+{"wall": 1797025034.979565, "mono": 20144.396823, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034977246467", "count": 1}
+{"wall": 1797025034.980159, "mono": 20144.39742, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034980153991", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025034.980359, "mono": 20144.397618, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034980355856", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025034.980705, "mono": 20144.397964, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034980701797", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025034.98126, "mono": 20144.398519, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034978786641", "count": 1}
+{"wall": 1797025034.98285, "mono": 20144.400109, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034982846192", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025034.982875, "mono": 20144.400134, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034979236453", "count": 1}
+{"wall": 1797025034.982891, "mono": 20144.400151, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034979159748", "count": 1}
+{"wall": 1797025034.983015, "mono": 20144.400274, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034983011267", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025034.983629, "mono": 20144.400897, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034980153991", "count": 1}
+{"wall": 1797025034.985105, "mono": 20144.402371, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034980355856", "count": 1}
+{"wall": 1797025034.985214, "mono": 20144.402474, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034985209367", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025034.985417, "mono": 20144.402677, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034980701797", "count": 1}
+{"wall": 1797025034.986135, "mono": 20144.403395, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034986132280", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025034.988178, "mono": 20144.40544, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034982846192", "count": 1}
+{"wall": 1797025034.988281, "mono": 20144.40554, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034988277008", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025034.988292, "mono": 20144.405551, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034983011267", "count": 1}
+{"wall": 1797025034.991533, "mono": 20144.408793, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034991528765", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025034.991863, "mono": 20144.409122, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034991859665", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025034.992588, "mono": 20144.409847, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034992585338", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025034.993716, "mono": 20144.410975, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034985209367", "count": 1}
+{"wall": 1797025034.994004, "mono": 20144.411262, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034994000977", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025034.99448, "mono": 20144.41174, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034986132280", "count": 1}
+{"wall": 1797025034.994931, "mono": 20144.412192, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034994926806", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025034.995085, "mono": 20144.412344, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034995082132", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025034.99517, "mono": 20144.41243, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034988277008", "count": 1}
+{"wall": 1797025034.995684, "mono": 20144.412944, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034995680436", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025034.995862, "mono": 20144.413121, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034991528765", "count": 1}
+{"wall": 1797025034.996244, "mono": 20144.413503, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034992585338", "count": 1}
+{"wall": 1797025034.996079, "mono": 20144.413339, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034991859665", "count": 1}
+{"wall": 1797025034.995908, "mono": 20144.413167, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034995905675", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025034.997249, "mono": 20144.414508, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034997245776", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025034.996807, "mono": 20144.414066, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034994000977", "count": 1}
+{"wall": 1797025034.997298, "mono": 20144.414556, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034994926806", "count": 1}
+{"wall": 1797025034.998062, "mono": 20144.415322, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034995082132", "count": 1}
+{"wall": 1797025034.998089, "mono": 20144.415348, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034995680436", "count": 1}
+{"wall": 1797025034.99857, "mono": 20144.415829, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034998566252", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025034.999039, "mono": 20144.416299, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034999036854", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025034.999361, "mono": 20144.41662, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034995905675", "count": 1}
+{"wall": 1797025034.999813, "mono": 20144.417072, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034999808025", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.000115, "mono": 20144.417374, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035000113801", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025034.999469, "mono": 20144.416727, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025034999465917", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.000087, "mono": 20144.417346, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035000084636", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.00014, "mono": 20144.417399, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035000138633", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025034.99948, "mono": 20144.416738, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034997245776", "count": 1}
+{"wall": 1797025035.001112, "mono": 20144.418381, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034998566252", "count": 1}
+{"wall": 1797025035.001427, "mono": 20144.41869, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034999036854", "count": 1}
+{"wall": 1797025035.002167, "mono": 20144.419428, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034999808025", "count": 1}
+{"wall": 1797025035.002511, "mono": 20144.419771, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035000113801", "count": 1}
+{"wall": 1797025035.002854, "mono": 20144.420115, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025034999465917", "count": 1}
+{"wall": 1797025035.004, "mono": 20144.421259, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035003986653", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.004032, "mono": 20144.421291, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035000084636", "count": 1}
+{"wall": 1797025035.004054, "mono": 20144.421313, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035004051941", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.004062, "mono": 20144.421321, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035000138633", "count": 1}
+{"wall": 1797025035.006351, "mono": 20144.42361, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035006348287", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.005631, "mono": 20144.4229, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035005626905", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.007007, "mono": 20144.424267, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035007002796", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.007253, "mono": 20144.424512, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035007251034", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.007279, "mono": 20144.424538, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035007277824", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.00722, "mono": 20144.42448, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035007216369", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.007324, "mono": 20144.424584, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035003986653", "count": 1}
+{"wall": 1797025035.008053, "mono": 20144.425312, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035004051941", "count": 1}
+{"wall": 1797025035.008324, "mono": 20144.425583, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035008320773", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.008643, "mono": 20144.425902, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035008638633", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.008703, "mono": 20144.425962, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035006348287", "count": 1}
+{"wall": 1797025035.008841, "mono": 20144.426099, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035005626905", "count": 1}
+{"wall": 1797025035.00932, "mono": 20144.42658, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035007002796", "count": 1}
+{"wall": 1797025035.00944, "mono": 20144.426699, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035009437052", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.009583, "mono": 20144.426842, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035007251034", "count": 1}
+{"wall": 1797025035.010536, "mono": 20144.427796, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035010530665", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.009743, "mono": 20144.427002, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035009741037", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.00979, "mono": 20144.42705, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035007216369", "count": 1}
+{"wall": 1797025035.009607, "mono": 20144.426866, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035007277824", "count": 1}
+{"wall": 1797025035.01161, "mono": 20144.428869, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035011606362", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.010879, "mono": 20144.428139, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035008638633", "count": 1}
+{"wall": 1797025035.011071, "mono": 20144.42833, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035011065305", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.010731, "mono": 20144.428097, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035008320773", "count": 1}
+{"wall": 1797025035.012214, "mono": 20144.429473, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035009437052", "count": 1}
+{"wall": 1797025035.011926, "mono": 20144.429185, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035011922347", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.012824, "mono": 20144.430083, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035012821427", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.012779, "mono": 20144.430038, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035012775680", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.012731, "mono": 20144.429991, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035012728265", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.013011, "mono": 20144.43027, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035010530665", "count": 1}
+{"wall": 1797025035.01322, "mono": 20144.430479, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035009741037", "count": 1}
+{"wall": 1797025035.013762, "mono": 20144.431021, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035013758673", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.013791, "mono": 20144.43105, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035011606362", "count": 1}
+{"wall": 1797025035.01407, "mono": 20144.431329, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035014066825", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.014194, "mono": 20144.431453, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035011065305", "count": 1}
+{"wall": 1797025035.014343, "mono": 20144.431602, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035014340270", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.015032, "mono": 20144.432291, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035015028903", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.015046, "mono": 20144.432305, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035011922347", "count": 1}
+{"wall": 1797025035.015054, "mono": 20144.432312, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035012821427", "count": 1}
+{"wall": 1797025035.015198, "mono": 20144.432457, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035012775680", "count": 1}
+{"wall": 1797025035.015238, "mono": 20144.432497, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035012728265", "count": 1}
+{"wall": 1797025035.016434, "mono": 20144.433693, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035016432709", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.016323, "mono": 20144.433582, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035016321381", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.016348, "mono": 20144.433607, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035013758673", "count": 1}
+{"wall": 1797025035.016452, "mono": 20144.433711, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035014066825", "count": 1}
+{"wall": 1797025035.017249, "mono": 20144.434508, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035015028903", "count": 1}
+{"wall": 1797025035.016857, "mono": 20144.434115, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035016854480", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.016879, "mono": 20144.434138, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035014340270", "count": 1}
+{"wall": 1797025035.016296, "mono": 20144.433556, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035016292257", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.018438, "mono": 20144.435697, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035018433361", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.018465, "mono": 20144.435723, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035018462859", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.017616, "mono": 20144.434875, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035017611984", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.01857, "mono": 20144.435829, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035018568354", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.018629, "mono": 20144.435887, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035016432709", "count": 1}
+{"wall": 1797025035.018761, "mono": 20144.43602, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035016321381", "count": 1}
+{"wall": 1797025035.019571, "mono": 20144.436831, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035019567305", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.019599, "mono": 20144.436858, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035019597178", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.019876, "mono": 20144.437135, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035016854480", "count": 1}
+{"wall": 1797025035.020267, "mono": 20144.437526, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035020264521", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.020488, "mono": 20144.437747, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035016292257", "count": 1}
+{"wall": 1797025035.020653, "mono": 20144.437913, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035018433361", "count": 1}
+{"wall": 1797025035.026807, "mono": 20144.444066, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035026804033", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.026833, "mono": 20144.444092, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035018568354", "count": 1}
+{"wall": 1797025035.020782, "mono": 20144.438041, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035018462859", "count": 1}
+{"wall": 1797025035.026843, "mono": 20144.444101, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035019567305", "count": 1}
+{"wall": 1797025035.026849, "mono": 20144.444107, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035019597178", "count": 1}
+{"wall": 1797025035.026855, "mono": 20144.444113, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035020264521", "count": 1}
+{"wall": 1797025035.026862, "mono": 20144.44412, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035017611984", "count": 1}
+{"wall": 1797025035.027237, "mono": 20144.444497, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035027232971", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.027909, "mono": 20144.445169, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035027904688", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.028035, "mono": 20144.445294, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035028032723", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.028847, "mono": 20144.446106, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035028844725", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.029055, "mono": 20144.446313, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035029052423", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.029398, "mono": 20144.446658, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035029395115", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.029419, "mono": 20144.446678, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035026804033", "count": 1}
+{"wall": 1797025035.029585, "mono": 20144.446845, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035029582022", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.030635, "mono": 20144.447894, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035030632304", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.031398, "mono": 20144.448658, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035027232971", "count": 1}
+{"wall": 1797025035.03148, "mono": 20144.448739, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035027904688", "count": 1}
+{"wall": 1797025035.03501, "mono": 20144.45227, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035035004840", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.035035, "mono": 20144.452294, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035028844725", "count": 1}
+{"wall": 1797025035.035044, "mono": 20144.452303, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035029052423", "count": 1}
+{"wall": 1797025035.035052, "mono": 20144.45231, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035029395115", "count": 1}
+{"wall": 1797025035.035059, "mono": 20144.452317, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035029582022", "count": 1}
+{"wall": 1797025035.035065, "mono": 20144.452324, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035030632304", "count": 1}
+{"wall": 1797025035.035093, "mono": 20144.452352, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035028032723", "count": 1}
+{"wall": 1797025035.036147, "mono": 20144.453407, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035036144284", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.03617, "mono": 20144.453429, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035036168241", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.036378, "mono": 20144.453637, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035036376272", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.036442, "mono": 20144.4537, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035036440019", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.036793, "mono": 20144.454054, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035036789210", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.037295, "mono": 20144.454554, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035035004840", "count": 1}
+{"wall": 1797025035.03751, "mono": 20144.454769, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035037508633", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.037333, "mono": 20144.454591, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035037330684", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.037781, "mono": 20144.45504, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035037779370", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.038909, "mono": 20144.456169, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035036168241", "count": 1}
+{"wall": 1797025035.039059, "mono": 20144.456318, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035036376272", "count": 1}
+{"wall": 1797025035.041198, "mono": 20144.458457, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035037330684", "count": 1}
+{"wall": 1797025035.039181, "mono": 20144.45644, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035036440019", "count": 1}
+{"wall": 1797025035.039372, "mono": 20144.456631, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035036789210", "count": 1}
+{"wall": 1797025035.041481, "mono": 20144.458739, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035037508633", "count": 1}
+{"wall": 1797025035.042099, "mono": 20144.459358, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035042094950", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.042268, "mono": 20144.459527, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035037779370", "count": 1}
+{"wall": 1797025035.042489, "mono": 20144.459748, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035042487014", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.039076, "mono": 20144.456334, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035036144284", "count": 1}
+{"wall": 1797025035.046925, "mono": 20144.464185, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035046920338", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.048035, "mono": 20144.465295, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035048030242", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.048108, "mono": 20144.465367, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035048106030", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.048498, "mono": 20144.465758, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035048493928", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.049067, "mono": 20144.466326, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035049062400", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.049095, "mono": 20144.466353, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035049092565", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.04933, "mono": 20144.46659, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035042094950", "count": 1}
+{"wall": 1797025035.050355, "mono": 20144.467614, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035042487014", "count": 1}
+{"wall": 1797025035.05087, "mono": 20144.46813, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035046920338", "count": 1}
+{"wall": 1797025035.050673, "mono": 20144.467933, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035050667405", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.051978, "mono": 20144.469237, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035049092565", "count": 1}
+{"wall": 1797025035.051517, "mono": 20144.46878, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035048106030", "count": 1}
+{"wall": 1797025035.051552, "mono": 20144.468811, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035048493928", "count": 1}
+{"wall": 1797025035.051914, "mono": 20144.469174, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035049062400", "count": 1}
+{"wall": 1797025035.051958, "mono": 20144.469217, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035051954300", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.051228, "mono": 20144.468493, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035048030242", "count": 1}
+{"wall": 1797025035.052008, "mono": 20144.469266, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035052005589", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.05337, "mono": 20144.470629, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035053366814", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.053469, "mono": 20144.470728, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035053466434", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.0541, "mono": 20144.47136, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035054095237", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.054113, "mono": 20144.471372, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035050667405", "count": 1}
+{"wall": 1797025035.05442, "mono": 20144.471679, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035054416846", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.055, "mono": 20144.472259, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035054997651", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.055901, "mono": 20144.47316, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035055897357", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.056464, "mono": 20144.473724, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035051954300", "count": 1}
+{"wall": 1797025035.057055, "mono": 20144.474338, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035052005589", "count": 1}
+{"wall": 1797025035.057136, "mono": 20144.474396, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035053366814", "count": 1}
+{"wall": 1797025035.057175, "mono": 20144.474434, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035053466434", "count": 1}
+{"wall": 1797025035.057276, "mono": 20144.474536, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035057267581", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.05744, "mono": 20144.4747, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035054095237", "count": 1}
+{"wall": 1797025035.05804, "mono": 20144.4753, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035054416846", "count": 1}
+{"wall": 1797025035.058058, "mono": 20144.475317, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035054997651", "count": 1}
+{"wall": 1797025035.060106, "mono": 20144.477366, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035055897357", "count": 1}
+{"wall": 1797025035.060897, "mono": 20144.478157, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035060893237", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.062982, "mono": 20144.480242, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035057267581", "count": 1}
+{"wall": 1797025035.064145, "mono": 20144.481404, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035064140744", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.064539, "mono": 20144.481798, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035064536058", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.065303, "mono": 20144.482561, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035065299729", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.065321, "mono": 20144.482579, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035065319269", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.065336, "mono": 20144.482595, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035065334727", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.06535, "mono": 20144.482608, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035065348476", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.065687, "mono": 20144.482947, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035065684085", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.066757, "mono": 20144.484017, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035060893237", "count": 1}
+{"wall": 1797025035.067382, "mono": 20144.484641, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035067378543", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.06761, "mono": 20144.484869, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035064140744", "count": 1}
+{"wall": 1797025035.067979, "mono": 20144.485238, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035065319269", "count": 1}
+{"wall": 1797025035.06791, "mono": 20144.48517, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035065299729", "count": 1}
+{"wall": 1797025035.068007, "mono": 20144.485265, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035065334727", "count": 1}
+{"wall": 1797025035.068955, "mono": 20144.486214, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035068951716", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.068262, "mono": 20144.485521, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035065348476", "count": 1}
+{"wall": 1797025035.06827, "mono": 20144.485529, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035065684085", "count": 1}
+{"wall": 1797025035.0683, "mono": 20144.485559, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035068296957", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.068776, "mono": 20144.486035, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035068772975", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.067811, "mono": 20144.485083, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035064536058", "count": 1}
+{"wall": 1797025035.069189, "mono": 20144.486448, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035069186413", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.069784, "mono": 20144.487043, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035067378543", "count": 1}
+{"wall": 1797025035.069868, "mono": 20144.487127, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035069864130", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.070916, "mono": 20144.488176, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035070910079", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.070481, "mono": 20144.48774, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035070478850", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.070149, "mono": 20144.487407, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035070146616", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.071277, "mono": 20144.488537, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035068951716", "count": 1}
+{"wall": 1797025035.071695, "mono": 20144.488954, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035071692332", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.071813, "mono": 20144.489072, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035068296957", "count": 1}
+{"wall": 1797025035.071943, "mono": 20144.489202, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035068772975", "count": 1}
+{"wall": 1797025035.07241, "mono": 20144.489669, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035072407130", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.072442, "mono": 20144.489701, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035072440004", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.072451, "mono": 20144.489709, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035069186413", "count": 1}
+{"wall": 1797025035.072862, "mono": 20144.490122, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035069864130", "count": 1}
+{"wall": 1797025035.072898, "mono": 20144.490157, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035072895606", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.073168, "mono": 20144.490427, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035070910079", "count": 1}
+{"wall": 1797025035.073192, "mono": 20144.49045, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035073189758", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.073414, "mono": 20144.490673, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035070146616", "count": 1}
+{"wall": 1797025035.073292, "mono": 20144.490551, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035070478850", "count": 1}
+{"wall": 1797025035.073498, "mono": 20144.490757, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035073495493", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.073893, "mono": 20144.491153, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035073890182", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.073924, "mono": 20144.491183, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035071692332", "count": 1}
+{"wall": 1797025035.074177, "mono": 20144.491436, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035074174252", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.074506, "mono": 20144.491764, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035074503444", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.074579, "mono": 20144.491838, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035072407130", "count": 1}
+{"wall": 1797025035.074589, "mono": 20144.491848, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035072440004", "count": 1}
+{"wall": 1797025035.075218, "mono": 20144.492477, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035072895606", "count": 1}
+{"wall": 1797025035.075247, "mono": 20144.492506, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035075245158", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.075797, "mono": 20144.493056, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035073189758", "count": 1}
+{"wall": 1797025035.075829, "mono": 20144.493087, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035075826671", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.075843, "mono": 20144.493102, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035075841837", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.075933, "mono": 20144.493192, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035073495493", "count": 1}
+{"wall": 1797025035.07627, "mono": 20144.493529, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035076268233", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.076311, "mono": 20144.49357, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035073890182", "count": 1}
+{"wall": 1797025035.076496, "mono": 20144.493755, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035074174252", "count": 1}
+{"wall": 1797025035.076755, "mono": 20144.494016, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035074503444", "count": 1}
+{"wall": 1797025035.077558, "mono": 20144.494817, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035077554544", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.077398, "mono": 20144.494657, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035077393136", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.076797, "mono": 20144.494056, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035076792623", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.077875, "mono": 20144.495135, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035075245158", "count": 1}
+{"wall": 1797025035.078119, "mono": 20144.495378, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035078107517", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.078301, "mono": 20144.49556, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035075826671", "count": 1}
+{"wall": 1797025035.078395, "mono": 20144.495653, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035075841837", "count": 1}
+{"wall": 1797025035.078648, "mono": 20144.495907, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035078645699", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.078715, "mono": 20144.495974, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035076268233", "count": 1}
+{"wall": 1797025035.079415, "mono": 20144.496674, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035079412037", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.079896, "mono": 20144.497155, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035077554544", "count": 1}
+{"wall": 1797025035.081346, "mono": 20144.498606, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035081341650", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.080649, "mono": 20144.497907, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035078107517", "count": 1}
+{"wall": 1797025035.080682, "mono": 20144.49794, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035080678808", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.080701, "mono": 20144.49796, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035077393136", "count": 1}
+{"wall": 1797025035.080634, "mono": 20144.497893, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035076792623", "count": 1}
+{"wall": 1797025035.08161, "mono": 20144.498869, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035081607387", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.082071, "mono": 20144.49933, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035082067615", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.0821, "mono": 20144.49936, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035078645699", "count": 1}
+{"wall": 1797025035.082738, "mono": 20144.499997, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035082735207", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.082877, "mono": 20144.500136, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035082875075", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.083367, "mono": 20144.500626, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035083363801", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.083044, "mono": 20144.500303, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035079412037", "count": 1}
+{"wall": 1797025035.083626, "mono": 20144.500885, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035081341650", "count": 1}
+{"wall": 1797025035.084217, "mono": 20144.501486, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035080678808", "count": 1}
+{"wall": 1797025035.08567, "mono": 20144.502933, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035083363801", "count": 1}
+{"wall": 1797025035.084924, "mono": 20144.502183, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035082067615", "count": 1}
+{"wall": 1797025035.085436, "mono": 20144.502695, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035082735207", "count": 1}
+{"wall": 1797025035.085572, "mono": 20144.502832, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035085567901", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.085589, "mono": 20144.502847, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035082875075", "count": 1}
+{"wall": 1797025035.085762, "mono": 20144.503021, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035085749601", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.089321, "mono": 20144.506581, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035089318259", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.084885, "mono": 20144.502149, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035081607387", "count": 1}
+{"wall": 1797025035.089414, "mono": 20144.506673, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035089412338", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.090537, "mono": 20144.507796, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035090535116", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.090623, "mono": 20144.507882, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035090621737", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.090781, "mono": 20144.50804, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035090779313", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.091108, "mono": 20144.508367, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035091106505", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.09186, "mono": 20144.509121, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035085567901", "count": 1}
+{"wall": 1797025035.092382, "mono": 20144.509642, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035085749601", "count": 1}
+{"wall": 1797025035.092617, "mono": 20144.509876, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035089318259", "count": 1}
+{"wall": 1797025035.092928, "mono": 20144.510187, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035092924374", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.09391, "mono": 20144.51118, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035089412338", "count": 1}
+{"wall": 1797025035.094018, "mono": 20144.511295, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035090535116", "count": 1}
+{"wall": 1797025035.094115, "mono": 20144.511375, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035090621737", "count": 1}
+{"wall": 1797025035.094136, "mono": 20144.511395, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035091106505", "count": 1}
+{"wall": 1797025035.094223, "mono": 20144.511483, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035090779313", "count": 1}
+{"wall": 1797025035.094398, "mono": 20144.511657, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035094394344", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.094565, "mono": 20144.511824, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035094563002", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.095205, "mono": 20144.512465, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035095201554", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.095457, "mono": 20144.512716, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035095454875", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.095736, "mono": 20144.512995, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035095733945", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.096485, "mono": 20144.513746, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035096481033", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.096511, "mono": 20144.51377, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035092924374", "count": 1}
+{"wall": 1797025035.09728, "mono": 20144.51454, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035097275952", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.099496, "mono": 20144.516757, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035094394344", "count": 1}
+{"wall": 1797025035.099522, "mono": 20144.516781, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035094563002", "count": 1}
+{"wall": 1797025035.099793, "mono": 20144.517051, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035095201554", "count": 1}
+{"wall": 1797025035.100867, "mono": 20144.518137, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035095454875", "count": 1}
+{"wall": 1797025035.102522, "mono": 20144.51978, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035102518403", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.10254, "mono": 20144.519799, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035096481033", "count": 1}
+{"wall": 1797025035.102089, "mono": 20144.519349, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035095733945", "count": 1}
+{"wall": 1797025035.102976, "mono": 20144.520235, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035102945466", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.103066, "mono": 20144.520325, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035103064252", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.103222, "mono": 20144.520483, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035097275952", "count": 1}
+{"wall": 1797025035.1043, "mono": 20144.52156, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035104294525", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.104653, "mono": 20144.521913, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035104650716", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.105334, "mono": 20144.522593, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035105331932", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.105088, "mono": 20144.522349, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035105086319", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.105799, "mono": 20144.523058, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035102945466", "count": 1}
+{"wall": 1797025035.105063, "mono": 20144.522322, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035105058987", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.1051, "mono": 20144.522359, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035102518403", "count": 1}
+{"wall": 1797025035.106863, "mono": 20144.524123, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035106859482", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.106879, "mono": 20144.524138, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035103064252", "count": 1}
+{"wall": 1797025035.107182, "mono": 20144.524441, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035104294525", "count": 1}
+{"wall": 1797025035.107486, "mono": 20144.524745, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035104650716", "count": 1}
+{"wall": 1797025035.108241, "mono": 20144.525499, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035105331932", "count": 1}
+{"wall": 1797025035.108854, "mono": 20144.526114, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035105058987", "count": 1}
+{"wall": 1797025035.109134, "mono": 20144.526393, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035105086319", "count": 1}
+{"wall": 1797025035.110696, "mono": 20144.527955, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035110692836", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.112322, "mono": 20144.529581, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035112315381", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.112641, "mono": 20144.5299, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035106859482", "count": 1}
+{"wall": 1797025035.112746, "mono": 20144.530004, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035112743360", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.112806, "mono": 20144.530064, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035112803732", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.113886, "mono": 20144.531153, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035113875513", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.114589, "mono": 20144.531848, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035114584978", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.115758, "mono": 20144.533018, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035115754213", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.117, "mono": 20144.53426, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035116995318", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.117049, "mono": 20144.534308, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035110692836", "count": 1}
+{"wall": 1797025035.118036, "mono": 20144.535297, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035112315381", "count": 1}
+{"wall": 1797025035.118436, "mono": 20144.535696, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035112743360", "count": 1}
+{"wall": 1797025035.119133, "mono": 20144.536407, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035112803732", "count": 1}
+{"wall": 1797025035.11942, "mono": 20144.536679, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035113875513", "count": 1}
+{"wall": 1797025035.120615, "mono": 20144.537875, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035114584978", "count": 1}
+{"wall": 1797025035.120654, "mono": 20144.537912, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035120650181", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.120716, "mono": 20144.537983, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035115754213", "count": 1}
+{"wall": 1797025035.121271, "mono": 20144.538533, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035116995318", "count": 1}
+{"wall": 1797025035.12164, "mono": 20144.538899, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035121635633", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.121721, "mono": 20144.538979, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035121718628", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.128878, "mono": 20144.546141, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035128870736", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.131077, "mono": 20144.548338, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035131071420", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.131109, "mono": 20144.548368, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035131106085", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.132483, "mono": 20144.549745, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035120650181", "count": 1}
+{"wall": 1797025035.136501, "mono": 20144.553763, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035136484613", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.136817, "mono": 20144.554077, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035136813430", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.13837, "mono": 20144.555629, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035138366229", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.138812, "mono": 20144.556072, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035121635633", "count": 1}
+{"wall": 1797025035.138992, "mono": 20144.556252, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035121718628", "count": 1}
+{"wall": 1797025035.139227, "mono": 20144.556486, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035128870736", "count": 1}
+{"wall": 1797025035.139755, "mono": 20144.557014, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035139750494", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.140102, "mono": 20144.557361, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035140100310", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.139796, "mono": 20144.557055, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035139794617", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.139363, "mono": 20144.55663, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035131071420", "count": 1}
+{"wall": 1797025035.139452, "mono": 20144.556712, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035131106085", "count": 1}
+{"wall": 1797025035.141187, "mono": 20144.558446, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035141183966", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.140363, "mono": 20144.557622, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035136813430", "count": 1}
+{"wall": 1797025035.140557, "mono": 20144.557816, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035138366229", "count": 1}
+{"wall": 1797025035.140121, "mono": 20144.55738, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035136484613", "count": 1}
+{"wall": 1797025035.142679, "mono": 20144.559938, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035139794617", "count": 1}
+{"wall": 1797025035.142033, "mono": 20144.559297, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035139750494", "count": 1}
+{"wall": 1797025035.142535, "mono": 20144.559793, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035142531899", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.142632, "mono": 20144.559891, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035140100310", "count": 1}
+{"wall": 1797025035.141707, "mono": 20144.558966, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035141704107", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.144384, "mono": 20144.561644, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035144381309", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.143649, "mono": 20144.560908, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035141183966", "count": 1}
+{"wall": 1797025035.143739, "mono": 20144.560997, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035143736007", "count": 1, "thread": 281473533604192, "work_ms": 2.0}
+{"wall": 1797025035.143965, "mono": 20144.561223, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035143962579", "count": 1, "thread": 281473516695904, "work_ms": 2.0}
+{"wall": 1797025035.144019, "mono": 20144.561278, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035144017952", "count": 1, "thread": 281473542058336, "work_ms": 2.0}
+{"wall": 1797025035.143628, "mono": 20144.560887, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035143624971", "count": 1, "thread": 281473525150048, "work_ms": 2.0}
+{"wall": 1797025035.145077, "mono": 20144.562336, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035145075150", "count": 1, "thread": 281473650471264, "work_ms": 2.0}
+{"wall": 1797025035.146061, "mono": 20144.563321, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035142531899", "count": 1}
+{"wall": 1797025035.146354, "mono": 20144.563613, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035141704107", "count": 1}
+{"wall": 1797025035.146469, "mono": 20144.563728, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035146466998", "count": 1, "thread": 281473550512480, "work_ms": 2.0}
+{"wall": 1797025035.147048, "mono": 20144.564309, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035144381309", "count": 1}
+{"wall": 1797025035.14707, "mono": 20144.564329, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035143736007", "count": 1}
+{"wall": 1797025035.147112, "mono": 20144.564371, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035147107300", "count": 1, "thread": 281473567420768, "work_ms": 2.0}
+{"wall": 1797025035.147191, "mono": 20144.564451, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035143962579", "count": 1}
+{"wall": 1797025035.147311, "mono": 20144.56457, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035144017952", "count": 1}
+{"wall": 1797025035.147321, "mono": 20144.564579, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035143624971", "count": 1}
+{"wall": 1797025035.147426, "mono": 20144.564685, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035145075150", "count": 1}
+{"wall": 1797025035.148079, "mono": 20144.565338, "pid": 7, "kind": "ticket_service_start", "ticket": "auto-1797025035148076503", "count": 1, "thread": 281473558966624, "work_ms": 2.0}
+{"wall": 1797025035.149207, "mono": 20144.566466, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035146466998", "count": 1}
+{"wall": 1797025035.149655, "mono": 20144.566915, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035147107300", "count": 1}
+{"wall": 1797025035.150712, "mono": 20144.56798, "pid": 7, "kind": "ticket_service_end", "ticket": "auto-1797025035148076503", "count": 1}

@@ -53,6 +53,13 @@ class ThreadedTaskDispatcher:
         self.lock = threading.Lock()
         self.queue_cv = threading.Condition(self.lock)
         self.thread_exit_cv = threading.Condition(self.lock)
+        # Desired number of worker threads.  Runtime resizes update this under
+        # the lock; workers retire themselves at a task boundary when they
+        # are surplus.  Evaluating the target at every safe point (instead of
+        # consuming a global stop token that an overlapping expansion thread
+        # could steal) keeps shrink/expand interleavings from orphaning the
+        # queue after the count is restored.
+        self.target_threads = 0
 
     def start_new_thread(self, target, thread_no):
         t = threading.Thread(
@@ -64,7 +71,11 @@ class ThreadedTaskDispatcher:
     def handler_thread(self, thread_no):
         while True:
             with self.lock:
-                while not self.queue and self.stop_count == 0:
+                while (
+                    not self.queue
+                    and self.stop_count == 0
+                    and len(self.threads) <= self.target_threads
+                ):
                     # Mark ourselves as idle before waiting to be
                     # woken up, then we will once again be active
                     self.active_count -= 1
@@ -78,6 +89,15 @@ class ThreadedTaskDispatcher:
                     self.thread_exit_cv.notify()
                     break
 
+                if not self.queue and len(self.threads) > self.target_threads:
+                    # Surplus worker at a safe point after a contraction.
+                    # If the target was raised again before this point the
+                    # comparison no longer holds and the worker keeps serving.
+                    self.active_count -= 1
+                    self.threads.discard(thread_no)
+                    self.thread_exit_cv.notify()
+                    break
+
                 task = self.queue.popleft()
             try:
                 task.service()
@@ -86,6 +106,7 @@ class ThreadedTaskDispatcher:
 
     def set_thread_count(self, count):
         with self.lock:
+            self.target_threads = count
             threads = self.threads
             thread_no = 0
             running = len(threads) - self.stop_count
@@ -98,10 +119,12 @@ class ThreadedTaskDispatcher:
                 self.start_new_thread(self.handler_thread, thread_no)
                 self.active_count += 1
                 thread_no = thread_no + 1
-            if running > count:
-                # Stop threads.
-                self.stop_count += running - count
-                self.queue_cv.notify_all()
+
+            # Wake parked workers so they re-evaluate the queue and the new
+            # target.  This is required on both shrink and expand: a resize
+            # that overlaps with task arrival must never leave a worker
+            # sleeping on a stale predicate while tasks are queued.
+            self.queue_cv.notify_all()
 
     def add_task(self, task):
         with self.lock:
@@ -115,7 +138,16 @@ class ThreadedTaskDispatcher:
                 )
 
     def shutdown(self, cancel_pending=True, timeout=5):
-        self.set_thread_count(0)
+        with self.lock:
+            # Ask every live worker to stop at its next safe point.  The
+            # target resize below handles pool sizing; the explicit tokens
+            # make workers exit even while the queue still holds tasks so
+            # that pending work is cancelled below instead of being drained.
+            excess = len(self.threads) - self.stop_count
+            if excess > 0:
+                self.stop_count += excess
+            self.target_threads = 0
+            self.queue_cv.notify_all()
         # Ensure the threads shut down.
         threads = self.threads
         expiration = time.time() + timeout

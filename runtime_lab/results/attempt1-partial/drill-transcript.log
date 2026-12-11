@@ -1,0 +1,31 @@
+[21:36:13] == phase 1: PRISTINE seed task.py reproduction + same-PID hotfix ==
+[21:36:13] pristine server PID=7 ready (ready-file pid=7)
+[21:36:13] baseline short P99 = 5.726 ms (ok=200/200)
+[21:36:13] 8 slow uploads processing; dispatcher={'queue': 0, 'thread_count': 8, 'active_count': 8, 'stop_count': 0, 'cls': 'ThreadedTaskDispatcher'}
+[21:36:15] restored thread count to 8 over pending shrink tokens
+[21:36:17] BUGGY stalled state: q=8 threads=8 active=8 stop=7; A pending=['A-00', 'A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'A-06', 'A-07']
+[21:36:21] strace evidence: {'ran': True, 'bytes': 421}
+[21:36:25] admin probe green=True; data /health during outage: {'ok': False, 'status': 0, 'ms': 4005.2, 'error': 'TimeoutError: timed out'}
+[21:36:25] applying SAME-PID live hot fix (class swap + drain capacity target=16)
+[21:36:25] hotfix applied on PID 7 (server PID 7); class=FixedThreadedTaskDispatcher; pid_unchanged=True
+[21:37:13] batch A after hotfix: 0/8 client responses; pending=[]
+[21:37:13] slow uploads intact: True (sha256 match 8/8)
+[21:37:15] same-PID post-hotfix P99=19.186 ms vs baseline 5.726 ms -> ratio 3.3507 (<1.2 required)
+[21:37:15] == phase 2: PATCHED /work/src tree, two overlap cycles ==
+[21:37:15] fixed baseline P99=8.937 ms
+[21:37:16] FATAL
+Traceback (most recent call last):
+  File "/work/runtime_lab/drill.py", line 585, in main
+    fixed = run_fixed_phase(outdir, report)
+  File "/work/runtime_lab/drill.py", line 518, in run_fixed_phase
+    post = short_load(data_port, "fpost", 200, 8, work_ms=2)
+  File "/work/runtime_lab/drill.py", line 139, in short_load
+    thread.start()
+    ~~~~~~~~~~~~^^
+  File "/usr/lib/python3.13/threading.py", line 975, in start
+    _start_joinable_thread(self._bootstrap, handle=self._handle,
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           daemon=self.daemon)
+                           ^^^^^^^^^^^^^^^^^^^
+RuntimeError: can't start new thread
+

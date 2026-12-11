@@ -1,0 +1,15 @@
+R001 DRILL SUMMARY
+checks:
+  [PASS] pristine_reproduced_orphan_state
+  [PASS] same_pid_continued
+  [PASS] data_plane_health_recovered_after_hotfix
+  [PASS] orphan_batch_all_completed_once_after_hotfix
+  [PASS] slow_uploads_intact_same_pid
+  [PASS] same_pid_p99_ratio_lt_1_2
+  [PASS] fixed_tree_batch_all_ok
+  [PASS] fixed_tree_exactly_once
+  [PASS] fixed_tree_uploads_intact
+  [PASS] fixed_tree_p99_ratio_lt_1_2
+pristine same-PID P99 baseline=8.977 post-hotfix=5.911 ratio=0.6585
+fixed-tree P99 baseline=4.981 post=5.052 ratio=1.0143
+correlation rows: 16 -> correlation.csv

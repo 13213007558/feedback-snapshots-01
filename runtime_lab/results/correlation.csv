@@ -1,0 +1,17 @@
+phase,ticket,client_status,client_ok,client_ms,client_error,server_service_count,server_end_count,result_correlated
+pristine-hotfix,A-00,200,True,9604.87,,1,1,True
+pristine-hotfix,A-01,200,True,9605.28,,1,1,True
+pristine-hotfix,A-02,200,True,9604.88,,1,1,True
+pristine-hotfix,A-03,200,True,9605.22,,1,1,True
+pristine-hotfix,A-04,200,True,9605.22,,1,1,True
+pristine-hotfix,A-05,200,True,9605.22,,1,1,True
+pristine-hotfix,A-06,200,True,9605.24,,1,1,True
+pristine-hotfix,A-07,200,True,9605.45,,1,1,True
+pristine-upload,up-00,200,True,10126.5,,1,1,True
+pristine-upload,up-01,200,True,10127.2,,1,1,True
+pristine-upload,up-02,200,True,10123.3,,1,1,True
+pristine-upload,up-03,200,True,10124.2,,1,1,True
+pristine-upload,up-04,200,True,10125.9,,1,1,True
+pristine-upload,up-05,200,True,10123.6,,1,1,True
+pristine-upload,up-06,200,True,10120.6,,1,1,True
+pristine-upload,up-07,200,True,10121.1,,1,1,True

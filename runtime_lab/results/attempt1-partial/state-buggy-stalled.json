@@ -1,0 +1,680 @@
+{
+  "queue": 8,
+  "queue_ids": [
+    "A-00",
+    "A-01",
+    "A-02",
+    "A-03",
+    "A-04",
+    "A-05",
+    "A-06",
+    "A-07"
+  ],
+  "threads": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "thread_count": 8,
+  "stop_count": 7,
+  "active_count": 8,
+  "target_threads": null,
+  "cls": "ThreadedTaskDispatcher",
+  "tickets": {
+    "auto-1797024973312695163": {
+      "service_count": 1
+    },
+    "auto-1797024973312775283": {
+      "service_count": 1
+    },
+    "auto-1797024973312964064": {
+      "service_count": 1
+    },
+    "auto-1797024973313180302": {
+      "service_count": 1
+    },
+    "auto-1797024973313352084": {
+      "service_count": 1
+    },
+    "auto-1797024973313523783": {
+      "service_count": 1
+    },
+    "auto-1797024973313581321": {
+      "service_count": 1
+    },
+    "auto-1797024973313750145": {
+      "service_count": 1
+    },
+    "auto-1797024973316509907": {
+      "service_count": 1
+    },
+    "auto-1797024973316839430": {
+      "service_count": 1
+    },
+    "auto-1797024973317052502": {
+      "service_count": 1
+    },
+    "auto-1797024973317111123": {
+      "service_count": 1
+    },
+    "auto-1797024973317162120": {
+      "service_count": 1
+    },
+    "auto-1797024973317236450": {
+      "service_count": 1
+    },
+    "auto-1797024973317342485": {
+      "service_count": 1
+    },
+    "auto-1797024973318288974": {
+      "service_count": 1
+    },
+    "auto-1797024973320517682": {
+      "service_count": 1
+    },
+    "auto-1797024973320685881": {
+      "service_count": 1
+    },
+    "auto-1797024973320935200": {
+      "service_count": 1
+    },
+    "auto-1797024973321230017": {
+      "service_count": 1
+    },
+    "auto-1797024973321251974": {
+      "service_count": 1
+    },
+    "auto-1797024973321363884": {
+      "service_count": 1
+    },
+    "auto-1797024973321413132": {
+      "service_count": 1
+    },
+    "auto-1797024973321932019": {
+      "service_count": 1
+    },
+    "auto-1797024973323860119": {
+      "service_count": 1
+    },
+    "auto-1797024973324130312": {
+      "service_count": 1
+    },
+    "auto-1797024973324856397": {
+      "service_count": 1
+    },
+    "auto-1797024973325372243": {
+      "service_count": 1
+    },
+    "auto-1797024973325425031": {
+      "service_count": 1
+    },
+    "auto-1797024973326029581": {
+      "service_count": 1
+    },
+    "auto-1797024973326118451": {
+      "service_count": 1
+    },
+    "auto-1797024973326137950": {
+      "service_count": 1
+    },
+    "auto-1797024973326839744": {
+      "service_count": 1
+    },
+    "auto-1797024973327743318": {
+      "service_count": 1
+    },
+    "auto-1797024973328597437": {
+      "service_count": 1
+    },
+    "auto-1797024973328896003": {
+      "service_count": 1
+    },
+    "auto-1797024973329004122": {
+      "service_count": 1
+    },
+    "auto-1797024973329086201": {
+      "service_count": 1
+    },
+    "auto-1797024973329372018": {
+      "service_count": 1
+    },
+    "auto-1797024973329477679": {
+      "service_count": 1
+    },
+    "auto-1797024973329968360": {
+      "service_count": 1
+    },
+    "auto-1797024973330750399": {
+      "service_count": 1
+    },
+    "auto-1797024973331586769": {
+      "service_count": 1
+    },
+    "auto-1797024973331954998": {
+      "service_count": 1
+    },
+    "auto-1797024973332436513": {
+      "service_count": 1
+    },
+    "auto-1797024973332669833": {
+      "service_count": 1
+    },
+    "auto-1797024973333207261": {
+      "service_count": 1
+    },
+    "auto-1797024973333483662": {
+      "service_count": 1
+    },
+    "auto-1797024973333712149": {
+      "service_count": 1
+    },
+    "auto-1797024973333912971": {
+      "service_count": 1
+    },
+    "auto-1797024973334193039": {
+      "service_count": 1
+    },
+    "auto-1797024973334562227": {
+      "service_count": 1
+    },
+    "auto-1797024973335171526": {
+      "service_count": 1
+    },
+    "auto-1797024973335281436": {
+      "service_count": 1
+    },
+    "auto-1797024973335769742": {
+      "service_count": 1
+    },
+    "auto-1797024973336270589": {
+      "service_count": 1
+    },
+    "auto-1797024973336468911": {
+      "service_count": 1
+    },
+    "auto-1797024973336546324": {
+      "service_count": 1
+    },
+    "auto-1797024973336938801": {
+      "service_count": 1
+    },
+    "auto-1797024973337298073": {
+      "service_count": 1
+    },
+    "auto-1797024973337731715": {
+      "service_count": 1
+    },
+    "auto-1797024973338171857": {
+      "service_count": 1
+    },
+    "auto-1797024973338529004": {
+      "service_count": 1
+    },
+    "auto-1797024973339246255": {
+      "service_count": 1
+    },
+    "auto-1797024973339466910": {
+      "service_count": 1
+    },
+    "auto-1797024973339538197": {
+      "service_count": 1
+    },
+    "auto-1797024973339686397": {
+      "service_count": 1
+    },
+    "auto-1797024973340105374": {
+      "service_count": 1
+    },
+    "auto-1797024973340632969": {
+      "service_count": 1
+    },
+    "auto-1797024973340920495": {
+      "service_count": 1
+    },
+    "auto-1797024973341192688": {
+      "service_count": 1
+    },
+    "auto-1797024973342284168": {
+      "service_count": 1
+    },
+    "auto-1797024973342551028": {
+      "service_count": 1
+    },
+    "auto-1797024973342728268": {
+      "service_count": 1
+    },
+    "auto-1797024973343065957": {
+      "service_count": 1
+    },
+    "auto-1797024973343517015": {
+      "service_count": 1
+    },
+    "auto-1797024973343772168": {
+      "service_count": 1
+    },
+    "auto-1797024973343807166": {
+      "service_count": 1
+    },
+    "auto-1797024973344276431": {
+      "service_count": 1
+    },
+    "auto-1797024973344890480": {
+      "service_count": 1
+    },
+    "auto-1797024973345365995": {
+      "service_count": 1
+    },
+    "auto-1797024973345663312": {
+      "service_count": 1
+    },
+    "auto-1797024973346136368": {
+      "service_count": 1
+    },
+    "auto-1797024973346394021": {
+      "service_count": 1
+    },
+    "auto-1797024973346708378": {
+      "service_count": 1
+    },
+    "auto-1797024973346998070": {
+      "service_count": 1
+    },
+    "auto-1797024973347279929": {
+      "service_count": 1
+    },
+    "auto-1797024973348113341": {
+      "service_count": 1
+    },
+    "auto-1797024973348378992": {
+      "service_count": 1
+    },
+    "auto-1797024973348537900": {
+      "service_count": 1
+    },
+    "auto-1797024973350099687": {
+      "service_count": 1
+    },
+    "auto-1797024973350223097": {
+      "service_count": 1
+    },
+    "auto-1797024973350907975": {
+      "service_count": 1
+    },
+    "auto-1797024973350971888": {
+      "service_count": 1
+    },
+    "auto-1797024973351183835": {
+      "service_count": 1
+    },
+    "auto-1797024973351481360": {
+      "service_count": 1
+    },
+    "auto-1797024973351574771": {
+      "service_count": 1
+    },
+    "auto-1797024973351806592": {
+      "service_count": 1
+    },
+    "auto-1797024973352700416": {
+      "service_count": 1
+    },
+    "auto-1797024973354079214": {
+      "service_count": 1
+    },
+    "auto-1797024973354256037": {
+      "service_count": 1
+    },
+    "auto-1797024973354506607": {
+      "service_count": 1
+    },
+    "auto-1797024973354943790": {
+      "service_count": 1
+    },
+    "auto-1797024973355475011": {
+      "service_count": 1
+    },
+    "auto-1797024973355643793": {
+      "service_count": 1
+    },
+    "auto-1797024973355711039": {
+      "service_count": 1
+    },
+    "auto-1797024973355930943": {
+      "service_count": 1
+    },
+    "auto-1797024973356918888": {
+      "service_count": 1
+    },
+    "auto-1797024973357087795": {
+      "service_count": 1
+    },
+    "auto-1797024973357972954": {
+      "service_count": 1
+    },
+    "auto-1797024973358400346": {
+      "service_count": 1
+    },
+    "auto-1797024973358985897": {
+      "service_count": 1
+    },
+    "auto-1797024973359259840": {
+      "service_count": 1
+    },
+    "auto-1797024973359671483": {
+      "service_count": 1
+    },
+    "auto-1797024973359875555": {
+      "service_count": 1
+    },
+    "auto-1797024973360052170": {
+      "service_count": 1
+    },
+    "auto-1797024973360220411": {
+      "service_count": 1
+    },
+    "auto-1797024973360847084": {
+      "service_count": 1
+    },
+    "auto-1797024973361674662": {
+      "service_count": 1
+    },
+    "auto-1797024973362365332": {
+      "service_count": 1
+    },
+    "auto-1797024973362680814": {
+      "service_count": 1
+    },
+    "auto-1797024973362948883": {
+      "service_count": 1
+    },
+    "auto-1797024973363320695": {
+      "service_count": 1
+    },
+    "auto-1797024973363538599": {
+      "service_count": 1
+    },
+    "auto-1797024973363851665": {
+      "service_count": 1
+    },
+    "auto-1797024973364396843": {
+      "service_count": 1
+    },
+    "auto-1797024973364452090": {
+      "service_count": 1
+    },
+    "auto-1797024973365222088": {
+      "service_count": 1
+    },
+    "auto-1797024973365456492": {
+      "service_count": 1
+    },
+    "auto-1797024973366173493": {
+      "service_count": 1
+    },
+    "auto-1797024973367277223": {
+      "service_count": 1
+    },
+    "auto-1797024973367497627": {
+      "service_count": 1
+    },
+    "auto-1797024973367765320": {
+      "service_count": 1
+    },
+    "auto-1797024973367853315": {
+      "service_count": 1
+    },
+    "auto-1797024973367936352": {
+      "service_count": 1
+    },
+    "auto-1797024973368569859": {
+      "service_count": 1
+    },
+    "auto-1797024973368837802": {
+      "service_count": 1
+    },
+    "auto-1797024973369046832": {
+      "service_count": 1
+    },
+    "auto-1797024973370543331": {
+      "service_count": 1
+    },
+    "auto-1797024973370925560": {
+      "service_count": 1
+    },
+    "auto-1797024973371091634": {
+      "service_count": 1
+    },
+    "auto-1797024973371517026": {
+      "service_count": 1
+    },
+    "auto-1797024973372069287": {
+      "service_count": 1
+    },
+    "auto-1797024973372183739": {
+      "service_count": 1
+    },
+    "auto-1797024973372619714": {
+      "service_count": 1
+    },
+    "auto-1797024973372685127": {
+      "service_count": 1
+    },
+    "auto-1797024973373483999": {
+      "service_count": 1
+    },
+    "auto-1797024973373598451": {
+      "service_count": 1
+    },
+    "auto-1797024973374345243": {
+      "service_count": 1
+    },
+    "auto-1797024973374625227": {
+      "service_count": 1
+    },
+    "auto-1797024973375271232": {
+      "service_count": 1
+    },
+    "auto-1797024973375316730": {
+      "service_count": 1
+    },
+    "auto-1797024973375729581": {
+      "service_count": 1
+    },
+    "auto-1797024973376615157": {
+      "service_count": 1
+    },
+    "auto-1797024973376653863": {
+      "service_count": 1
+    },
+    "auto-1797024973376715568": {
+      "service_count": 1
+    },
+    "auto-1797024973377178083": {
+      "service_count": 1
+    },
+    "auto-1797024973377328325": {
+      "service_count": 1
+    },
+    "auto-1797024973377799049": {
+      "service_count": 1
+    },
+    "auto-1797024973378151112": {
+      "service_count": 1
+    },
+    "auto-1797024973378867697": {
+      "service_count": 1
+    },
+    "auto-1797024973379159597": {
+      "service_count": 1
+    },
+    "auto-1797024973379747606": {
+      "service_count": 1
+    },
+    "auto-1797024973379814810": {
+      "service_count": 1
+    },
+    "auto-1797024973380050464": {
+      "service_count": 1
+    },
+    "auto-1797024973380330490": {
+      "service_count": 1
+    },
+    "auto-1797024973380630140": {
+      "service_count": 1
+    },
+    "auto-1797024973381042325": {
+      "service_count": 1
+    },
+    "auto-1797024973381773159": {
+      "service_count": 1
+    },
+    "auto-1797024973382347918": {
+      "service_count": 1
+    },
+    "auto-1797024973384449217": {
+      "service_count": 1
+    },
+    "auto-1797024973384726368": {
+      "service_count": 1
+    },
+    "auto-1797024973385063391": {
+      "service_count": 1
+    },
+    "auto-1797024973385216549": {
+      "service_count": 1
+    },
+    "auto-1797024973385413829": {
+      "service_count": 1
+    },
+    "auto-1797024973385981172": {
+      "service_count": 1
+    },
+    "auto-1797024973386171787": {
+      "service_count": 1
+    },
+    "auto-1797024973386572264": {
+      "service_count": 1
+    },
+    "auto-1797024973388161133": {
+      "service_count": 1
+    },
+    "auto-1797024973388337457": {
+      "service_count": 1
+    },
+    "auto-1797024973389469768": {
+      "service_count": 1
+    },
+    "auto-1797024973389815624": {
+      "service_count": 1
+    },
+    "auto-1797024973389867121": {
+      "service_count": 1
+    },
+    "auto-1797024973390229351": {
+      "service_count": 1
+    },
+    "auto-1797024973390278973": {
+      "service_count": 1
+    },
+    "auto-1797024973390613579": {
+      "service_count": 1
+    },
+    "auto-1797024973391409951": {
+      "service_count": 1
+    },
+    "auto-1797024973392700628": {
+      "service_count": 1
+    },
+    "auto-1797024973393066233": {
+      "service_count": 1
+    },
+    "auto-1797024973393897770": {
+      "service_count": 1
+    },
+    "auto-1797024973393976807": {
+      "service_count": 1
+    },
+    "auto-1797024973394257916": {
+      "service_count": 1
+    },
+    "auto-1797024973394381492": {
+      "service_count": 1
+    },
+    "auto-1797024973394645936": {
+      "service_count": 1
+    },
+    "auto-1797024973395136283": {
+      "service_count": 1
+    },
+    "auto-1797024973395634089": {
+      "service_count": 1
+    },
+    "auto-1797024973396674364": {
+      "service_count": 1
+    },
+    "auto-1797024973397110173": {
+      "service_count": 1
+    },
+    "auto-1797024973397289204": {
+      "service_count": 1
+    },
+    "auto-1797024973397784843": {
+      "service_count": 1
+    }
+  },
+  "uploads": {
+    "up-1797024973402538993": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-1797024973403658346": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-1797024973404595460": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-1797024973404812532": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-1797024973405158304": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-1797024973405238716": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-1797024973405328294": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    },
+    "up-1797024973405420164": {
+      "bytes": 262144,
+      "sha256": "250991ecd1aae71263feef173f7ae2ee543e373e0cc642eef834e3432677af3d",
+      "finished": false,
+      "gate_set": false
+    }
+  }
+}
