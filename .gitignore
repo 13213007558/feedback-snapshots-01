@@ -1,0 +1,100 @@
+# Prerequisites
+*.d
+
+# Compiled Object files
+*.slo
+*.lo
+*.o
+*.obj
+
+# Precompiled Headers
+*.gch
+*.pch
+
+# Compiled Dynamic libraries
+*.so
+*.dylib
+*.dll
+
+# Fortran module files
+*.mod
+*.smod
+
+# Compiled Static libraries
+*.lai
+*.la
+*.a
+*.lib
+
+# Executables
+*.exe
+*.out
+*.app
+
+# Build directories
+/*build*
+/docs/_build/*
+/examples/*/*build*
+/pip-wheel-metadata/*
+
+# Outputs
+/examples/*.png
+/examples/*.pkl
+/tests/*.pkl
+/*.pkl
+/notebooks/*.pkl
+
+# Python binary files
+*.pyc
+*__pycache__*
+*.egg-info
+.ipynb_checkpoints
+/wheelhouse/*
+/dist/*
+*.mypy_cache
+
+# Other editor files
+*.swp
+*~
+*.clangd
+/.cache/*
+compile_commands.json
+
+# Venvs such as /.env
+/*env*
+
+# Generated version
+/src/boost_histogram/version.py
+
+# Allow all contributors to be installed
+/node_modules/*
+/yarn.lock
+/package.json
+/package-lock.json
+
+# Testing
+/.benchmarks/*
+/.hypothesis/*
+
+# PyCharm
+/.idea/*
+
+# VSCode
+/.vscode/*
+
+# Cache
+/emsdk-cache/*
+
+# Nox
+.nox/*
+/*venv*
+/build
+.DS_Store
+
+# Locking
+uv.lock
+*pylock
+
+# CLAUDE.md should be a symlink to AGENTS.md
+CLAUDE.md
+.claude/

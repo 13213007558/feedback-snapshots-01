@@ -1,0 +1,307 @@
+[build-system]
+requires = ["scikit-build-core>=0.11", "pybind11>=3"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "boost-histogram"
+dynamic = ["version"]
+description = "The Boost::Histogram Python wrapper."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [
+    { name = "Hans Dembinski", email = "hans.dembinski@gmail.com" },
+    { name = "Henry Schreiner", email = "hschrein@cern.ch" },
+]
+keywords = [
+    "boost-histogram",
+    "histogram",
+]
+license = "BSD-3-Clause AND BSL-1.0"
+license-files = [
+    "LICENSE", "extern/*/LICENSE"
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX",
+    "Operating System :: Unix",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Free Threading :: 3 - Stable",
+    "Programming Language :: Python :: Free Threading",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Python",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Software Development",
+    "Topic :: Utilities",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=1.21.3",
+]
+
+[project.entry-points.pytest11]
+boost_histogram = "boost_histogram._pytest"
+
+[project.urls]
+"Bug Tracker" = "https://github.com/scikit-hep/boost-histogram/issues"
+Changelog = "https://boost-histogram.readthedocs.io/en/latest/CHANGELOG.html"
+Chat = "https://gitter.im/HSF/PyHEP-histogramming"
+Discussions = "https://github.com/scikit-hep/boost-histogram/discussions"
+Documentation = "https://boost-histogram.readthedocs.io/"
+Homepage = "https://github.com/scikit-hep/boost-histogram"
+
+
+[dependency-groups]
+dev = [
+    { include-group = "test" },
+    "ipykernel",
+    "nbconvert",
+    "setuptools_scm",
+    "typer",
+]
+docs = [
+    "ipython",
+    "myst_parser>=0.13",
+    "nbsphinx",
+    "numpy>=1.21.3",
+    "sphinx-book-theme>=0.0.33",
+    "sphinx>=4.0",
+    "sphinx_copybutton",
+    "sphinx-llm",
+]
+examples = [
+    "matplotlib",
+    "netCDF4",
+    "numba",
+    "uproot",
+    "xarray",
+    "xhistogram",
+]
+test = [
+    "cloudpickle",
+    "pytest>=6.0",
+    "pytest-benchmark",
+    "hypothesis>=6.0; sys_platform != 'ios'", # slow on iOS, can fail health check
+    "pytest-xdist; sys_platform != 'ios'",  # No processes on iOS
+    "jsonschema",  # validate UHI serialization against the uhi schema
+    "uhi>=1.1",  # ships the histogram JSON schema with metadata-only storage support
+]
+github = [
+  { include-group = "test" },
+  "setuptools_scm",
+  "pytest-github-actions-annotate-failures"
+]
+
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+metadata.version.provider = "scikit_build_core.metadata.setuptools_scm"
+sdist.exclude = [
+  "extern/**/*.py",
+  "extern/**/*.md",
+  "extern/**/*.rst",
+  "extern/**/*.toml",
+  "extern/*/checks/**",
+  "extern/*/test/**",
+  "extern/*/benchmark/**",
+  "extern/*/doc/**",
+  "extern/*/examples/**",
+  "extern/*/tools/**",
+  "extern/*/README.md",
+]
+logging.level = "INFO"
+
+[[tool.scikit-build.generate]]
+path = "boost_histogram/version.py"
+template = '''
+__version__ = version = "$version"
+'''
+
+[tool.setuptools_scm]
+
+
+[tool.uv]
+pip.only-binary = ["numpy"]
+cache-keys = [
+  { file = "pyproject.toml" },
+  { file = "CMakeLists.txt" },
+  { file = "include/**" },
+  { file = "src/**/*.cpp" },
+]
+
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+addopts = [
+  "-ra",
+  "--strict-markers",
+  "--strict-config",
+  "--import-mode=importlib",
+]
+filterwarnings = [
+  "error",
+  "default:could not create cache path:pytest.PytestCacheWarning",
+  # Editable installs import the _boost_histogram_editable shim at interpreter
+  # startup (via .pth), so pytest cannot assertion-rewrite it once our pytest11
+  # plugin is registered. We do not want our own library rewritten anyway.
+  # pytest's fix for this (PR #10231, v7.2.0) only skips setuptools-style
+  # "__editable__*" finders, not scikit-build-core's "_<pkg>_editable" name.
+  # Fixed in pyest 7.2.0
+  "ignore:Module already imported so cannot be rewritten:pytest.PytestAssertRewriteWarning",
+]
+xfail_strict = true
+testpaths = ["tests"]
+required_plugins = ["pytest-benchmark"]
+log_level = "DEBUG"
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src", "examples"]
+strict = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+disallow_untyped_calls = false
+
+[[tool.mypy.overrides]]
+module = ["matplotlib.*", "typer"]
+ignore_missing_imports = true
+
+
+[tool.cibuildwheel]
+build-frontend = "build[uv]"
+test-groups = ["test"]
+test-command = "python -m pytest -n auto --benchmark-disable tests"
+test-sources = ["pyproject.toml", "tests"]
+test-environment.CI = "1"  # Hypothesis needs this on GraalPy
+test-skip = [
+  "cp31*-musllinux_*", # Threading test crashes
+  "cp315t-win32",  # pytest crashes with an access violation on 3.15.0rc1
+  "gp31*",  # No numpy wheels yet
+  "*-ios_*",  # Fails on CI with no device found
+]
+enable = ["graalpy"]
+environment-pass = ["SETUPTOOLS_SCM_PRETEND_VERSION"]
+environment.PIP_ONLY_BINARY = "numpy"
+environment.PIP_PREFER_BINARY = "1"
+environment.UV_ONLY_BINARY = "numpy"
+environment.UV_PREFER_BINARY = "1"
+
+[tool.cibuildwheel.pyodide]
+build-frontend = {name = "pyodide-build", args = ["--exports", "whole_archive"]}
+test-command = "pytest --benchmark-disable tests"
+
+[tool.cibuildwheel.ios]
+build-frontend = "build"
+xbuild-tools = ["cmake", "ninja"]
+test-command = "python -m pytest --benchmark-disable tests"
+environment.PIP_EXTRA_INDEX_URL = "https://pypi.anaconda.org/beeware/simple/"
+
+# [tool.cibuildwheel.android]
+# build-frontend = "build"
+# xbuild-tools = ["cmake", "ninja"]
+# test-command = "pytest --benchmark-disable tests"
+# environment.PIP_EXTRA_INDEX_URL = "https://chaquo.com/pypi-13.1"
+
+[[tool.cibuildwheel.overrides]]
+select = ["gp*"]
+inherit.environment = "append"
+environment.UV_INDEX = "https://www.graalvm.org/python/wheels/"
+environment.UV_INDEX_STRATEGY = "unsafe-best-match"
+test-command = "pytest --benchmark-disable tests"
+
+[tool.pylint]
+py-version = "3.11"
+ignore-patterns = ['.*\.pyi']
+ignore = "version.py"
+extension-pkg-allow-list = ["boost_histogram._core"]
+reports.output-format = "colorized"
+similarities.ignore-imports = "yes"
+messages_control.disable = [
+  "cyclic-import", # TODO: move files out of _internal
+  "fixme",
+  "invalid-name",
+  "line-too-long",
+  "missing-class-docstring",
+  "missing-function-docstring",
+  "missing-module-docstring",
+  "c-extension-no-member", # C extensions mess with this
+  "protected-access",
+  "too-few-public-methods",
+  "too-many-arguments",
+  "too-many-branches",
+  "too-many-lines",
+  "too-many-locals",
+  "too-many-return-statements",
+  "too-many-statements",
+  "too-many-positional-arguments",
+  "wrong-import-position",
+  "unused-argument", # Covered by ruff
+  "unsubscriptable-object", # Wrongly triggered
+]
+
+[tool.ruff.lint]
+extend-select = [
+  "ARG",         # flake8-unused-arguments
+  "B",           # flake8-bugbear
+  "C4",          # flake8-comprehensions
+  "EXE",         # flake8-executable
+  "FURB",        # refurb
+  "G",           # flake8-logging-format
+  "I",           # isort
+  "ICN",         # flake8-import-conventions
+  "ISC",         # flake8-implicit-str-concat
+  "PD",          # pandas-vet
+  "PGH",         # pygrep-hooks
+  "PIE",         # flake8-pie
+  "PL",          # pylint
+  "PT",          # flake8-pytest-style
+  "PTH",         # flake8-use-pathlib
+  "PYI",         # flake8-pyi
+  "RET",         # flake8-return
+  "RUF",         # Ruff-specific
+  "SIM",         # flake8-simplify
+  "T20",         # flake8-print
+  "UP",          # pyupgrade
+  "YTT",         # flake8-2020
+]
+ignore = [
+  "PLR09",          # Too many X
+  "PLR2004",        # Magic value in comparison
+  "PT013",          # from pytest import approx is fine
+  "PT011",          # pytest.raises too broad
+  "PYI034",         # We are returning Self, just generic
+]
+isort.required-imports = ["from __future__ import annotations"]
+exclude = ["extern/*"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 13
+
+[tool.ruff.lint.per-file-ignores]
+"docs/*" = ["T20"]
+"examples/*" = ["T20"]
+"scripts/*" = ["T20"]
+"tests/*" = ["T20"]
+"notebooks/*" = ["T20"]
+"*.pyi" = ["F401"]
+"docs/conf.py" = ["ARG001"]
+"src/boost_histogram/test.py" = ["PT"]
+"**.ipynb" = ["I002", "E731"]
