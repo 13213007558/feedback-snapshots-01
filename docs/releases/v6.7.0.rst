@@ -281,6 +281,14 @@ Type annotation changes
   request body. Previously the decompressed size was checked against the server's
   ``max_body_size`` instead, so lowering the limit for a streaming handler did not limit the
   decompressed body, and raising it still rejected gzipped bodies over the server's limit.
+- `.HTTP1Connection.write` and `.HTTP1Connection.write_headers` now each return the
+  `.Future` for their own write instead of sharing one future for the connection. When a
+  streaming handler wrote again before an earlier write had completed (for example, a
+  periodic heartbeat that did not await every flush), the earlier future was orphaned and
+  the later one could resolve before its data was sent. This also meant that
+  `.RequestHandler.finish` could report success before the last event reached the client,
+  and writes that were still pending when the connection closed could be reported as
+  successful.
 
 `tornado.httpserver`
 ~~~~~~~~~~~~~~~~~~~~

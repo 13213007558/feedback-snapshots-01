@@ -389,6 +389,115 @@ class HTTP1ConnectionTest(AsyncTestCase):
                 )
 
     @gen_test
+    def test_overlapping_writes_complete_in_order(self):
+        # Each write's future must resolve only after its own bytes have
+        # been written. A streaming handler that does not await every write
+        # (for example, a periodic heartbeat) must not have its futures
+        # completed by a later write.
+        conn = HTTP1Connection(self.server_stream, False)
+        write_futures = []
+
+        class Delegate(HTTPMessageDelegate):
+            def headers_received(self, start_line, headers):
+                conn.write_headers(
+                    httputil.ResponseStartLine("HTTP/1.1", 200, "OK"),
+                    httputil.HTTPHeaders({"Transfer-Encoding": "chunked"}),
+                )
+                write_futures.append(conn.write(b"a" * 8 * 1024 * 1024))
+                write_futures.append(conn.write(b"b" * 1024))
+                write_futures.append(conn.write(b"c" * 1024))
+                conn.finish()
+
+        yield self.client_stream.write(b"GET / HTTP/1.1\r\n\r\n")
+        # Don't await read_response: it waits for the application to finish,
+        # which won't happen until the client reads the large first write.
+        read_future = gen.convert_yielded(conn.read_response(Delegate()))
+        yield gen.sleep(0.01)
+        # A later write must not complete before an earlier one. Depending
+        # on the socket buffers, all of the writes may still be pending or
+        # a prefix of them may already be done, but never a later one alone.
+        done = [f.done() for f in write_futures]
+        self.assertEqual(done, sorted(done, reverse=True))
+
+        # Read the whole response. All three writes must have completed.
+        data = yield self.client_stream.read_until(
+            b"0\r\n\r\n", max_bytes=16 * 1024 * 1024
+        )
+        self.assertEqual([f.done() for f in write_futures], [True, True, True])
+        for f in write_futures:
+            self.assertIsNone(f.exception())
+        self.assertLess(data.index(b"a" * 64), data.index(b"b" * 64))
+        self.assertLess(data.index(b"b" * 64), data.index(b"c" * 64))
+        yield read_future
+
+    @gen_test
+    def test_overlapping_writes_keep_each_flush_future(self):
+        # A heartbeat loop may call write/flush repeatedly without awaiting
+        # each one. Every flush must get its own future (rather than sharing
+        # one that a later write completes early), and the final flush must
+        # include the last event.
+        conn = HTTP1Connection(self.server_stream, False)
+        flushes = []
+
+        class Delegate(HTTPMessageDelegate):
+            def headers_received(self, start_line, headers):
+                conn.write_headers(
+                    httputil.ResponseStartLine("HTTP/1.1", 200, "OK"),
+                    httputil.HTTPHeaders({"Transfer-Encoding": "chunked"}),
+                )
+                for i in range(3):
+                    # Large enough that the first write is still pending
+                    # when the next ones are issued.
+                    flushes.append(conn.write(b"a%d%s" % (i, b"x" * (1024 * 1024))))
+                flushes.append(conn.write(b"final"))
+                conn.finish()
+
+        yield self.client_stream.write(b"GET / HTTP/1.1\r\n\r\n")
+        read_future = gen.convert_yielded(conn.read_response(Delegate()))
+        yield gen.sleep(0.01)
+        # The futures must be an in-order prefix: a later flush must not
+        # have completed while an earlier one is still pending.
+        done = [f.done() for f in flushes]
+        self.assertEqual(done, sorted(done, reverse=True))
+        data = yield self.client_stream.read_until(
+            b"0\r\n\r\n", max_bytes=8 * 1024 * 1024
+        )
+        self.assertEqual([f.done() for f in flushes], [True, True, True, True])
+        self.assertLess(data.index(b"a0"), data.index(b"a1"))
+        self.assertLess(data.index(b"a1"), data.index(b"a2"))
+        self.assertLess(data.index(b"a2"), data.index(b"final"))
+        yield read_future
+
+    @gen_test
+    def test_overlapping_writes_fail_on_close(self):
+        # Closing the connection while several writes are pending must fail
+        # each of their futures instead of leaving them pending or resolving
+        # them successfully.
+        conn = HTTP1Connection(self.server_stream, False)
+        write_futures = []
+
+        class Delegate(HTTPMessageDelegate):
+            def headers_received(self, start_line, headers):
+                conn.write_headers(
+                    httputil.ResponseStartLine("HTTP/1.1", 200, "OK"),
+                    httputil.HTTPHeaders({"Transfer-Encoding": "chunked"}),
+                )
+                write_futures.append(conn.write(b"a" * 8 * 1024 * 1024))
+                write_futures.append(conn.write(b"b" * 1024))
+                write_futures.append(conn.write(b"c" * 1024))
+                conn.finish()
+
+        yield self.client_stream.write(b"GET / HTTP/1.1\r\n\r\n")
+        read_future = gen.convert_yielded(conn.read_response(Delegate()))
+        yield gen.sleep(0.01)
+        self.client_stream.close()
+        yield gen.sleep(0.01)
+        for f in write_futures:
+            self.assertTrue(f.done())
+            self.assertIsInstance(f.exception(), StreamClosedError)
+        yield read_future
+
+    @gen_test
     def test_write_headers_header_value_whitespace(self):
         conn = HTTP1Connection(self.server_stream, False)
         start_line = httputil.ResponseStartLine("HTTP/1.1", 200, "OK")

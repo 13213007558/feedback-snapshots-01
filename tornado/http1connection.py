@@ -215,7 +215,8 @@ class HTTP1Connection(httputil.HTTPConnection):
         # True if this is a request with neither Content-Length nor chunked
         # encoding, so its body must be empty.
         self._unframed_request = False
-        # A Future for our outgoing writes, returned by IOStream.write.
+        # The most recent Future returned by IOStream.write. Used to delay
+        # the end of the request until everything has been written.
         self._pending_write: Future[None] | None = None
 
     def read_response(self, delegate: httputil.HTTPMessageDelegate) -> Awaitable[bool]:
@@ -419,7 +420,6 @@ class HTTP1Connection(httputil.HTTPConnection):
         quickly in CPython by breaking up reference cycles.
         """
         self._write_callback = None
-        self._write_future: Future[None] | None = None
         self._close_callback: Callable[[], None] | None = None
         if self.stream is not None:
             self.stream.set_close_callback(None)
@@ -549,7 +549,7 @@ class HTTP1Connection(httputil.HTTPConnection):
                 # (possibly a 1xx). Anything the caller sends now belongs to
                 # the response that was replaced, and must not follow the 500
                 # onto the wire.
-                future = self._write_future = Future()
+                future: Future[None] = Future()
                 future.set_exception(iostream.StreamClosedError())
                 future.exception()
                 return future
@@ -580,7 +580,7 @@ class HTTP1Connection(httputil.HTTPConnection):
                     except Exception:
                         pass
                 self.close()
-                future = self._write_future = Future()
+                future = Future()
                 future.set_exception(iostream.StreamClosedError())
                 future.exception()
                 return future
@@ -681,19 +681,17 @@ class HTTP1Connection(httputil.HTTPConnection):
         for line in lines:
             if CR_OR_LF_RE.search(line):
                 raise ValueError("Illegal characters (CR or LF) in header: %r" % line)
-        future = None
         if self.stream.closed():
-            future = self._write_future = Future()
+            future = Future()
             future.set_exception(iostream.StreamClosedError())
             future.exception()
-        else:
-            future = self._write_future = Future()
-            data = b"\r\n".join(lines) + b"\r\n\r\n"
-            if chunk:
-                data += self._format_chunk(chunk)
-            self._pending_write = self.stream.write(data)
-            future_add_done_callback(self._pending_write, self._on_write_complete)
-        return future
+            return future
+        data = b"\r\n".join(lines) + b"\r\n\r\n"
+        if chunk:
+            data += self._format_chunk(chunk)
+        self._pending_write = self.stream.write(data)
+        future_add_done_callback(self._pending_write, self._on_write_complete)
+        return self._pending_write
 
     def _format_chunk(self, chunk: bytes) -> bytes:
         if self._expected_content_remaining is not None:
@@ -723,20 +721,18 @@ class HTTP1Connection(httputil.HTTPConnection):
         skip `write_headers` and instead call `write()` with a
         pre-encoded header block.
         """
-        future = None
         if self.stream.closed() or self._response_replaced:
             # If the response was replaced with a 500, the body belongs to a
             # response that was never sent, and the connection will be closed
             # when the 500 is finished. Report it the same way as a closed
             # connection, so a streaming handler stops writing.
-            future = self._write_future = Future()
-            self._write_future.set_exception(iostream.StreamClosedError())
-            self._write_future.exception()
-        else:
-            future = self._write_future = Future()
-            self._pending_write = self.stream.write(self._format_chunk(chunk))
-            future_add_done_callback(self._pending_write, self._on_write_complete)
-        return future
+            future: Future[None] = Future()
+            future.set_exception(iostream.StreamClosedError())
+            future.exception()
+            return future
+        self._pending_write = self.stream.write(self._format_chunk(chunk))
+        future_add_done_callback(self._pending_write, self._on_write_complete)
+        return self._pending_write
 
     def finish(self) -> None:
         """Implements `.HTTPConnection.finish`."""
@@ -753,7 +749,7 @@ class HTTP1Connection(httputil.HTTPConnection):
         if self._chunking_output:
             if not self.stream.closed():
                 self._pending_write = self.stream.write(b"0\r\n\r\n")
-                self._pending_write.add_done_callback(self._on_write_complete)
+                future_add_done_callback(self._pending_write, self._on_write_complete)
         self._write_finished = True
         # If the app finished the request while we're still reading,
         # divert any remaining data away from the delegate and
@@ -768,6 +764,8 @@ class HTTP1Connection(httputil.HTTPConnection):
         if self._pending_write is None:
             self._finish_request(None)
         else:
+            # IOStream resolves write futures in order, so waiting for the
+            # most recent one also waits for everything written before it.
             future_add_done_callback(self._pending_write, self._finish_request)
 
     def _on_write_complete(self, future: "Future[None]") -> None:
@@ -778,10 +776,6 @@ class HTTP1Connection(httputil.HTTPConnection):
             callback = self._write_callback
             self._write_callback = None
             self.stream.io_loop.add_callback(callback)
-        if self._write_future is not None:
-            future = self._write_future
-            self._write_future = None
-            future_set_result_unless_cancelled(future, None)
 
     def _can_keep_alive(
         self, start_line: httputil.RequestStartLine, headers: httputil.HTTPHeaders
