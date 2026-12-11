@@ -1,5 +1,26 @@
 # News
 
+## Unreleased
+
+### Improvements
+
+  * `DRb::DRbServer` can now replace and revoke its front object while it
+    keeps serving. `#replace_front` publishes a new front and returns its
+    generation; `#revoke_front` retires earlier generations (no argument
+    retires every generation except the current one).
+
+    A proxy handed out before a replacement names the generation it was
+    lent from instead of resolving to whatever front is current. New
+    requests still resolve to the published front. Each invocation pins
+    the front version it was accepted under, so a single call never
+    observes two different versions even if another thread replaces or
+    revokes the front while the call, or a callback inside it, is
+    running. Revoking earlier generations drops the server's strong
+    references to them, so their objects and descriptors can be
+    collected. Setting +front=+ (or changing the published object in
+    place) is treated as publishing a new generation, so references that
+    were already handed out keep naming the object they were lent from.
+
 ## 2.3.0 - 2026-12-08
 
 ### Improvements

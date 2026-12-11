@@ -1059,6 +1059,47 @@ module DRb
     alias eql? ==
   end
 
+  # Error raised when a reference to a front object generation can no
+  # longer be resolved because that generation has been revoked, or
+  # because no front object is currently published.
+  #
+  # A call that was already accepted keeps running against the object it
+  # resolved; only new lookups of the revoked reference fail this way.
+  class DRbFrontRevoked < DRbError; end
+
+  # Wire representation of a reference to a particular published front
+  # object generation.
+  #
+  # A plain +nil+ reference means "the front object the current
+  # invocation is using".  When the object handed to a client is one of
+  # the server's front objects, the server sends a generation reference
+  # instead of +nil+, so a stub obtained before a replacement keeps
+  # addressing the object it was lent from instead of silently following
+  # the newer front.
+  #
+  # The reference is encoded as a plain frozen Array rather than a new
+  # class on purpose: clients that have not been patched together with
+  # the server treat a reference as an opaque value and pass it back
+  # unchanged, so a live process can be fixed in place without breaking
+  # its existing peers.  The tag is unlikely to collide with a reference
+  # produced by an id converter; DRb::GWIdConv, for example, uses
+  # <tt>[:DRbObject, uri, ref]</tt>.
+  module DRbFrontRef # :nodoc:
+    TAG = :__drb_front_generation__
+
+    def self.build(generation)
+      [TAG, generation].freeze
+    end
+
+    def self.ref?(ref)
+      Array === ref && ref.size == 2 && ref[0] == TAG
+    end
+
+    def self.generation(ref)
+      ref[1]
+    end
+  end
+
   # Object wrapping a reference to a remote drb object.
   #
   # Method calls on this object are relayed to the remote
@@ -1486,8 +1527,23 @@ module DRb
       @uri = @protocol.uri
       @exported_uri = [@uri]
 
-      @front = front
       @idconv = @config[:idconv]
+
+      @front_mutex = Thread::Mutex.new
+      # The published front object.  This stays the source of truth for
+      # references that do not name a generation, including when an
+      # operator changes it in place without going through #replace_front.
+      @front = front
+      # A frozen [current_generation, {generation => front}] pair.
+      # Publishing and revoking replace the whole pair under @front_mutex,
+      # so the request path can read one consistent snapshot without
+      # taking a lock.
+      @front_state = [0, { 0 => front }.freeze].freeze
+      # Object identity to the generation that published it.  It holds
+      # the object weakly, so the entry disappears when the object is
+      # collected.
+      @front_ids = ObjectSpace::WeakMap.new
+      @front_ids[front] = 0 unless front.nil?
 
       @grp = ThreadGroup.new
       @thread = run
@@ -1509,7 +1565,90 @@ module DRb
     #
     # This object receives remote method calls made on the server's
     # URI alone, with an object id.
-    attr_reader :front
+    #
+    # During an invocation this returns the front object that the
+    # invocation resolved, which may be an older generation than the one
+    # currently published.  Outside an invocation it returns the front
+    # object that is currently published.
+    def front
+      snapshot = request_front_snapshot
+      return snapshot[1] if snapshot
+      @front
+    end
+
+    # The generation id of the front object that is currently published.
+    def front_generation
+      current_front_state[0]
+    end
+
+    # Publish +new_front+ as the front object of this server and return
+    # the generation id assigned to it.
+    #
+    # References that were already handed out for the previous front
+    # keep addressing the previous generation, so a client that was lent
+    # a proxy just before the change continues to see the object it was
+    # lent instead of silently following the new one.  New references
+    # (including URI-only proxies with no object id) resolve to the new
+    # front.  When the previous generation is no longer needed, revoke it
+    # with #revoke_front.
+    def replace_front(new_front)
+      @front_mutex.synchronize do
+        generation, fronts = @front_state
+        generation += 1
+        @front = new_front
+        @front_state = [generation, fronts.merge(generation => new_front).freeze].freeze
+        @front_ids[new_front] = generation unless new_front.nil?
+        generation
+      end
+    end
+    alias front= replace_front
+
+    # Revoke front object generations.
+    #
+    # With no argument, every generation except the currently published
+    # one is revoked.  With a generation id (which may also be given as a
+    # front reference), that generation is revoked even if it is still
+    # the published one; revoking the published generation unpublishes
+    # the front, so references with no generation fail like any other
+    # reference to a revoked generation until a new front is published.
+    #
+    # Revocation only prevents new lookups: an invocation that already
+    # resolved a reference keeps its object and completes normally.
+    # Strong references held by the server for revoked generations are
+    # dropped, so objects (and any descriptors they own) that are no
+    # longer in use are released by the garbage collector.  A revoked
+    # object that is still alive because an accepted invocation is using
+    # it keeps its revoked generation id and is not re-exported as a new
+    # one.
+    def revoke_front(generation = nil)
+      @front_mutex.synchronize do
+        current, fronts = normalize_front_state
+        if generation.nil?
+          targets = fronts.keys - [current]
+        else
+          generation = DRbFrontRef.generation(generation) if DRbFrontRef.ref?(generation)
+          targets = [generation]
+        end
+        targets = targets.select { |g| fronts.key?(g) }
+        unless targets.empty?
+          fronts = fronts.reject { |g, _| targets.include?(g) }.freeze
+          @front_state = [current, fronts].freeze
+          @front = nil if targets.include?(current)
+        end
+        targets
+      end
+    end
+
+    # Is the front generation +generation+ still resolvable?
+    def front_generation?(generation)
+      generation = DRbFrontRef.generation(generation) if DRbFrontRef.ref?(generation)
+      current_front_state[1].key?(generation)
+    end
+
+    # The generation ids that the server can still resolve.
+    def front_generations
+      current_front_state[1].keys
+    end
 
     # The configuration of this DRbServer
     attr_reader :config
@@ -1545,19 +1684,162 @@ module DRb
     end
 
     # Convert a dRuby reference to the local object it refers to.
+    #
+    # +ref+ is either nil (the front object this invocation is using), a
+    # front generation reference, a DRbURIOption or a reference
+    # understood by the configured id converter.
     def to_obj(ref)
-      return front if ref.nil?
-      return front[ref.to_s] if DRbURIOption === ref
-      @idconv.to_obj(ref)
+      if ref.nil?
+        resolve_front_snapshot(nil)
+      elsif DRbFrontRef.ref?(ref)
+        resolve_front_snapshot(DRbFrontRef.generation(ref))
+      elsif DRbURIOption === ref
+        front[ref.to_s]
+      else
+        @idconv.to_obj(ref)
+      end
     end
 
     # Convert a local object to a dRuby reference.
+    #
+    # A front object is identified by the generation it belongs to
+    # rather than by nil, so a reference handed out before a replacement
+    # does not turn into "whatever front is current" by the time the
+    # client calls back into it.
+    #
+    # Within an invocation the object the invocation is running against
+    # keeps its generation even after that generation is revoked, so a
+    # long call that returns itself can still be addressed by the client
+    # (and fail clearly if it was retired, rather than silently reaching
+    # the new front).
     def to_id(obj)
-      return nil if obj.__id__ == front.__id__
+      return nil if obj.nil?
+      # Prefer the generation this invocation is running against, so an
+      # object handed back from a call on an older front is named as that
+      # older generation instead of silently moving to the current one.
+      snapshot = request_front_snapshot
+      if snapshot && snapshot[1].equal?(obj)
+        return DRbFrontRef.build(snapshot[0])
+      end
+      generation, fronts = current_front_state
+      if fronts[generation].equal?(obj)
+        return DRbFrontRef.build(generation)
+      end
+      generation = front_id_for(obj)
+      return DRbFrontRef.build(generation) if generation
       @idconv.to_id(obj)
     end
 
     private
+
+    # The generation id of +obj+ if it is (or was) a front object of this
+    # server, otherwise nil.
+    #
+    # The mapping is weakly keyed and survives revocation: an object that
+    # is still alive (for example because an already accepted invocation
+    # is using it) keeps being referred to by the generation that
+    # published it, so handing it out again cannot silently turn it into
+    # a fresh, resolvable reference.  Once the object is collected, the
+    # entry disappears with it.
+    def front_id_for(obj)
+      return nil if obj.nil?
+      @front_ids[obj]
+    end
+
+    # Resolve a front generation for the current invocation.
+    #
+    # The first front reference an invocation resolves pins the version
+    # for the rest of the invocation.  A request addressed to a particular
+    # generation (the usual case for a handed-out proxy) therefore pins
+    # that generation, while a request with no object id pins the
+    # currently published one.  Either way a single call cannot observe
+    # the front object change under it even if another thread replaces or
+    # revokes the front while the call is running.
+    #
+    # A later reference to a different, still-resolvable generation is
+    # resolved as that generation without changing the pinned version:
+    # such a reference names a distinct object (for example an older
+    # front passed as an argument), not the version this call is running
+    # against.
+    def resolve_front_snapshot(generation)
+      snapshot = request_front_snapshot
+      if snapshot
+        return snapshot[1] if generation.nil? || generation == snapshot[0]
+        return fetch_front(generation)
+      end
+
+      current, fronts = current_front_state
+      # An explicit generation names the object it was handed out for.
+      target = generation.nil? ? current : generation
+      unless fronts.key?(target)
+        raise DRbFrontRevoked, "front generation #{target} is not available"
+      end
+      obj = fronts[target]
+      pin_front_snapshot(target, obj)
+      obj
+    end
+
+    # Look up a front generation; raise if it was revoked or is unknown.
+    def fetch_front(generation)
+      fronts = current_front_state[1]
+      unless fronts.key?(generation)
+        raise DRbFrontRevoked, "front generation #{generation} is not available"
+      end
+      fronts[generation]
+    end
+
+    # Fix the front version for the invocation currently running on this
+    # thread.  Called by InvokeMethod after the request is accepted.
+    #
+    # The version is captured even when the receiver was not the front
+    # object, so a call that reaches DRb.front (directly or through a
+    # callback) later in the same invocation always sees the version that
+    # was published when the call started.
+    def pin_front_for_invocation
+      return if request_front_snapshot
+      generation, fronts = current_front_state
+      obj = fronts[generation]
+      return if obj.nil?
+      pin_front_snapshot(generation, obj)
+    end
+
+    # Remember, for the rest of the current invocation, which front
+    # generation the call resolved.  No-op outside a server invocation.
+    def pin_front_snapshot(generation, obj)
+      drb = Thread.current['DRb']
+      return unless drb
+      (drb['front'] ||= {})[self] = [generation, obj]
+    end
+    public :pin_front_for_invocation
+
+    def request_front_snapshot
+      drb = Thread.current['DRb']
+      return nil unless drb
+      snapshots = drb['front']
+      snapshots && snapshots[self]
+    end
+
+    # The [current generation, generation => front] pair.  It is replaced
+    # as a whole under @front_mutex, so reading it needs no lock.  If the
+    # published object was changed in place without #replace_front, treat
+    # it as a publication of a new generation so references handed out
+    # earlier keep naming the object they were lent from.
+    def current_front_state
+      state = @front_state
+      return state if @front.equal?(state[1][state[0]])
+      @front_mutex.synchronize { normalize_front_state }
+    end
+
+    # Bring the generation table in line with @front.  Caller holds
+    # @front_mutex.
+    def normalize_front_state
+      generation, fronts = @front_state
+      published = @front
+      return @front_state if fronts[generation].equal?(published)
+      generation += 1
+      @front_ids[published] = generation unless published.nil?
+      @front_state = [generation, fronts.merge(generation => published).freeze].freeze
+    end
 
     def shutdown
       current = Thread.current
@@ -1650,6 +1932,9 @@ module DRb
       end
 
       def perform
+        # A request never inherits the front snapshot of the previous
+        # request served by this thread.
+        Thread.current['DRb']&.delete('front')
         begin
           setup_message
         ensure
@@ -1675,6 +1960,8 @@ module DRb
       rescue Exception
         @result = $!
         return @succ, @result
+      ensure
+        Thread.current['DRb']&.delete('front')
       end
 
       private
@@ -1692,6 +1979,11 @@ module DRb
 
       def setup_message
         init_with_client
+        # Pin the front version now that the request has actually been
+        # received.  This must happen after recv_request returns: pinning
+        # earlier would snapshot the version at the end of the *previous*
+        # request, which sits here blocked waiting for this one.
+        @drb_server.pin_front_for_invocation
         check_insecure_method
       end
 
