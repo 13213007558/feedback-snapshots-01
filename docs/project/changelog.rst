@@ -66,6 +66,13 @@ Bug fixes
 * Fixed a regression in 17.3 where :meth:`~sync.connection.Connection.close` in
   the sync implementation could hang on Linux.
 
+* Serialized concurrent closing handshakes in the asyncio implementation so
+  that :meth:`~asyncio.connection.Connection.close` sends a single close frame,
+  uses a single closing deadline, and aborts the transport at most once. The
+  terminal state is now reached exactly once when both sides close
+  concurrently, when the other side is unresponsive, or when a closing
+  handshake is canceled and retried.
+
 .. _17.4:
 
 17.4

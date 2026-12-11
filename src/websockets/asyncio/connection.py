@@ -116,6 +116,16 @@ class Connection(asyncio.Protocol):
         # Task that sends keepalive pings. None when ping_interval is None.
         self.keepalive_task: asyncio.Task[None] | None = None
 
+        # Serialize writes that start the closing handshake. This guarantees
+        # that close() sends at most one close frame and that the closing
+        # handshake has a single deadline, even if several tasks close the
+        # connection concurrently or a close() is canceled.
+        self.close_lock = asyncio.Lock()
+
+        # Whether the transport is being aborted, so the terminal teardown
+        # runs once even when several writers time out around the same instant.
+        self.aborting = False
+
         # Exception that caused the connection to drop, to chain to
         # ConnectionClosed.
         self.connection_exc: BaseException | None = None
@@ -630,16 +640,25 @@ class Connection(asyncio.Protocol):
         for the TCP connection to terminate.
 
         :meth:`close` is idempotent: it doesn't do anything once the
-        connection is closed.
+        connection is closed. Concurrent calls share a single closing
+        handshake, so the close frame is sent once and the terminal state is
+        reached exactly once. If a :meth:`close` call is canceled before the
+        connection closes, the next one takes over and completes it.
 
         Args:
             code: WebSocket close code.
             reason: WebSocket close reason.
 
         """
+        # The connection already reached its terminal state: nothing to do.
+        if self.connection_lost_waiter.done():
+            return
+
         try:
-            # The context manager takes care of waiting for the TCP connection
-            # to terminate after calling a method that sends a close frame.
+            # send_context() serializes concurrent writers with close_lock:
+            # only the first caller sends a close frame and sets the closing
+            # deadline; later callers find the connection closing and merely
+            # wait for the terminal state, which is reached exactly once.
             async with self.send_context():
                 if self.send_in_progress is not None:
                     self.protocol.fail(
@@ -888,56 +907,76 @@ class Connection(asyncio.Protocol):
         wait_for_close = False
         # Should we close the transport and raise ConnectionClosed?
         raise_close_exc = False
-        if self.protocol.state is expected_state:
-            # Let the caller interact with the protocol.
-            try:
-                yield
-            except (ProtocolError, ConcurrencyError):
-                # The protocol state wasn't changed. Exit immediately.
-                raise
-            except Exception as exc:
-                self.logger.error("unexpected internal error", exc_info=True)
-                # This branch should never run. It's a safety net in case of
-                # bugs. Since we don't know what happened, we will close the
-                # connection and raise the exception to the caller.
-                wait_for_close = False
-                raise_close_exc = True
-                self.set_connection_exc(exc)
-            else:
-                # Check if the connection is expected to close soon.
-                if self.protocol.close_expected():
-                    wait_for_close = True
-                    # Set the close deadline based on the close timeout.
-                    # Since we tested earlier that protocol.state is OPEN
-                    # (or CONNECTING), self.close_deadline is still None.
-                    assert self.close_deadline is None
-                    if self.close_timeout is not None:
-                        self.close_deadline = self.loop.time() + self.close_timeout
-                # Write outgoing data to the socket with flow control.
+        # Whether send_data() wrote data that must be drained outside the lock.
+        need_drain = False
+        # Serialize only the synchronous state-machine interaction. The lock is
+        # never held across an await so protocol callbacks and other writers
+        # can't deadlock while a close is in progress.
+        async with self.close_lock:
+            if self.protocol.state is expected_state:
+                # Let the caller interact with the protocol.
                 try:
-                    self.send_data()
-                    await self.drain()
+                    yield
+                except (ProtocolError, ConcurrencyError):
+                    # The protocol state wasn't changed. Exit immediately.
+                    raise
                 except Exception as exc:
-                    if self.debug:
-                        self.logger.debug(
-                            "! error while sending data",
-                            exc_info=True,
-                        )
-                    # While the only expected exception here is OSError,
-                    # other exceptions would be treated identically.
+                    self.logger.error("unexpected internal error", exc_info=True)
+                    # This branch should never run. It's a safety net in case of
+                    # bugs. Since we don't know what happened, we will close the
+                    # connection and raise the exception to the caller.
                     wait_for_close = False
                     raise_close_exc = True
                     self.set_connection_exc(exc)
+                else:
+                    # Check if the connection is expected to close soon.
+                    if self.protocol.close_expected():
+                        wait_for_close = True
+                        # Set the close deadline based on the close timeout.
+                        # Since we tested earlier that protocol.state is OPEN
+                        # (or CONNECTING), self.close_deadline is still None.
+                        assert self.close_deadline is None
+                        self.set_close_deadline()
+                    # Write outgoing data to the socket. Draining is deferred
+                    # until the lock is released to avoid a deadlock.
+                    try:
+                        self.send_data()
+                        need_drain = True
+                    except Exception as exc:
+                        if self.debug:
+                            self.logger.debug(
+                                "! error while sending data",
+                                exc_info=True,
+                            )
+                        # While the only expected exception here is OSError,
+                        # other exceptions would be treated identically.
+                        wait_for_close = False
+                        raise_close_exc = True
+                        self.set_connection_exc(exc)
 
-        else:  # self.protocol.state is not expected_state
-            # Minor layering violation: we assume that the connection
-            # will be closing soon if it isn't in the expected state.
-            wait_for_close = True
-            # Calculate close_deadline if it wasn't set yet.
-            if self.close_deadline is None:
-                if self.close_timeout is not None:
+            else:  # self.protocol.state is not expected_state
+                # Minor layering violation: we assume that the connection
+                # will be closing soon if it isn't in the expected state.
+                wait_for_close = True
+                # Calculate close_deadline if it wasn't set yet.
+                if self.close_deadline is None and self.close_timeout is not None:
                     self.close_deadline = self.loop.time() + self.close_timeout
-            raise_close_exc = True
+                raise_close_exc = True
+
+        # Apply flow control outside the lock so the event loop can process
+        # incoming frames and other writers can make progress.
+        if need_drain and not raise_close_exc:
+            try:
+                await self.drain()
+            except Exception as exc:
+                if self.debug:
+                    self.logger.debug(
+                        "! error while sending data",
+                        exc_info=True,
+                    )
+                wait_for_close = False
+                raise_close_exc = True
+                self.set_connection_exc(exc)
 
         # If the connection is expected to close soon and the close timeout
         # elapses, close the socket to terminate the connection.
@@ -956,10 +995,28 @@ class Connection(asyncio.Protocol):
         # If an error occurred, close the transport to terminate the connection and
         # raise an exception.
         if raise_close_exc:
-            self.transport.abort()
+            # Serialize the terminal teardown so concurrent writers that time
+            # out together abort the transport exactly once.
+            async with self.close_lock:
+                if not self.aborting and not self.connection_lost_waiter.done():
+                    self.aborting = True
+                    self.transport.abort()
             # Wait for the protocol state to be CLOSED before accessing close_exc.
             await asyncio.shield(self.connection_lost_waiter)
             raise self.close_exc
+
+    def set_close_deadline(self) -> None:
+        """
+        Set the deadline for the closing handshake, at most once.
+
+        The deadline is anchored to the first moment when the connection is
+        expected to close, so concurrent close paths share a single budget
+        instead of resetting it.
+
+        """
+        if self.protocol.close_expected() and self.close_deadline is None:
+            if self.close_timeout is not None:
+                self.close_deadline = self.loop.time() + self.close_timeout
 
     def send_data(self) -> None:
         """
@@ -1102,10 +1159,7 @@ class Connection(asyncio.Protocol):
             self.set_connection_exc(exc)
 
         # If needed, set the close deadline based on the close timeout.
-        if self.protocol.close_expected():
-            if self.close_deadline is None:
-                if self.close_timeout is not None:
-                    self.close_deadline = self.loop.time() + self.close_timeout
+        self.set_close_deadline()
 
         # If self.send_data raised an exception, then events are lost.
         # Given that automatic responses write small amounts of data,

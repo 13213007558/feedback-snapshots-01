@@ -884,6 +884,54 @@ class ClientConnectionTests(LoggingTestCase, unittest.IsolatedAsyncioTestCase):
         await self.connection.close()
         await self.assertNoFrameSent()
 
+    async def test_concurrent_close_sends_one_close_frame(self):
+        """Concurrent close calls share a single closing handshake."""
+        close_tasks = [
+            asyncio.create_task(self.connection.close()),
+            asyncio.create_task(self.connection.close(CloseCode.GOING_AWAY)),
+        ]
+        await asyncio.gather(*close_tasks)
+
+        self.assertEqual(self.connection.state, CLOSED)
+        # The closing handshake sends one close frame, then EOF.
+        await self.assertFrameSent(Frame(CLOSE, b"\x03\xe8"))
+        self.assertEqual(self.connection.connection_lost_waiter.done(), True)
+
+    async def test_concurrent_close_aborts_once_on_timeout(self):
+        """Concurrent close calls time out together and abort once."""
+        real_abort = self.connection.transport.abort
+        async with (
+            self.drop_frames_rcvd(),
+            self.drop_eof_rcvd(),
+        ):
+            with patch.object(
+                self.connection.transport, "abort", wraps=real_abort
+            ) as abort:
+                close_tasks = [
+                    asyncio.create_task(self.connection.close()),
+                    asyncio.create_task(self.connection.close(CloseCode.GOING_AWAY)),
+                ]
+                await asyncio.gather(*close_tasks)
+
+        self.assertEqual(self.connection.state, CLOSED)
+        # Only the first close call sends a close frame.
+        await self.assertFrameSent(Frame(CLOSE, b"\x03\xe8"))
+        abort.assert_called_once()
+
+    async def test_close_canceled_then_retried_completes(self):
+        """A canceled close lets a later close finish the handshake."""
+        async with self.delay_frames_rcvd(MS), self.delay_eof_rcvd(MS):
+            close_task = asyncio.create_task(self.connection.close())
+            await asyncio.sleep(0)
+            close_task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await close_task
+
+            await self.connection.close()
+
+        self.assertEqual(self.connection.state, CLOSED)
+        self.assertTrue(self.connection.connection_lost_waiter.done())
+
     async def test_close_during_recv(self):
         """close aborts recv when called concurrently with recv."""
 
