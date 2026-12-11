@@ -64,11 +64,14 @@ module Rinda
 
     def expired?
       return true unless @expires
-      return false if @expires > Time.now
+      now = Time.now
+      return false if @expires > now
       return true if @renewer.nil?
       renew(@renewer)
       return true unless @expires
-      return @expires < Time.now
+      # Use <= so a deadline reached within the same second (the boundary a
+      # renewal and query can collide on) is consistently treated as expired.
+      @expires <= Time.now
     end
 
     ##
@@ -188,6 +191,13 @@ module Rinda
       @place = place
       @cond = place.new_cond
       @found = nil
+      # A monotonic deadline for finite request timeouts.  Waiting on the
+      # condition with the remaining time makes a read/take deadline fire on
+      # time instead of relying on the keeper's coarse scan period.
+      @wait_deadline =
+        if Numeric === expires
+          Process.clock_gettime(Process::CLOCK_MONOTONIC) + expires
+        end
     end
 
     def cancel
@@ -196,7 +206,12 @@ module Rinda
     end
 
     def wait
-      @cond.wait
+      if @wait_deadline
+        remaining = @wait_deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        @cond.wait(remaining) if remaining > 0
+      else
+        @cond.wait
+      end
     end
 
     def read(tuple)
@@ -451,16 +466,17 @@ module Rinda
       entry = create_entry(tuple, sec)
       synchronize do
         if entry.expired?
-          @read_waiter.find_all_template(entry).each do |template|
-            template.read(tuple)
-          end
+          # The entry is already dead (its term or its renewer expired during
+          # construction).  It is never inserted into the bag, so it must not
+          # be handed to a waiting reader or signalled to a waiter as a match.
+          # Observers still receive the write followed by its exit.
           notify_event('write', entry.value)
           notify_event('delete', entry.value)
         else
           @bag.push(entry)
           start_keeper if entry.expires
           @read_waiter.find_all_template(entry).each do |template|
-            template.read(tuple)
+            template.signal
           end
           @take_waiter.find_all_template(entry).each do |template|
             template.signal
@@ -529,10 +545,16 @@ module Rinda
         begin
           @read_waiter.push(template)
           start_keeper if template.expires
-          template.wait
-          raise RequestCanceledError if template.canceled?
-          raise RequestExpiredError if template.expired?
-          return template.found
+          while true
+            raise RequestCanceledError if template.canceled?
+            raise RequestExpiredError if template.expired?
+            # Re-find under the lock so only a live, matching entry is
+            # returned.  A wakeup caused by a write or a keeper scan must
+            # never deliver an expired or removed record.
+            entry = @bag.find(template)
+            return entry.value if entry
+            template.wait
+          end
         ensure
           @read_waiter.delete(template)
         end
