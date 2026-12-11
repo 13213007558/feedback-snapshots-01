@@ -21,6 +21,7 @@ from .backend import RateLimiterBackend
 from .barrier import Barrier
 from .bucket import BucketRateLimiter
 from .concurrent import ConcurrentRateLimiter
+from .paced import PacedRateLimiter
 from .rate_limiter import RateLimiter, RateLimitExceeded
 from .window import WindowRateLimiter
 
@@ -31,5 +32,6 @@ __all__ = [
     "Barrier",
     "BucketRateLimiter",
     "ConcurrentRateLimiter",
+    "PacedRateLimiter",
     "WindowRateLimiter",
 ]

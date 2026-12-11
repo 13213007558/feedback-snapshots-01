@@ -85,6 +85,8 @@ setup(
         "dramatiq.rate_limits.backends",
         "dramatiq.results",
         "dramatiq.results.backends",
+        "rate_control_group",
+        "rate_control_group.tests",
     ],
     include_package_data=True,
     python_requires=">=3.11",

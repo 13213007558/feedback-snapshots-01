@@ -16,6 +16,21 @@ Fixed
   as a closed connection instead of an unexpected error.
   (`#894`_, `#895`_, `@HardMax71`_, `@LincolnPuzey`_)
 
+Added
+^^^^^
+
+* Add ``PacedRateLimiter`` (``dramatiq.rate_limits``), a group-wide smooth
+  start-rate gate with runtime ``pause``/``resume(limit=...)``/``set_limit``
+  support.  It keeps one shared scheduling deadline per execution group,
+  re-anchors pacing on resume so paused time never accrues burst credit,
+  and enforces a sliding-window cap in addition to fixed spacing.  Add the
+  opt-in ``RateLimitMiddleware`` (``dramatiq.middleware``) that blocks on
+  the shared gate inside ``before_process_message`` for a configured queue
+  or actor set.  The ``rate_control_group`` package is a runnable
+  reference scenario (business-id ledger, cooperative cancellation,
+  pre-pause I/O permits, independent neighbor queue and P99 probe) with
+  discriminating pytest coverage.
+
 .. _#894: https://github.com/Bogdanp/dramatiq/issues/894
 .. _#895: https://github.com/Bogdanp/dramatiq/pull/895
 .. _@HardMax71: https://github.com/HardMax71

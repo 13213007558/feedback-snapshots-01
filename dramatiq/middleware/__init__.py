@@ -24,6 +24,7 @@ from .current_message import CurrentMessage
 from .group_callbacks import GroupCallbacks
 from .middleware import Middleware, MiddlewareError, SkipMessage
 from .pipelines import Pipelines
+from .rate_limit import RateLimitMiddleware
 from .retries import Retries
 from .shutdown import Shutdown, ShutdownNotifications
 from .threading import Interrupt, raise_thread_exception
@@ -44,6 +45,7 @@ __all__ = [
     "CurrentMessage",
     "GroupCallbacks",
     "Pipelines",
+    "RateLimitMiddleware",
     "Retries",
     "Shutdown",
     "ShutdownNotifications",
