@@ -1,6 +1,8 @@
 # -*- encoding: binary -*-
 # frozen_string_literal: true
 
+require 'logger'
+
 require 'pitchfork/pitchfork_http'
 require 'pitchfork/listeners'
 require 'pitchfork/select_waiter'
@@ -125,6 +127,7 @@ module Pitchfork
       options[:use_defaults] = true
       self.config = Pitchfork::Configurator.new(options)
       self.listener_opts = {}
+      @listener_log_sinks = {}
 
       proc_name role: 'monitor', status: ARGV.join(' ')
 
@@ -268,9 +271,13 @@ module Pitchfork
     # different monitors are spawned during a transparent upgrade.
     def listen(address, opt = listener_opts[address] || {})
       address = config.expand_addr(address)
+      opt = opt.dup
+      if log_sink = opt.delete(:log_sink)
+        key = String === address ? address : sock_name(address)
+        @listener_log_sinks[key] = log_sink
+      end
       return if String === address && listener_names.include?(address)
 
-      opt = opt.dup
       delay = opt[:delay] || 0.5
       tries = opt[:tries] || 5
       queues = opt[:queues] ||= 1
@@ -1004,7 +1011,7 @@ module Pitchfork
 
     # once a client is accepted, it is processed in its entirety here
     # in 3 easy steps: read request, call app, write app response
-    def process_client(client, worker, timeout_handler)
+    def process_client(client, worker, timeout_handler, rack_logger = nil)
       accepted_at = Process.clock_gettime(Process::CLOCK_REALTIME)
       response_written = false
       env = nil
@@ -1019,6 +1026,7 @@ module Pitchfork
 
       env["pitchfork.worker"] = worker
       env["pitchfork.accepted_at"] = accepted_at
+      env["rack.logger"] = rack_logger if rack_logger
       timeout_handler.rack_env = env
       env["pitchfork.timeout"] = timeout_handler
 
@@ -1164,6 +1172,8 @@ module Pitchfork
     def worker_loop(worker)
       readers = init_worker_process(worker)
       waiter = prep_readers(readers)
+      log_sinks = worker_log_sinks(readers)
+      sink_loggers = {}
 
       ready = readers.dup
       run_callback!(@after_worker_ready, "after_worker_ready", self, worker)
@@ -1193,16 +1203,26 @@ module Pitchfork
             else
               worker.busy = true
               timeout_handler = prepare_timeout(worker)
-              request_env = process_client(client, worker, timeout_handler)
-              if timeout_handler.timed_out?
-                # before_worker_exit already ran in the timeout thread.
-                logger.error("#{worker.to_log} SystemExit was swallowed by the application, exiting")
-                Process.exit
-              end
+              # Pin the listener's log destination for the whole request
+              # so all of its records land in a single destination,
+              # exactly once, even if the sink is swapped mid-request.
+              log_sink = log_sinks[sock]
+              log_sink&.pin!
+              begin
+                request_env = process_client(client, worker, timeout_handler,
+                                             log_sink && (sink_loggers[log_sink] ||= build_sink_logger(log_sink)))
+                if timeout_handler.timed_out?
+                  # before_worker_exit already ran in the timeout thread.
+                  logger.error("#{worker.to_log} SystemExit was swallowed by the application, exiting")
+                  Process.exit
+                end
 
-              if request_env
-                worker.increment_requests_count
-                safe_run_callback(@after_request_complete, "after_request_complete", self, worker, request_env)
+                if request_env
+                  worker.increment_requests_count
+                  safe_run_callback(@after_request_complete, "after_request_complete", self, worker, request_env)
+                end
+              ensure
+                log_sink&.unpin!
               end
             end
 
@@ -1356,6 +1376,30 @@ module Pitchfork
     # returns an array of string names for the given listener array
     def listener_names(listeners = LISTENERS)
       listeners.map { |io| sock_name(io) }
+    end
+
+    # maps listener IOs to the LogSink they were configured with,
+    # for listeners declared with the +log_sink+ option
+    def worker_log_sinks(readers)
+      return {} if @listener_log_sinks.empty?
+
+      sinks = {}
+      readers.each do |io|
+        if IO === io && (sink = @listener_log_sinks[sock_name(io)])
+          sinks[io] = sink
+        end
+      end
+      sinks
+    end
+
+    def build_sink_logger(log_sink)
+      logger = Logger.new(log_sink)
+      if Logger === @logger
+        logger.level = @logger.level
+        logger.progname = @logger.progname
+        logger.formatter = @logger.formatter
+      end
+      logger
     end
 
     def build_app!

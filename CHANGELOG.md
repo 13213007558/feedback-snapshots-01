@@ -1,5 +1,11 @@
 # Unreleased
 
+- Add `Pitchfork::LogSink` and a `log_sink` listener option, allowing each
+  listen endpoint's log destination to be swapped at runtime without
+  restarting the monitor.  Swapping never blocks on a slow log receiver,
+  in-flight requests finish logging to their previous destination exactly
+  once, and the previous destination is closed once they drain.
+
 # 0.19.0
 
 - Add `after_child_ready` hook.

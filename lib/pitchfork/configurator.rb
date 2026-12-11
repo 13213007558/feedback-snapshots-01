@@ -265,6 +265,12 @@ module Pitchfork
           Numeric === value or
             raise ArgumentError, "not numeric: delay=#{value.inspect}"
         end
+        if (value = options[:log_sink])
+          [ :write, :close, :swap, :pin!, :unpin! ].each do |m|
+            value.respond_to?(m) and next
+            raise ArgumentError, "log_sink=#{value.inspect} does not respond to method=#{m}"
+          end
+        end
         set[:listener_opts][address].merge!(options)
       end
 

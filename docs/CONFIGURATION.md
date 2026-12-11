@@ -203,6 +203,48 @@ The following options may be specified (but are generally not needed):
 
   Default: `1`
 
+- `log_sink: Pitchfork::LogSink`
+
+  Routes the request log of this listener to the given
+  {Pitchfork::LogSink}[https://github.com/Shopify/pitchfork/blob/master/lib/pitchfork/log_sink.rb]
+  instead of the global `logger`.  Each listener may have its own sink,
+  so the log destinations of multiple listen endpoints can be switched
+  independently of each other.
+
+  For every request accepted on the listener, `env["rack.logger"]` is a
+  `Logger` writing to the sink, and the sink is pinned for the duration
+  of the request: all of the request's log records go to the
+  destination that was current when the request was accepted, exactly
+  once, even if the sink is swapped while the request is in flight.
+  Requests accepted after a swap go to the new destination.
+
+  `LogSink#swap` installs the new destination and returns immediately;
+  it never writes to, flushes or closes the previous destination, so a
+  slow or stalled log receiver cannot block the process serving
+  requests.  The previous destination is closed once the last
+  in-flight request holding it finishes (natural drain).
+
+  Call `swap` from a regular thread or process (e.g. a control thread
+  watching for a rotation command), never from a signal handler:
+  `LogSink` relies on a `Mutex`, like most of Pitchfork.
+
+    main_sink = Pitchfork::LogSink.new(TCPSocket.new("logs.example.com", 1514))
+    health_sink = Pitchfork::LogSink.new(TCPSocket.new("logs.example.com", 1514))
+
+    listen "0.0.0.0:8080", log_sink: main_sink
+    listen "0.0.0.0:8081", log_sink: health_sink
+
+    after_worker_fork do |server, worker|
+      # e.g. reconnect per worker and watch for rotation commands here
+    end
+
+  Note the sinks are evaluated in the monitor process, so workers
+  inherit their destinations.  If destinations are connections (rather
+  than files), it is recommended to swap them for per-process
+  connections in `after_worker_fork`.
+
+  Default: `nil` (requests use the global `logger`)
+
 
 ### `poller`
 
