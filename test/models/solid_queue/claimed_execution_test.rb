@@ -187,7 +187,7 @@ class SolidQueue::ClaimedExecutionTest < ActiveSupport::TestCase
     assert_equal "provider_job_id: #{job.provider_job_id}", JobBuffer.last_value
   end
 
-  test "discarding claimed executions in bulk raises UndiscardableError" do
+  test "discard claimed executions in bulk raises UndiscardableError" do
     assert_raises SolidQueue::Execution::UndiscardableError do
       SolidQueue::ClaimedExecution.discard_all_in_batches
     end
@@ -195,6 +195,93 @@ class SolidQueue::ClaimedExecutionTest < ActiveSupport::TestCase
     assert_raises SolidQueue::Execution::UndiscardableError do
       SolidQueue::ClaimedExecution.discard_all_from_jobs([])
     end
+  end
+
+  test "a claim records the process incarnation that took it" do
+    claimed_execution = prepare_and_claim_job AddToBufferJob.perform_later(42)
+
+    assert_equal @process.id, claimed_execution.process_id
+    assert_equal @process.token, claimed_execution.process_token
+    assert claimed_execution.process_token.present?
+  end
+
+  test "a process only fails the claims of its own incarnation" do
+    # Another incarnation of the same process id, as a copied process row would be
+    other_token_execution = prepare_and_claim_job AddToBufferJob.perform_later(42)
+    other_token_execution.update_column(:process_token, "another-incarnation")
+
+    own_execution = prepare_and_claim_job AddToBufferJob.perform_later(43)
+    @process.fail_all_claimed_executions_with(RuntimeError.new)
+
+    assert own_execution.job.reload.failed?
+    assert other_token_execution.job.reload.failed_execution.nil?
+  end
+
+  test "a claim is orphaned when its process id belongs to another incarnation" do
+    claimed_execution = prepare_and_claim_job AddToBufferJob.perform_later(42)
+    assert_not_includes SolidQueue::ClaimedExecution.orphaned, claimed_execution
+
+    claimed_execution.update_column(:process_token, "another-incarnation")
+
+    assert_includes SolidQueue::ClaimedExecution.orphaned, claimed_execution
+  end
+
+  test "orphan recovery fails a lost process's job but only clears a foreign claim" do
+    lost_process = SolidQueue::Process.register(kind: "Worker", pid: 43, name: "worker-404")
+    lost_execution = prepare_and_claim_job AddToBufferJob.perform_later(42), process: lost_process
+    lost_process.delete
+
+    # A claim copied over from another incarnation whose process id is now a
+    # healthy, registered process: its job is not this queue's to fail
+    foreign_execution = prepare_and_claim_job AddToBufferJob.perform_later(43)
+    foreign_execution.update_column(:process_token, "another-incarnation")
+
+    SolidQueue::ClaimedExecution.recover_orphaned
+
+    assert lost_execution.job.reload.failed?
+    assert_not foreign_execution.job.reload.failed?
+    assert_empty SolidQueue::ClaimedExecution.where(id: [ lost_execution.id, foreign_execution.id ])
+  end
+
+  test "a stale executor doesn't run a job a newer claim already took" do
+    job = SolidQueue::Job.find_by(active_job_id: AddToBufferJob.perform_later(42).job_id)
+    job.prepare_for_execution
+
+    SolidQueue::ReadyExecution.claim(job.queue_name, 1, @process.id)
+    stale_execution = SolidQueue::ClaimedExecution.find_by!(job_id: job.id)
+    stale_execution.delete
+
+    # Another incarnation of the worker takes the same job, then the stale
+    # copy tries to run it
+    SolidQueue::ReadyExecution.claim(job.queue_name, 1, @process.id)
+    stale_execution.perform
+
+    assert_empty JobBuffer.values
+    assert_not job.reload.finished?
+  end
+
+  test "releasing the claim of a finished job doesn't queue it again" do
+    claimed_execution = prepare_and_claim_job AddToBufferJob.perform_later(42)
+    claimed_execution.job.finished!
+
+    assert_no_difference -> { SolidQueue::ReadyExecution.count } do
+      claimed_execution.release
+    end
+
+    assert claimed_execution.job.reload.finished?
+    assert_not SolidQueue::ClaimedExecution.exists?(claimed_execution.id)
+  end
+
+  test "failing the claim of a finished job doesn't record a failure" do
+    claimed_execution = prepare_and_claim_job AddToBufferJob.perform_later(42)
+    claimed_execution.job.finished!
+
+    assert_no_difference -> { SolidQueue::FailedExecution.count } do
+      claimed_execution.failed_with(RuntimeError.new("too late"))
+    end
+
+    assert_not claimed_execution.job.reload.failed?
+    assert_not SolidQueue::ClaimedExecution.exists?(claimed_execution.id)
   end
 
   private

@@ -8,14 +8,38 @@ class SolidQueue::Process < SolidQueue::Record
 
   store :metadata, coder: JSON
 
-  def self.register(**attributes)
-    SolidQueue.instrument :register_process, **attributes do |payload|
-      create!(attributes.merge(last_heartbeat_at: Time.current)).tap do |process|
-        payload[:process_id] = process.id
+  class << self
+    # A process row can be recreated with the same id: a migration can copy it
+    # between databases, and a pruned registration can be replaced by a fresh
+    # one. The token tells incarnations apart so recovery only touches the
+    # claims of the process that actually held them.
+    # Memoized with defined? rather than ||= so a false result (no token
+    # column) doesn't re-query the schema on every poll.
+    def incarnation_tracking?
+      unless defined?(@incarnation_tracking)
+        @incarnation_tracking = table_exists? && column_names.include?("token")
       end
-    rescue Exception => error
-      payload[:error] = error
-      raise
+
+      @incarnation_tracking
+    end
+
+    def generate_token
+      SecureRandom.uuid
+    end
+
+    def register(**attributes)
+      SolidQueue.instrument :register_process, **attributes do |payload|
+        attributes = attributes.merge(last_heartbeat_at: Time.current)
+        attributes[:token] ||= generate_token if incarnation_tracking?
+
+        create!(attributes).tap do |process|
+          payload[:process_id] = process.id
+          payload[:process_token] = process.token
+        end
+      rescue Exception => error
+        payload[:error] = error
+        raise
+      end
     end
   end
 
@@ -42,6 +66,12 @@ class SolidQueue::Process < SolidQueue::Record
       payload[:error] = error
       raise
     end
+  end
+
+  # The incarnation token is nil on databases where the migration that adds it
+  # hasn't run yet, so old and new versions can run side by side.
+  def token
+    has_attribute?(:token) ? self[:token] : nil
   end
 
   private

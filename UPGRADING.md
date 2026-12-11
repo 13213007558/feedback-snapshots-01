@@ -1,3 +1,15 @@
+# Upgrading to version 1.7.3
+Process registrations now carry a token that identifies each registration, and claimed executions record the token of the process that took them. Recovery and finalization only touch claims that belong to the exact registration that took them, so a process that reuses a previous registration's id — for example, after the queue tables are copied over during a migration — doesn't fail, release, or complete the jobs of the earlier one.
+
+Existing installations need the new columns and their indexes. Fresh installs get them with the base schema, so the migration skips anything that already exists:
+
+```bash
+bin/rails solid_queue:update
+bin/rails db:migrate
+```
+
+The migration is optional for now: until you run it, everything works as before, and registrations and claims created earlier, or by older versions, have no token and keep matching by process id. It will become part of the required schema in Solid Queue 2.0.
+
 # Upgrading to version 1.7.2
 Jobs with [concurrency controls](README.md#concurrency-controls) now remember which semaphore they got their slot from, in their serialized job data, and give the slot back only to that semaphore. Before, a job that ran past its `duration` gave its slot back to the semaphore a later job had created after the job's own one expired, so one more job than the limit allowed could run at the same time, and keep doing so until the jobs waiting for that key ran out.
 

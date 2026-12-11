@@ -14,6 +14,11 @@ module SolidQueue::Processes
       process&.id
     end
 
+    # The incarnation token of this process's current registration
+    def process_token
+      process&.token
+    end
+
     private
       attr_accessor :process
 

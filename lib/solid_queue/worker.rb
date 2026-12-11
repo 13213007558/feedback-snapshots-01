@@ -45,8 +45,14 @@ module SolidQueue
 
       def claim_executions
         with_polling_volume do
-          SolidQueue::ReadyExecution.claim(queues, pool.available_capacity, process_id)
+          SolidQueue::ReadyExecution.claim(queues, pool.available_capacity, claimed_process)
         end
+      end
+
+      # Claims record the process's incarnation token along with its id, so
+      # recovery can tell this registration apart from one that reuses its id.
+      def claimed_process
+        process || process_id
       end
 
       def request_termination

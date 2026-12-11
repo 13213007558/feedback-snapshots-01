@@ -690,6 +690,8 @@ When a process dies without a clean shutdown (for example, `SIGKILL`ed by the OS
 
 Note that Active Job's `retry_on` and `rescue_from` have no effect on these errors: they only intercept exceptions raised while your job's `perform` method runs, and `ProcessPrunedError` (as well as `ProcessExitError` and `ProcessMissingError`) is never raised inside the job. The process that was running the job is gone by then — the error is recorded directly as a failed execution by a *different* process, after the fact, so there's no job execution left for Active Job's retry machinery to hook into. To retry these jobs, act on the failed executions from the outside instead: manually, via [Mission Control — Jobs](https://github.com/rails/mission_control-jobs), or automatically, with a subscription like the one below.
 
+Recovery only applies to claims that belong to the process it's recovering. Each process registers with a token that identifies that particular registration, and every claim records the token of the process that took it. If a registration is replaced by a new one that reuses its database id — for example, because the queue tables were copied over during a migration, or a pruned process was recorded again with the same id — the earlier incarnation's claims aren't mistaken for the new one's, and vice versa. The new process doesn't fail, release, or complete jobs whose claims carry another incarnation's token, and its own jobs aren't failed because an old claim under the same id was pruned. Claims and registrations from before this tracking existed have no token and keep working by process id, so old and new versions can run side by side.
+
 If you know your jobs are idempotent and want to implement your own recovery policy, you can subscribe to the `fail_many_claimed.solid_queue` event, which includes the error and the affected job IDs in its payload:
 
 ```ruby
@@ -811,6 +813,8 @@ bin/rails db:migrate
 Until you do, Solid Queue works exactly as before—jobs enqueue and run without any batch bookkeeping, trying to start a batch raises, and the dispatcher logs a deprecation warning to remind you the migration is pending. It becomes part of the base schema in Solid Queue 2.0.
 
 The copied migration is yours to adapt: if you're on PostgreSQL with a large jobs table, consider building the jobs index concurrently—`algorithm: :concurrently` on its `add_index`, with `disable_ddl_transaction!` on the migration—so the build doesn't block enqueues while it runs. Everything in the migration skips what already exists, so it's safe to rerun after a failure; just drop the invalid index a failed concurrent build leaves behind first.
+
+The same upgrade also adds the process tokens that let recovery tell process incarnations apart (see [Jobs interrupted by non-graceful process death](#jobs-interrupted-by-non-graceful-process-death)). Until you run it, everything works as before and claims keep matching by process id.
 
 ## Puma plugin
 
