@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+- Add `Faktory::Archive` catalog-archive coordination for independent-broker
+  cutover: unique catalog instance identity, accepted-page membership ledger,
+  idempotent page results, checksummed completion receipts and a file store
+  safe across co-located containers. Includes a three-peer/two-broker
+  reference scenario under `examples/catalog_archive` and unit tests.
+
 ## 2.2.0
 
 - Add support for Active Job's transaction and iteration adapter hooks [#92]

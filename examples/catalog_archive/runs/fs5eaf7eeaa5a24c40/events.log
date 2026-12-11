@@ -1,0 +1,76 @@
+[20:51:18.130] peer=2 worker 2 starting against old=10.4.2.2:7419 new=10.4.2.3:7419
+[20:51:18.211] peer=0 worker 0-bg starting against old=10.4.2.2:7419 new=10.4.2.3:7419
+[20:51:18.213] peer=0 PHASE start {:run_id=>"fs5eaf7eeaa5a24c40", :old=>"10.4.2.2:7419", :new=>"10.4.2.3:7419"}
+[20:51:18.214] peer=0 director peer=0 orchestrating; run_dir=/work/examples/catalog_archive/runs/fs5eaf7eeaa5a24c40
+[20:51:18.217] peer=0 catalogs accepted with same business number 0007: old=d04309d2 (archive-a) new=ed3fb3ee (archive-b)
+[20:51:18.220] peer=0 PUSH archive-a/old#0007@g1 seq=1 key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0001
+[20:51:18.227] peer=2 PAGE_OK side=0 catalog=archive-a/old#0007 seq=1 delay=0ms key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0001 jid=6db39eed
+[20:51:18.277] peer=1 worker 1 starting against old=10.4.2.2:7419 new=10.4.2.3:7419
+[20:51:18.286] peer=0 PUSH archive-a/old#0007@g1 seq=2 key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0002
+[20:51:18.288] peer=0 PAGE_OK side=0 catalog=archive-a/old#0007 seq=2 delay=0ms key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0002 jid=0c704c06
+[20:51:18.349] peer=0 PUSH archive-a/old#0007@g1 seq=3 key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0003
+[20:51:18.352] peer=1 PAGE_OK side=0 catalog=archive-a/old#0007 seq=3 delay=0ms key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0003 jid=8d903d5e
+[20:51:18.413] peer=0 PUSH archive-a/old#0007@g1 seq=4 key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0004
+[20:51:19.475] peer=0 PHASE cutover {}
+[20:51:19.478] peer=0 PUSH archive-b/new#0007@g1 seq=1 key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0001
+[20:51:19.481] peer=2 PAGE_OK side=1 catalog=archive-b/new#0007 seq=1 delay=0ms key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0001 jid=34623aab
+[20:51:19.521] peer=0 PUSH archive-b/new#0007@g1 seq=2 key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0002
+[20:51:19.523] peer=0 PAGE_OK side=1 catalog=archive-b/new#0007 seq=2 delay=0ms key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0002 jid=a1d03df9
+[20:51:19.535] peer=2 PAGE_OK side=0 catalog=archive-a/old#0007 seq=4 delay=0ms key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0004 jid=81cc4ac0
+[20:51:19.563] peer=0 PUSH archive-b/new#0007@g1 seq=3 key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0003
+[20:51:19.566] peer=1 PAGE_OK side=1 catalog=archive-b/new#0007 seq=3 delay=0ms key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0003 jid=4ea83986
+[20:51:19.606] peer=0 PUSH archive-b/new#0007@g1 seq=4 key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0004
+[20:51:19.608] peer=2 PAGE_OK side=1 catalog=archive-b/new#0007 seq=4 delay=0ms key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0004 jid=4a52d7ff
+[20:51:19.648] peer=0 PUSH archive-b/new#0007@g1 seq=5 key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0005
+[20:51:19.691] peer=0 PUSH archive-b/new#0007@g1 seq=6 key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0006
+[20:51:19.734] peer=0 PUSH archive-a/old#0007@g1 seq=5 key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0005
+[20:51:19.737] peer=0 PAGE_OK side=0 catalog=archive-a/old#0007 seq=5 delay=0ms key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0005 jid=15ffeecf
+[20:51:19.741] peer=0 PAGE_OK side=1 catalog=archive-b/new#0007 seq=5 delay=0ms key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0005 jid=d06fcb99
+[20:51:19.857] peer=0 PUSH archive-a/old#0007@g1 seq=6 key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0006
+[20:51:19.861] peer=1 PAGE_OK side=0 catalog=archive-a/old#0007 seq=6 delay=0ms key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0006 jid=48031c36
+[20:51:19.864] peer=1 PAGE_OK side=1 catalog=archive-b/new#0007 seq=6 delay=0ms key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0006 jid=d5e4c38f
+[20:51:19.982] peer=0 PUSH archive-a/old#0007@g1 seq=7 key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0007
+[20:51:19.985] peer=2 PAGE_OK side=0 catalog=archive-a/old#0007 seq=7 delay=0ms key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0007 jid=c39a6de3
+[20:51:20.105] peer=0 PUSH archive-a/old#0007@g1 seq=8 key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0008
+[20:51:21.744] peer=0 PHASE dual-write-trial {}
+[20:51:21.746] peer=0 PUSH archive-b/new#0007@g1 seq=7 key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0007
+[20:51:21.748] peer=2 PAGE_OK side=1 catalog=archive-b/new#0007 seq=7 delay=0ms key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0007 jid=454cd191
+[20:51:21.794] peer=0 PUSH archive-b/new#0007@g1 seq=8 key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0008
+[20:51:21.845] peer=0 PUSH archive-b/new#0007@g1 seq=9 key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0009
+[20:51:21.893] peer=0 PUSH archive-b/new#0007@g1 seq=10 key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0010
+[20:51:21.940] peer=0 PUSH archive-b/new#0007@g1 seq=11 key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0011
+[20:51:21.988] peer=0 PUSH archive-b/new#0007@g1 seq=12 key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0012
+[20:51:22.018] peer=1 PAGE_OK side=1 catalog=archive-b/new#0007 seq=8 delay=0ms key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0008 jid=0619aba6
+[20:51:22.531] peer=0 PHASE rollback {}
+[20:51:22.533] peer=0 PUSH archive-a/old#0007@g1 seq=9 key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0009
+[20:51:22.536] peer=2 PAGE_OK side=0 catalog=archive-a/old#0007 seq=9 delay=0ms key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0009 jid=2fc31dc1
+[20:51:22.539] peer=2 PAGE_OK side=1 catalog=archive-b/new#0007 seq=9 delay=0ms key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0009 jid=8dd37abf
+[20:51:22.597] peer=0 PUSH archive-a/old#0007@g1 seq=10 key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0010
+[20:51:22.599] peer=1 PAGE_OK side=0 catalog=archive-a/old#0007 seq=10 delay=0ms key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0010 jid=d98d56f6
+[20:51:22.602] peer=1 PAGE_OK side=1 catalog=archive-b/new#0007 seq=10 delay=0ms key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0010 jid=45c645c3
+[20:51:22.661] peer=0 PUSH archive-a/old#0007@g1 seq=11 key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0011
+[20:51:22.663] peer=2 PAGE_OK side=0 catalog=archive-a/old#0007 seq=11 delay=0ms key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0011 jid=23195a74
+[20:51:22.666] peer=2 PAGE_OK side=1 catalog=archive-b/new#0007 seq=11 delay=0ms key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0011 jid=7067e9e7
+[20:51:22.723] peer=0 PUSH archive-a/old#0007@g1 seq=12 key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0012
+[20:51:22.726] peer=1 PAGE_OK side=0 catalog=archive-a/old#0007 seq=12 delay=0ms key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0012 jid=9cae1e51
+[20:51:22.729] peer=1 PAGE_OK side=1 catalog=archive-b/new#0007 seq=12 delay=0ms key=ed3fb3ee-5a59-4332-ab74-0c58d6a907b4:0012 jid=21d64536
+[20:51:22.789] peer=0 CHECK PASS new-broker catalog archive-b: completion receipt matches members and artifacts 
+[20:51:25.110] peer=0 PAGE_OK side=0 catalog=archive-a/old#0007 seq=8 delay=5000ms key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0008 jid=6f53b5c9
+[20:51:25.325] peer=0 CHECK PASS already-received late page keeps one unique result slow_key=d04309d2-1569-4bbf-8b72-8bfb956e6485:0008 results=12 artifact=art-d04309d2-p0008.json
+[20:51:25.329] peer=0 CHECK PASS old-broker catalog archive-a: completion receipt matches members and artifacts 
+[20:51:25.329] peer=0 CHECK PASS two independent catalog instances share number 0007 ["archive-a/old#0007:d04309d2", "archive-b/new#0007:ed3fb3ee"]
+[20:51:25.330] peer=0 CHECK PASS receipt old contains only its own accepted pages members=12 foreign=0
+[20:51:25.330] peer=0 CHECK PASS receipt new contains only its own accepted pages members=12 foreign=0
+[20:51:25.330] peer=0 CHECK PASS late old page is slotted in the old summary and absent from the new one d04309d2-1569-4bbf-8b72-8bfb956e6485:0008
+[20:51:25.330] peer=0 CHECK PASS equal total deliveries (12 old + 12 new) old=12 new=12
+[20:51:25.331] peer=0 CHECK PASS one unique artifact per delivered page (24) artifact_files=24
+[20:51:25.331] peer=0 CHECK PASS receipt artifacts are unique and all present unique=24
+[20:51:25.332] peer=0 CHECK PASS naive number-only aggregation would mix both catalogs (hazard demonstrated) naive_members=24 distinct_catalogs=2
+[20:51:26.871] peer=2 worker 2 done processed=10 failed=0
+[20:51:26.972] peer=1 worker 1 done processed=9 failed=0
+[20:51:27.185] peer=0 worker 0-bg done processed=5 failed=0
+[20:51:27.187] peer=0 CHECK PASS 3 production container(s) run page workers and all 24 pages succeed expected_containers=3 workers=["0-bg", "1", "2"] processed=24 failed=0
+[20:51:27.496] peer=0 CHECK PASS healthy enqueue all succeed raw=120/120 archive=120/120
+[20:51:27.497] peer=0 CHECK PASS enqueue P95 increase below 60 ms raw_p95=0.135ms archive_p95=3.731ms delta=3.596ms
+[20:51:27.497] peer=0 BENCH_RESULT raw={"n"=>120, "warmup"=>20, "successes"=>120, "p50_ms"=>0.106, "p95_ms"=>0.135, "p99_ms"=>0.147, "max_ms"=>0.156} archive={"n"=>120, "warmup"=>20, "successes"=>120, "p50_ms"=>1.964, "p95_ms"=>3.731, "p99_ms"=>4.517, "max_ms"=>5.143} delta_p95=3.596ms
+[20:51:27.498] peer=0 SCENARIO_PASS run=fs5eaf7eeaa5a24c40 verdict=/work/examples/catalog_archive/runs/fs5eaf7eeaa5a24c40/verdict.json

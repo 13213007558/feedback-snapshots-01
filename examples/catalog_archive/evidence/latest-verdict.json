@@ -1,0 +1,364 @@
+{
+  "schema": "faktory-archive-scenario/1",
+  "run_id": "fseeb982f554334dc5",
+  "at": "2026-12-11T21:04:59Z",
+  "role": "director",
+  "laboratory_peer": "0",
+  "topology": {
+    "old_broker": {
+      "host": "10.4.2.2",
+      "port": 7419
+    },
+    "new_broker": {
+      "host": "10.4.2.3",
+      "port": 7419
+    },
+    "production_peers": "3"
+  },
+  "checks": [
+    {
+      "name": "new-broker catalog archive-b: completion receipt matches members and artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "already-received late page keeps one unique result",
+      "ok": true,
+      "detail": "slow_key=8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0008 results=12 artifact=art-8659d2d5-p0008.json"
+    },
+    {
+      "name": "old-broker catalog archive-a: completion receipt matches members and artifacts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "two independent catalog instances share number 0007",
+      "ok": true,
+      "detail": "[\"archive-a/old#0007:8659d2d5\", \"archive-b/new#0007:bd35f092\"]"
+    },
+    {
+      "name": "receipt old contains only its own accepted pages",
+      "ok": true,
+      "detail": "members=12 foreign=0"
+    },
+    {
+      "name": "receipt new contains only its own accepted pages",
+      "ok": true,
+      "detail": "members=12 foreign=0"
+    },
+    {
+      "name": "late old page is slotted in the old summary and absent from the new one",
+      "ok": true,
+      "detail": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0008"
+    },
+    {
+      "name": "equal total deliveries (12 old + 12 new)",
+      "ok": true,
+      "detail": "old=12 new=12"
+    },
+    {
+      "name": "one unique artifact per delivered page (24)",
+      "ok": true,
+      "detail": "artifact_files=24"
+    },
+    {
+      "name": "receipt artifacts are unique and all present",
+      "ok": true,
+      "detail": "unique=24"
+    },
+    {
+      "name": "naive number-only aggregation would mix both catalogs (hazard demonstrated)",
+      "ok": true,
+      "detail": "naive_members=24 distinct_catalogs=2"
+    },
+    {
+      "name": "3 production container(s) run page workers and all 24 pages succeed",
+      "ok": true,
+      "detail": "expected_containers=3 workers=[\"0-bg\", \"1\", \"2\"] processed=24 failed=0"
+    },
+    {
+      "name": "healthy enqueue all succeed",
+      "ok": true,
+      "detail": "raw=120/120 archive=120/120"
+    },
+    {
+      "name": "enqueue P95 increase below 60 ms",
+      "ok": true,
+      "detail": "raw_p95=0.103ms archive_p95=1.556ms delta=1.453ms"
+    }
+  ],
+  "receipts": {
+    "old": {
+      "schema": "faktory-archive-receipt/1",
+      "catalog_id": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c",
+      "catalog_number": "0007",
+      "source": "archive-a",
+      "side": "old",
+      "generation": 1,
+      "member_count": 12,
+      "succeeded": 12,
+      "failed": 0,
+      "members": [
+        {
+          "page_key": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0001",
+          "seq": 1,
+          "entry_id": "0001",
+          "jid": "a958c965814cbc48e16e37ea",
+          "status": "succeeded",
+          "artifact": "art-8659d2d5-p0001.json"
+        },
+        {
+          "page_key": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0002",
+          "seq": 2,
+          "entry_id": "0002",
+          "jid": "d30f6089e1b0bf8cbd2bbdde",
+          "status": "succeeded",
+          "artifact": "art-8659d2d5-p0002.json"
+        },
+        {
+          "page_key": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0003",
+          "seq": 3,
+          "entry_id": "0003",
+          "jid": "4b51019be7202fc2f6b545fb",
+          "status": "succeeded",
+          "artifact": "art-8659d2d5-p0003.json"
+        },
+        {
+          "page_key": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0004",
+          "seq": 4,
+          "entry_id": "0004",
+          "jid": "671f4809045daed0ea1db001",
+          "status": "succeeded",
+          "artifact": "art-8659d2d5-p0004.json"
+        },
+        {
+          "page_key": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0005",
+          "seq": 5,
+          "entry_id": "0005",
+          "jid": "360202ec4f94de0b8c4ae8db",
+          "status": "succeeded",
+          "artifact": "art-8659d2d5-p0005.json"
+        },
+        {
+          "page_key": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0006",
+          "seq": 6,
+          "entry_id": "0006",
+          "jid": "1d50a4afb8b47b85c0974d22",
+          "status": "succeeded",
+          "artifact": "art-8659d2d5-p0006.json"
+        },
+        {
+          "page_key": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0007",
+          "seq": 7,
+          "entry_id": "0007",
+          "jid": "d03e1711fafb50b17440e911",
+          "status": "succeeded",
+          "artifact": "art-8659d2d5-p0007.json"
+        },
+        {
+          "page_key": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0008",
+          "seq": 8,
+          "entry_id": "0008",
+          "jid": "99c093100cac32bd5f2cd284",
+          "status": "succeeded",
+          "artifact": "art-8659d2d5-p0008.json"
+        },
+        {
+          "page_key": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0009",
+          "seq": 9,
+          "entry_id": "0009",
+          "jid": "b41e933e42224ea4aba89645",
+          "status": "succeeded",
+          "artifact": "art-8659d2d5-p0009.json"
+        },
+        {
+          "page_key": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0010",
+          "seq": 10,
+          "entry_id": "0010",
+          "jid": "8d83fb5671ed72b9c992e924",
+          "status": "succeeded",
+          "artifact": "art-8659d2d5-p0010.json"
+        },
+        {
+          "page_key": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0011",
+          "seq": 11,
+          "entry_id": "0011",
+          "jid": "0cd404f8e17df6253d4d5229",
+          "status": "succeeded",
+          "artifact": "art-8659d2d5-p0011.json"
+        },
+        {
+          "page_key": "8659d2d5-d7f5-45ec-b1da-ec5b1636fe4c:0012",
+          "seq": 12,
+          "entry_id": "0012",
+          "jid": "78a443d3c70c6f1197421e4e",
+          "status": "succeeded",
+          "artifact": "art-8659d2d5-p0012.json"
+        }
+      ],
+      "generated_at": "2026-12-11T21:04:57Z",
+      "checksum": "7612c91fe7b099867b9852c1bae0663e854605dbb25a4b0411c3665372acff68"
+    },
+    "new": {
+      "schema": "faktory-archive-receipt/1",
+      "catalog_id": "bd35f092-9140-4475-a600-7a8eca243901",
+      "catalog_number": "0007",
+      "source": "archive-b",
+      "side": "new",
+      "generation": 1,
+      "member_count": 12,
+      "succeeded": 12,
+      "failed": 0,
+      "members": [
+        {
+          "page_key": "bd35f092-9140-4475-a600-7a8eca243901:0001",
+          "seq": 1,
+          "entry_id": "0001",
+          "jid": "99c8638affab414f051abeb4",
+          "status": "succeeded",
+          "artifact": "art-bd35f092-p0001.json"
+        },
+        {
+          "page_key": "bd35f092-9140-4475-a600-7a8eca243901:0002",
+          "seq": 2,
+          "entry_id": "0002",
+          "jid": "7e2573e7f110cfc7083332f2",
+          "status": "succeeded",
+          "artifact": "art-bd35f092-p0002.json"
+        },
+        {
+          "page_key": "bd35f092-9140-4475-a600-7a8eca243901:0003",
+          "seq": 3,
+          "entry_id": "0003",
+          "jid": "72f3b58dbd28cabfede1e43f",
+          "status": "succeeded",
+          "artifact": "art-bd35f092-p0003.json"
+        },
+        {
+          "page_key": "bd35f092-9140-4475-a600-7a8eca243901:0004",
+          "seq": 4,
+          "entry_id": "0004",
+          "jid": "53e29bc1cf7551b49282f518",
+          "status": "succeeded",
+          "artifact": "art-bd35f092-p0004.json"
+        },
+        {
+          "page_key": "bd35f092-9140-4475-a600-7a8eca243901:0005",
+          "seq": 5,
+          "entry_id": "0005",
+          "jid": "53e3ef39ae34734086a7961c",
+          "status": "succeeded",
+          "artifact": "art-bd35f092-p0005.json"
+        },
+        {
+          "page_key": "bd35f092-9140-4475-a600-7a8eca243901:0006",
+          "seq": 6,
+          "entry_id": "0006",
+          "jid": "8e540637662d6f809724fd3a",
+          "status": "succeeded",
+          "artifact": "art-bd35f092-p0006.json"
+        },
+        {
+          "page_key": "bd35f092-9140-4475-a600-7a8eca243901:0007",
+          "seq": 7,
+          "entry_id": "0007",
+          "jid": "80e6fe5f6724f94efff34ca7",
+          "status": "succeeded",
+          "artifact": "art-bd35f092-p0007.json"
+        },
+        {
+          "page_key": "bd35f092-9140-4475-a600-7a8eca243901:0008",
+          "seq": 8,
+          "entry_id": "0008",
+          "jid": "b28a8d8d937d4f677f361ff8",
+          "status": "succeeded",
+          "artifact": "art-bd35f092-p0008.json"
+        },
+        {
+          "page_key": "bd35f092-9140-4475-a600-7a8eca243901:0009",
+          "seq": 9,
+          "entry_id": "0009",
+          "jid": "e70258d5dcc26fa8a60218ab",
+          "status": "succeeded",
+          "artifact": "art-bd35f092-p0009.json"
+        },
+        {
+          "page_key": "bd35f092-9140-4475-a600-7a8eca243901:0010",
+          "seq": 10,
+          "entry_id": "0010",
+          "jid": "b9151bb74c4c73f2c8bca977",
+          "status": "succeeded",
+          "artifact": "art-bd35f092-p0010.json"
+        },
+        {
+          "page_key": "bd35f092-9140-4475-a600-7a8eca243901:0011",
+          "seq": 11,
+          "entry_id": "0011",
+          "jid": "816e5a9cfb1d1e402a689b05",
+          "status": "succeeded",
+          "artifact": "art-bd35f092-p0011.json"
+        },
+        {
+          "page_key": "bd35f092-9140-4475-a600-7a8eca243901:0012",
+          "seq": 12,
+          "entry_id": "0012",
+          "jid": "5b53fbe9e79e429cb1d8e1d5",
+          "status": "succeeded",
+          "artifact": "art-bd35f092-p0012.json"
+        }
+      ],
+      "generated_at": "2026-12-11T21:04:55Z",
+      "checksum": "a41273497dfa92212c4ca1bca42fa20d23c0c03ea3025ac18a2518deaa3789fd"
+    }
+  },
+  "worker_reports": [
+    {
+      "peer": "0-bg",
+      "pid": 1,
+      "processed": 5,
+      "failed": 0,
+      "finished_at": "2026-12-11T21:04:59Z"
+    },
+    {
+      "peer": "1",
+      "pid": 1,
+      "processed": 10,
+      "failed": 0,
+      "finished_at": "2026-12-11T21:04:59Z"
+    },
+    {
+      "peer": "2",
+      "pid": 1,
+      "processed": 9,
+      "failed": 0,
+      "finished_at": "2026-12-11T21:04:59Z"
+    }
+  ],
+  "naive_collision": {
+    "member_count": 24,
+    "distinct_catalogs": 2
+  },
+  "benchmark": {
+    "raw_push": {
+      "n": 120,
+      "warmup": 20,
+      "successes": 120,
+      "p50_ms": 0.074,
+      "p95_ms": 0.103,
+      "p99_ms": 0.124,
+      "max_ms": 0.128
+    },
+    "archive_push": {
+      "n": 120,
+      "warmup": 20,
+      "successes": 120,
+      "p50_ms": 1.246,
+      "p95_ms": 1.556,
+      "p99_ms": 1.753,
+      "max_ms": 1.783
+    },
+    "delta_p95_ms": 1.453,
+    "threshold_ms": 60
+  },
+  "pass": true
+}

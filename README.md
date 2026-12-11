@@ -75,6 +75,51 @@ those jobs.
 bundle exec faktory-worker
 ```
 
+## Catalog archive coordination across brokers
+
+When an archival catalog fans out one page job per read directory entry and
+traffic is cut over between two independent Faktory brokers, the business
+catalog number can be reused by a different source on the new broker.
+Aggregating page results by that number mixes two catalogs; a late page from
+the old catalog then has no place in the new summary.
+
+`Faktory::Archive` provides a client-side coordination kernel that works with
+stock OSS Faktory (the Enterprise-only `BATCH`/`TRACK` subsystems are not
+required):
+
+* Every catalog instance is accepted with a globally unique `catalog_id`
+  alongside its business number, source and broker side. The id — never the
+  bare number — is stamped into each page job's `custom` metadata.
+* Pages are recorded as accepted members of the catalog ledger before their
+  `PUSH` completes, so every already-dispatched late page has a reserved slot.
+* Page results are idempotent per `page_key`; redelivery or duplicate receipts
+  produce exactly one result and one artifact.
+* Closing and finalizing a catalog emits a checksummed completion receipt that
+  reconciles the exact member pages, terminal results and artifact files.
+* The ledger store is pluggable: `Faktory::Archive::MemoryStore` for tests and
+  `Faktory::Archive::FileStore` (atomic JSON + `flock`, safe across containers
+  sharing a volume) for production; supply your own Redis/DB adapter for other
+  deployments.
+
+```ruby
+ledger = Faktory::Archive.file_ledger("/data/archive/ledger.json")
+client = Faktory::Client.new(url: ENV["FAKTORY_URL"])
+catalog = Faktory::Archive::Catalog.open(
+  number: "0007", source: "records-a", side: "old",
+  ledger: ledger, client: client
+)
+
+catalog.push_page(1, entry_id: "entry-0001")   # stamps catalog/page identity
+# ...page workers call ledger.record_result!(catalog_id, page_key, ...)
+catalog.close!
+receipt = catalog.finalize!                    # raises until every page is terminal
+report = catalog.reconcile(artifacts_dir: "/data/archive/artifacts")
+```
+
+A complete three-container, two-broker cutover/rollback reference scenario
+with collision, late-page, idempotency, receipt and P95 checks lives in
+[`examples/catalog_archive/`](examples/catalog_archive/README.md).
+
 ## Why not Sidekiq?
 
 Sidekiq is awesome; it's stable and useful. It suffers from two design limitations:

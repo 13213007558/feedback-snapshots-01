@@ -170,3 +170,23 @@ end
 
 require "faktory/rails" if defined?(::Rails::Engine)
 require "faktory/batch"
+require "faktory/archive"
+
+# Archive catalog correlation middleware. Registered with the same
+# client/worker split as Faktory::Middleware::Batch so plain client processes
+# stamp outgoing jobs and faktory-worker processes also expose the references
+# on the executing job instance.
+Faktory.configure_client do |config|
+  config.client_middleware do |chain|
+    chain.add Faktory::Archive::ClientMiddleware
+  end
+end
+
+Faktory.configure_worker do |config|
+  config.client_middleware do |chain|
+    chain.add Faktory::Archive::ClientMiddleware
+  end
+  config.worker_middleware do |chain|
+    chain.add Faktory::Archive::WorkerMiddleware
+  end
+end

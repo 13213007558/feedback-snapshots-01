@@ -1,0 +1,27 @@
+{
+  "run_id": "fs5eaf7eeaa5a24c40",
+  "old_broker": {
+    "host": "10.4.2.2",
+    "port": 7419
+  },
+  "new_broker": {
+    "host": "10.4.2.3",
+    "port": 7419
+  },
+  "old_catalog": {
+    "id": "d04309d2-1569-4bbf-8b72-8bfb956e6485",
+    "number": "0007",
+    "source": "archive-a",
+    "side": "old",
+    "generation": 1,
+    "opened_at": "2026-12-11T20:51:18Z"
+  },
+  "new_catalog": {
+    "id": "ed3fb3ee-5a59-4332-ab74-0c58d6a907b4",
+    "number": "0007",
+    "source": "archive-b",
+    "side": "new",
+    "generation": 1,
+    "opened_at": "2026-12-11T20:51:18Z"
+  }
+}
