@@ -57,6 +57,12 @@ class Hub(hub.BaseHub):
 
     def remove_descriptor(self, fileno):
         super().remove_descriptor(fileno)
+        if (self.listeners[self.READ].get(fileno) or
+                self.listeners[self.WRITE].get(fileno)):
+            # A healthy listener was registered while the stale ones were
+            # being retired; the descriptor is alive for that connection.
+            self.register(fileno)
+            return
         try:
             self.poll.unregister(fileno)
         except (KeyError, ValueError, OSError):
@@ -95,24 +101,36 @@ class Hub(hub.BaseHub):
         callbacks = set()
         noop = hub.noop  # shave getattr
         for fileno, event in presult:
+            if event & select.POLLNVAL:
+                # The kernel reports the number as invalid. Retire listeners
+                # left over from the connection that used to own it, but keep
+                # a listener already registered for a connection that reused
+                # the number in the meantime.
+                self._obsolete(fileno, hub.descriptor_identity(fileno))
+                if (self.listeners[self.READ].get(fileno) or
+                        self.listeners[self.WRITE].get(fileno)):
+                    self.register(fileno)
+                else:
+                    try:
+                        self.poll.unregister(fileno)
+                    except (KeyError, ValueError, OSError):
+                        pass
+                continue
             if event & self.READ_MASK:
                 callbacks.add((readers.get(fileno, noop), fileno))
             if event & self.WRITE_MASK:
                 callbacks.add((writers.get(fileno, noop), fileno))
-            if event & select.POLLNVAL:
-                self.remove_descriptor(fileno)
-                continue
             if event & self.EXC_MASK:
                 callbacks.add((readers.get(fileno, noop), fileno))
                 callbacks.add((writers.get(fileno, noop), fileno))
 
         for listener, fileno in callbacks:
             try:
-                listener.cb(fileno)
+                self._dispatch(listener, fileno)
             except SYSTEM_EXCEPTIONS:
                 raise
             except:
-                self.squelch_exception(fileno, sys.exc_info())
+                self.squelch_exception(fileno, sys.exc_info(), listener)
 
         if self.debug_blocking:
             self.block_detect_post()

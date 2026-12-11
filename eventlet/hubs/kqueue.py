@@ -68,7 +68,10 @@ class Hub(hub.BaseHub):
         evtype = listener.evtype
         fileno = listener.fileno
         if not self.listeners[evtype].get(fileno):
-            event = self._events[fileno].pop(evtype, None)
+            events = self._events.get(fileno)
+            if not events:
+                return
+            event = events.pop(evtype, None)
             if event is None:
                 return
             try:
@@ -78,6 +81,18 @@ class Hub(hub.BaseHub):
 
     def remove_descriptor(self, fileno):
         super().remove_descriptor(fileno)
+        if (self.listeners[self.READ].get(fileno) or
+                self.listeners[self.WRITE].get(fileno)):
+            # A healthy listener registered while stale ones were retired.
+            for evtype in (self.READ, self.WRITE):
+                if self.listeners[evtype].get(fileno) and evtype not in self._events.get(fileno, {}):
+                    try:
+                        event = select.kevent(fileno, self.FILTERS[evtype], select.KQ_EV_ADD)
+                        self._control([event], 0, 0)
+                        self._events.setdefault(fileno, {})[evtype] = event
+                    except (ValueError, OSError):
+                        pass
+            return
         try:
             events = self._events.pop(fileno).values()
             self._delete_events(events)
@@ -99,12 +114,15 @@ class Hub(hub.BaseHub):
         for event in result:
             fileno = event.ident
             evfilt = event.filter
+            if evfilt == select.KQ_FILTER_READ:
+                listener = readers.get(fileno, hub.noop)
+            elif evfilt == select.KQ_FILTER_WRITE:
+                listener = writers.get(fileno, hub.noop)
+            else:
+                continue
             try:
-                if evfilt == select.KQ_FILTER_READ:
-                    readers.get(fileno, hub.noop).cb(fileno)
-                if evfilt == select.KQ_FILTER_WRITE:
-                    writers.get(fileno, hub.noop).cb(fileno)
+                self._dispatch(listener, fileno)
             except SYSTEM_EXCEPTIONS:
                 raise
             except:
-                self.squelch_exception(fileno, sys.exc_info())
+                self.squelch_exception(fileno, sys.exc_info(), listener)

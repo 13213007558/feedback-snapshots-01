@@ -1,6 +1,7 @@
 import errno
 import heapq
 import math
+import os
 import signal
 import sys
 import traceback
@@ -40,6 +41,28 @@ def closed_callback(fileno):
     pass
 
 
+def descriptor_identity(fileno):
+    """Return a token identifying the OS object behind *fileno*.
+
+    File descriptor numbers are recycled by the kernel: once a connection is
+    closed, the same number can refer to a completely unrelated connection.
+    Listeners therefore record this token when they are registered, so that a
+    stale listener can be told apart from a listener that belongs to the
+    connection currently using the number.
+
+    Returns ``None`` when *fileno* does not refer to a valid descriptor or
+    when the platform does not expose a stable inode for it (for example,
+    sockets on macOS report an inode of zero).
+    """
+    try:
+        st = os.fstat(fileno)
+    except (OSError, ValueError):
+        return None
+    if not st.st_ino:
+        return None
+    return (st.st_dev, st.st_ino, st.st_mode)
+
+
 class FdListener:
 
     def __init__(self, evtype, fileno, cb, tb, mark_as_closed):
@@ -59,6 +82,7 @@ class FdListener:
         assert (evtype is READ or evtype is WRITE)
         self.evtype = evtype
         self.fileno = fileno
+        self.identity = descriptor_identity(fileno)
         self.cb = cb
         self.tb = tb
         self.mark_as_closed = mark_as_closed
@@ -66,9 +90,29 @@ class FdListener:
         self.greenlet = greenlet.getcurrent()
 
     def __repr__(self):
-        return "%s(%r, %r, %r, %r)" % (type(self).__name__, self.evtype, self.fileno,
-                                       self.cb, self.tb)
+        return "%s(%r, fileno=%r, identity=%r, %r, %r)" % (
+            type(self).__name__, self.evtype, self.fileno, self.identity,
+            self.cb, self.tb)
     __str__ = __repr__
+
+    def belongs_to_current_descriptor(self, identity=None):
+        """Whether this listener still refers to the connection on its number.
+
+        A descriptor number can be reused by an unrelated connection; in that
+        case the recorded identity no longer matches and the listener must not
+        be woken for events belonging to the new connection.
+
+        When identities are unavailable (some platforms report no inode for
+        sockets) the listener is assumed to be current, preserving the
+        previous behaviour.
+        """
+        if self.identity is None:
+            return True
+        if identity is None:
+            identity = descriptor_identity(self.fileno)
+        if identity is None:
+            return False
+        return self.identity == identity
 
     def defang(self):
         self.cb = closed_callback
@@ -169,6 +213,17 @@ class BaseHub:
         """
         listener = self.lclass(evtype, fileno, cb, tb, mark_as_closed)
         bucket = self.listeners[evtype]
+        if fileno in bucket and bucket[fileno].spent:
+            # A spent listener that has not been cleaned up yet; it must not
+            # stand in the way of the connection that now owns the number.
+            del bucket[fileno]
+        if listener.identity is not None and (
+                fileno in bucket or fileno in self.secondaries[evtype]):
+            # Listeners recorded for a different connection that previously
+            # owned this descriptor number are stale. Retire them so the new
+            # connection starts from a clean slate and old greenlets are
+            # unblocked with IOClosed instead of being woken for new traffic.
+            self._obsolete(fileno, listener.identity)
         if fileno in bucket:
             if g_prevent_multiple_readers:
                 raise RuntimeError(
@@ -187,28 +242,62 @@ class BaseHub:
             bucket[fileno] = listener
         return listener
 
-    def _obsolete(self, fileno):
+    def _retire_listener(self, listener):
+        """Defang and unregister a listener that no longer owns its descriptor."""
+        if listener.spent:
+            return False
+        self.closed.append(listener)
+        self.remove(listener)
+        listener.defang()
+        return True
+
+    def _obsolete(self, fileno, identity=None):
         """ We've received an indication that 'fileno' has been obsoleted.
             Any current listeners must be defanged, and notifications to
             their greenlets queued up to send.
+
+            Only listeners whose connection identity differs from *identity*
+            are obsoleted. When *identity* is ``None`` the descriptor is gone,
+            so every listener on the number is stale.
         """
         found = False
+
+        def stale(listener):
+            if listener.spent:
+                return False
+            if identity is None:
+                return True
+            if listener.identity is None:
+                # This platform does not expose a stable identity for the
+                # descriptor, so we cannot prove the listener is stale.
+                return False
+            return listener.identity != identity
+
         for evtype, bucket in self.secondaries.items():
             if fileno in bucket:
+                keep = []
                 for listener in bucket[fileno]:
-                    found = True
-                    self.closed.append(listener)
-                    listener.defang()
-                del bucket[fileno]
+                    if stale(listener):
+                        found = True
+                        self.closed.append(listener)
+                        listener.defang()
+                    else:
+                        keep.append(listener)
+                if keep:
+                    bucket[fileno] = keep
+                else:
+                    del bucket[fileno]
 
         # For the primary listeners, we actually need to call remove,
-        # which may modify the underlying OS polling objects.
+        # which may modify the underlying OS polling objects. Retiring a
+        # primary may promote a secondary; keep going until the primary left
+        # on the number is one that still belongs to the live connection.
         for evtype, bucket in self.listeners.items():
-            if fileno in bucket:
+            while fileno in bucket and stale(bucket[fileno]):
                 listener = bucket[fileno]
                 found = True
-                self.closed.append(listener)
                 self.remove(listener)
+                self.closed.append(listener)
                 listener.defang()
 
         return found
@@ -227,19 +316,23 @@ class BaseHub:
 
         fileno = listener.fileno
         evtype = listener.evtype
-        if listener is self.listeners[evtype][fileno]:
+        if listener is self.listeners[evtype].get(fileno):
             del self.listeners[evtype][fileno]
             # migrate a secondary listener to be the primary listener
             if fileno in self.secondaries[evtype]:
                 sec = self.secondaries[evtype][fileno]
+                while sec and sec[0].spent:
+                    sec.pop(0)
                 if sec:
                     self.listeners[evtype][fileno] = sec.pop(0)
                 if not sec:
                     del self.secondaries[evtype][fileno]
         else:
-            self.secondaries[evtype][fileno].remove(listener)
-            if not self.secondaries[evtype][fileno]:
-                del self.secondaries[evtype][fileno]
+            bucket = self.secondaries[evtype]
+            if listener in bucket.get(fileno, ()):
+                bucket[fileno].remove(listener)
+                if not bucket[fileno]:
+                    del bucket[fileno]
 
     def mark_as_reopened(self, fileno):
         """ If a file descriptor is returned by the OS as the result of some
@@ -248,28 +341,69 @@ class BaseHub:
 
             Catch the case where the fd was previously in use.
         """
-        self._obsolete(fileno)
+        # A successful open() of this number means the number was free, so
+        # every listener still registered on it belongs to a connection that
+        # has already exited.
+        self._obsolete(fileno, None)
 
     def remove_descriptor(self, fileno):
         """ Completely remove all listeners for this fileno.  For internal use
         only."""
-        # gather any listeners we have
+        # Gather any listeners we have. Keep references to the exact listener
+        # objects: while callbacks run, other greenlets may register a new
+        # connection on the same descriptor number. Popping by number after
+        # the callbacks would tear that healthy session down.
         listeners = []
         listeners.append(self.listeners[READ].get(fileno, noop))
         listeners.append(self.listeners[WRITE].get(fileno, noop))
         listeners.extend(self.secondaries[READ].get(fileno, ()))
         listeners.extend(self.secondaries[WRITE].get(fileno, ()))
+        listeners = [listener for listener in listeners if listener is not noop]
         for listener in listeners:
+            if listener.spent:
+                continue
+            listener.spent = True
             try:
                 # listener.cb may want to remove(listener)
                 listener.cb(fileno)
             except Exception:
                 self.squelch_generic_exception(sys.exc_info())
-        # NOW this fileno is now dead to all
-        self.listeners[READ].pop(fileno, None)
-        self.listeners[WRITE].pop(fileno, None)
-        self.secondaries[READ].pop(fileno, None)
-        self.secondaries[WRITE].pop(fileno, None)
+        # NOW these listeners are dead. Only delete the objects we retired;
+        # anything registered in the meantime (or belonging to the connection
+        # that now owns this number) is left alone.
+        retired = set(map(id, listeners))
+        for evtype in (READ, WRITE):
+            primary = self.listeners[evtype].get(fileno)
+            if primary is not None and id(primary) in retired:
+                del self.listeners[evtype][fileno]
+                secs = self.secondaries[evtype].get(fileno)
+                if secs:
+                    self.listeners[evtype][fileno] = secs.pop(0)
+                    if not secs:
+                        del self.secondaries[evtype][fileno]
+            secs = self.secondaries[evtype].get(fileno)
+            if secs:
+                kept = [item for item in secs if id(item) not in retired]
+                if kept:
+                    self.secondaries[evtype][fileno] = kept
+                else:
+                    del self.secondaries[evtype][fileno]
+
+    def _dispatch(self, listener, fileno):
+        """Run a listener's callback for an event on *fileno*.
+
+        A listener may have been left behind by a connection whose descriptor
+        number was recycled. Such a listener must not be woken for the new
+        connection: the number matches, but the connection does not.
+        """
+        if listener is noop or listener.spent:
+            return
+        if not listener.belongs_to_current_descriptor():
+            # The connection this listener waited for is gone. Retire it and
+            # let its greenlet observe IOClosed on the next run loop turn.
+            self._retire_listener(listener)
+            return
+        listener.cb(fileno)
 
     def close_one(self):
         """ Triggered from the main run loop. If a listener's underlying FD was
@@ -309,12 +443,19 @@ class BaseHub:
             pass  # gets raised if there is a greenlet parent cycle
         return self.greenlet.switch()
 
-    def squelch_exception(self, fileno, exc_info):
+    def squelch_exception(self, fileno, exc_info, listener=None):
         traceback.print_exception(*exc_info)
         sys.stderr.write("Removing descriptor: %r\n" % (fileno,))
         sys.stderr.flush()
         try:
-            self.remove_descriptor(fileno)
+            if listener is not None:
+                # Only the listener whose callback failed is suspect. Other
+                # listeners on the same number may belong to a healthy session
+                # (or to a newer connection that reused the number); deleting
+                # them by number would silently stall that session.
+                self.remove(listener)
+            else:
+                self.remove_descriptor(fileno)
         except Exception as e:
             sys.stderr.write("Exception while removing descriptor! %r\n" % (e,))
             sys.stderr.flush()

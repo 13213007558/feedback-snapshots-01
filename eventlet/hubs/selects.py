@@ -50,14 +50,21 @@ class Hub(hub.BaseHub):
                 raise
 
         for fileno in er:
-            readers.get(fileno, hub.noop).cb(fileno)
-            writers.get(fileno, hub.noop).cb(fileno)
-
-        for listeners, events in ((readers, r), (writers, w)):
-            for fileno in events:
+            for listeners in (readers, writers):
+                listener = listeners.get(fileno, hub.noop)
                 try:
-                    listeners.get(fileno, hub.noop).cb(fileno)
+                    self._dispatch(listener, fileno)
                 except self.SYSTEM_EXCEPTIONS:
                     raise
                 except:
-                    self.squelch_exception(fileno, sys.exc_info())
+                    self.squelch_exception(fileno, sys.exc_info(), listener)
+
+        for listeners, events in ((readers, r), (writers, w)):
+            for fileno in events:
+                listener = listeners.get(fileno, hub.noop)
+                try:
+                    self._dispatch(listener, fileno)
+                except self.SYSTEM_EXCEPTIONS:
+                    raise
+                except:
+                    self.squelch_exception(fileno, sys.exc_info(), listener)

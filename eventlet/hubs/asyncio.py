@@ -79,16 +79,21 @@ class Hub(hub.BaseHub):
         super().add_timer(timer)
         self.sleep_event.set()
 
-    def _file_cb(self, cb, fileno):
+    def _file_cb(self, evtype, fileno):
         """
         Callback called by ``asyncio`` when a file descriptor has an event.
+
+        The listener is looked up at dispatch time (rather than captured at
+        registration time) so that a descriptor number recycled for a new
+        connection cannot invoke the previous connection's callback.
         """
+        listener = self.listeners[evtype].get(fileno, hub.noop)
         try:
-            cb(fileno)
+            self._dispatch(listener, fileno)
         except self.SYSTEM_EXCEPTIONS:
             raise
         except:
-            self.squelch_exception(fileno, sys.exc_info())
+            self.squelch_exception(fileno, sys.exc_info(), listener)
         self.sleep_event.set()
 
     def add(self, evtype, fileno, cb, tb, mark_as_closed):
@@ -104,11 +109,11 @@ class Hub(hub.BaseHub):
             raise ValueError("Invalid file descriptor")
         already_listening = self.listeners[evtype].get(fileno) is not None
         listener = super().add(evtype, fileno, cb, tb, mark_as_closed)
-        if not already_listening:
+        if not already_listening or listener is self.listeners[evtype].get(fileno):
             if evtype == hub.READ:
-                self.loop.add_reader(fileno, self._file_cb, cb, fileno)
+                self.loop.add_reader(fileno, self._file_cb, evtype, fileno)
             else:
-                self.loop.add_writer(fileno, self._file_cb, cb, fileno)
+                self.loop.add_writer(fileno, self._file_cb, evtype, fileno)
         return listener
 
     def remove(self, listener):
@@ -117,10 +122,11 @@ class Hub(hub.BaseHub):
 
         Typically not called directly by users.
         """
+        had_primary = listener is self.listeners[listener.evtype].get(listener.fileno)
         super().remove(listener)
         evtype = listener.evtype
         fileno = listener.fileno
-        if not self.listeners[evtype].get(fileno):
+        if had_primary and not self.listeners[evtype].get(fileno):
             if evtype == hub.READ:
                 self.loop.remove_reader(fileno)
             else:
@@ -135,9 +141,9 @@ class Hub(hub.BaseHub):
         have_read = self.listeners[hub.READ].get(fileno)
         have_write = self.listeners[hub.WRITE].get(fileno)
         super().remove_descriptor(fileno)
-        if have_read:
+        if have_read and not self.listeners[hub.READ].get(fileno):
             self.loop.remove_reader(fileno)
-        if have_write:
+        if have_write and not self.listeners[hub.WRITE].get(fileno):
             self.loop.remove_writer(fileno)
 
     def run(self, *a, **kw):

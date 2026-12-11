@@ -10,6 +10,7 @@ import tests
 from tests import skip_if_no_itimer, skip_unless
 import eventlet
 from eventlet import debug, hubs
+from eventlet.hubs import hub
 from eventlet.hubs.asyncio import Hub as AsyncioHub
 from eventlet.support import greenlets
 
@@ -400,3 +401,113 @@ def test_kqueue_unsupported():
     # https://github.com/eventlet/eventlet/issues/38
     # get_hub on windows broken by kqueue
     tests.run_isolated('hub_kqueue_unsupported.py')
+
+
+class TestDescriptorReuse(tests.LimitedTestCase):
+    """A recycled descriptor number must not revive the old connection."""
+
+    def setUp(self):
+        super().setUp()
+        from eventlet.green import socket as green_socket
+        self.green_socket = green_socket
+
+    def test_old_waiter_is_not_woken_by_reused_descriptor(self):
+        old_sock, old_peer = self.green_socket.socketpair()
+        fd = old_sock.fileno()
+        old_result = []
+
+        def old_worker():
+            try:
+                old_result.append(old_sock.recv(8))
+            except EOFError:
+                old_result.append('eof')
+
+        eventlet.spawn(old_worker)
+        eventlet.sleep(0.01)
+        self.assertIn(fd, hubs.get_hub().listeners[hub.READ])
+
+        # The connection exits, freeing the descriptor number.
+        old_sock.close()
+        old_peer.close()
+        eventlet.sleep(0)
+
+        new_sock, new_peer = self.green_socket.socketpair()
+        self.addCleanup(new_sock.close)
+        self.addCleanup(new_peer.close)
+        self.assertEqual(new_sock.fileno(), fd)
+
+        new_result = []
+
+        def new_worker():
+            new_result.append(new_sock.recv(8))
+
+        eventlet.spawn(new_worker)
+        eventlet.sleep(0.01)
+        new_peer.sendall(b'hello')
+        eventlet.sleep(0.02)
+
+        self.assertEqual(new_result, [b'hello'])
+        self.assertNotIn(b'hello', old_result)
+        self.assertNotIn(fd, hubs.get_hub().listeners[hub.READ])
+
+    def test_new_connection_survives_late_wakeup(self):
+        old_sock, old_peer = self.green_socket.socketpair()
+        fd = old_sock.fileno()
+
+        def old_worker():
+            old_sock.recv(8)
+
+        old = eventlet.spawn(old_worker)
+        eventlet.sleep(0.01)
+        # Cancelled work: its queued wakeup must not touch a later connection.
+        old.kill()
+        eventlet.sleep(0.01)
+        old_sock.close()
+        old_peer.close()
+        eventlet.sleep(0)
+
+        new_sock, new_peer = self.green_socket.socketpair()
+        self.addCleanup(new_sock.close)
+        self.addCleanup(new_peer.close)
+        self.assertEqual(new_sock.fileno(), fd)
+        result = []
+
+        def new_worker():
+            result.append(new_sock.recv(8))
+
+        eventlet.spawn(new_worker)
+        eventlet.sleep(0.01)
+        hubs.get_hub().schedule_call_global(0, lambda: None)
+        eventlet.sleep(0.01)
+        new_peer.sendall(b'late')
+        eventlet.sleep(0.02)
+        self.assertEqual(result, [b'late'])
+
+    def test_callback_failure_keeps_healthy_listener(self):
+        sock, peer = self.green_socket.socketpair()
+        self.addCleanup(sock.close)
+        self.addCleanup(peer.close)
+        fd = sock.fileno()
+        result = []
+
+        def worker():
+            result.append(sock.recv(8))
+
+        eventlet.spawn(worker)
+        eventlet.sleep(0.01)
+        hub_obj = hubs.get_hub()
+        listener = hub_obj.listeners[hub.READ][fd]
+
+        # A failure attributed to a listener left over from a previous
+        # connection on the same number (e.g. an alarm raised for stale work)
+        # must not evict the healthy session's listener.
+        stale = hub.FdListener(hub.READ, fd, lambda n: None, lambda *a: None, None)
+        stale.spent = True
+        hub_obj.squelch_exception(
+            fd, (RuntimeError, RuntimeError('alarm'), None), stale)
+        eventlet.sleep(0)
+        self.assertIs(hub_obj.listeners[hub.READ].get(fd), listener)
+
+        peer.sendall(b'ok')
+        eventlet.sleep(0.02)
+        self.assertEqual(result, [b'ok'])
