@@ -54,11 +54,14 @@ module GoodJob
       # waiting on the key (rejected, but still finishing their execution) are excluded.
       # Must be called while holding the key's advisory lock, and committed before releasing it.
       # @param scope [ActiveRecord::Relation<GoodJob::Job>] the jobs counted against the limit
+      # @param group_keys [Array<String>, nil] all claim keys that share one identity quota
+      #   (canonical key plus historical identifier-format keys)
       # @return [Boolean] whether the claim was granted
-      def claim(key:, limit:, scope:, job_id:, locked_by_id:)
+      def claim(key:, limit:, scope:, job_id:, locked_by_id:, group_keys: nil)
+        claim_keys = Array(group_keys).presence || [key]
         held_count = scope.running
                           .where.not(id: job_id)
-                          .where.not(id: where(key: key).where.not(state: GRANTED).select(:job_id))
+                          .where.not(id: where(key: claim_keys).where.not(state: GRANTED).select(:job_id))
                           .count
 
         if held_count < limit
@@ -68,6 +71,31 @@ module GoodJob
           where(state: [WAITING, PROMOTION_PENDING, PROMOTED], job_id: job_id).where.not(key: key).delete_all
           upsert_claim(key: key, job_id: job_id, locked_by_id: nil, state: WAITING)
           false
+        end
+      end
+
+      # Moves claim rows written under historical identifier-format keys into the
+      # canonical identity key so a migrated group shares one claim queue and one
+      # promotion path. This is a scoped, transactional convergence of the declared
+      # alias keys only; it never rewrites unrelated keys or job records. Must be
+      # called while holding the canonical key's advisory lock.
+      # @param canonical_key [String] the converged identity claim key
+      # @param alias_keys [Array<String>] historical claim keys for the same identity
+      # @return [void]
+      def converge_identity_claims!(canonical_key, alias_keys)
+        legacy_keys = Array(alias_keys) - [canonical_key]
+        return if legacy_keys.empty?
+
+        rows = where(key: legacy_keys).to_a
+        return if rows.empty?
+
+        rows.each do |row|
+          canonical = find_by(key: canonical_key, job_id: row.job_id)
+          if canonical
+            row.delete
+          else
+            row.update_columns(key: canonical_key, updated_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
+          end
         end
       end
 

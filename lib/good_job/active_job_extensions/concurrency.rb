@@ -9,6 +9,48 @@ module GoodJob
       VALID_TYPES = [String, Symbol, Numeric, Date, Time, TrueClass, FalseClass, NilClass].freeze
       # The lock and claim key for a rule without a label or key, which counts all jobs.
       ALL_KEY = "all"
+      # Namespace for a concurrency identity that groups several identifier formats
+      # (for example a branch code before and after an identifier migration).
+      IDENTITY_KEY_PREFIX = "identity:"
+
+      # The enforced concurrency group for a rule that declares a stable +identity+
+      # together with the key/label representations (including legacy +aliases+) that
+      # refer to the same business entity. The canonical identity converges the
+      # advisory lock and the persisted claim key; every member representation is
+      # counted in the jobs scope (against both the legacy +concurrency_key+ column
+      # and the +labels+ array) so in-flight jobs written under an old format or
+      # encoding are still charged to the same quota.
+      class ConcurrencyGroup
+        def initialize(canonical:, members: [])
+          @canonical = canonical.to_s
+          @members = Array(members).map(&:to_s).reject(&:blank?).uniq
+        end
+
+        attr_reader :canonical, :members
+
+        def claim_key
+          "#{IDENTITY_KEY_PREFIX}#{canonical}"
+        end
+        alias lock_key claim_key
+
+        # Claim keys used by the current and historical key/label rule encodings for
+        # every member representation, plus the canonical identity key.
+        def claim_keys
+          ([claim_key] + @members.flat_map { |value| ["key:#{value}", "label:#{value}"] }).uniq
+        end
+
+        def legacy_claim_keys
+          claim_keys - [claim_key]
+        end
+
+        # Jobs counted against the group's quota: rows stored under any member as a
+        # raw concurrency key or carrying any member label.
+        def scope
+          return GoodJob::Job.all if @members.empty?
+
+          GoodJob::Job.where(concurrency_key: @members).or(GoodJob::Job.labeled(@members))
+        end
+      end
 
       class ConcurrencyExceededError < StandardError
         def backtrace
@@ -19,7 +61,7 @@ module GoodJob
       ThrottleExceededError = Class.new(ConcurrencyExceededError)
 
       class Rule
-        attr_reader :label, :apply_label, :total_limit, :enqueue_limit, :perform_limit, :enqueue_throttle, :perform_throttle
+        attr_reader :label, :apply_label, :total_limit, :enqueue_limit, :perform_limit, :enqueue_throttle, :perform_throttle, :identity, :aliases
 
         def initialize(config)
           @label = config[:label]
@@ -27,6 +69,8 @@ module GoodJob
           raise ArgumentError, "`apply_label: true` requires a `label:`" if @apply_label && @label.blank?
 
           @key = config.key?(:key) ? config[:key] : GoodJob::NONE
+          @identity = config.key?(:identity) ? config[:identity] : GoodJob::NONE
+          @aliases = config.key?(:aliases) ? config[:aliases] : GoodJob::NONE
           @total_limit = config[:total_limit]
           @enqueue_limit = config[:enqueue_limit]
           @perform_limit = config[:perform_limit]
@@ -40,6 +84,10 @@ module GoodJob
 
         def key
           @key.equal?(GoodJob::NONE) ? nil : @key
+        end
+
+        def identity?
+          !@identity.equal?(GoodJob::NONE) && @identity.present?
         end
 
         # The label to apply to the job when the rule is defined with +apply_label: true+.
@@ -61,18 +109,20 @@ module GoodJob
           resolved_key = resolve_key(job, resolved_label)
           return nil if resolved_key.blank? && resolved_label.blank?
 
+          group = resolve_group(job, resolved_label)
+
           if stage == :enqueue
             enqueue_limit = resolve_limit(job, @enqueue_limit) || resolve_limit(job, @total_limit)
             enqueue_throttle = resolve_throttle(job, @enqueue_throttle)
             return nil unless enqueue_limit || enqueue_throttle
 
-            check_enqueue(enqueue_limit, enqueue_throttle, job, resolved_key, resolved_label, enqueue_limit_flag: @enqueue_limit.present?)
+            check_enqueue(enqueue_limit, enqueue_throttle, job, resolved_key, resolved_label, enqueue_limit_flag: @enqueue_limit.present?, group: group)
           elsif stage == :perform
             perform_limit = resolve_limit(job, @perform_limit) || resolve_limit(job, @total_limit)
             perform_throttle = resolve_throttle(job, @perform_throttle)
             return nil unless perform_limit || perform_throttle
 
-            check_perform(perform_limit, perform_throttle, job, resolved_key, resolved_label)
+            check_perform(perform_limit, perform_throttle, job, resolved_key, resolved_label, group: group)
           end
         end
 
@@ -80,6 +130,45 @@ module GoodJob
 
         def key_explicit?
           !@key.equal?(GoodJob::NONE)
+        end
+
+        # Resolves the stable identity group that merges several identifier formats
+        # for the same business entity. Returns nil when the rule does not declare
+        # an identity (or it resolves blank), preserving the single-key behavior.
+        def resolve_group(job, resolved_label)
+          return nil unless identity?
+
+          canonical = @identity.respond_to?(:call) ? job.instance_exec(&@identity) : @identity
+          return nil if canonical.blank?
+          if VALID_TYPES.none? { |type| canonical.is_a?(type) }
+            raise TypeError, "Concurrency identity must be a String; was a #{canonical.class}"
+          end
+
+          members = []
+          if resolved_label.present?
+            members << resolved_label
+          elsif key_explicit? && key.present?
+            current_key = @key.respond_to?(:call) ? job.instance_exec(&@key) : @key
+            members << current_key if current_key.present?
+          end
+          members.concat(resolve_alias_values(job))
+
+          ConcurrencyGroup.new(canonical: canonical, members: members)
+        end
+
+        def resolve_alias_values(job)
+          return [] if @aliases.equal?(GoodJob::NONE) || @aliases.blank?
+
+          raw_aliases = @aliases.respond_to?(:call) ? job.instance_exec(&@aliases) : @aliases
+          Array(raw_aliases).filter_map do |alias_value|
+            next if alias_value.blank?
+
+            unless VALID_TYPES.any? { |type| alias_value.is_a?(type) }
+              raise TypeError, "Concurrency alias must be a String; was a #{alias_value.class}"
+            end
+
+            alias_value
+          end
         end
 
         def resolve_key(job, label)
@@ -139,14 +228,15 @@ module GoodJob
           end
         end
 
-        def check_enqueue(limit, throttle, job, key, label, enqueue_limit_flag: false)
+        def check_enqueue(limit, throttle, job, key, label, enqueue_limit_flag: false, group: nil)
           return nil if label.present? && job.good_job_labels.none? { |job_label| job_label.to_s.strip == label }
 
-          query_scope = query_scope(label, key)
+          query_scope = group ? group.scope : query_scope(label, key)
+          lock_key = group ? group.lock_key : key
           exceeded = nil
 
           GoodJob::Job.transaction(requires_new: true, joinable: false) do
-            GoodJob::Job.advisory_lock_key(key, function: "pg_advisory_xact_lock") do
+            GoodJob::Job.advisory_lock_key(lock_key, function: "pg_advisory_xact_lock") do
               if limit
                 # Use advisory_unlocked + where(locked_by_id: nil) when enqueue_limit_flag is set
                 # (legacy behavior), to exclude jobs currently claimed/performing from the count.
@@ -193,26 +283,36 @@ module GoodJob
           exceeded
         end
 
-        def check_perform(limit, throttle, job, key, label)
+        def check_perform(limit, throttle, job, key, label, group: nil)
           return nil if label.present? && job.good_job_labels.none? { |job_label| job_label.to_s.strip == label }
 
-          query_scope = query_scope(label, key)
-          claim_key = scoped_key(label, key)
+          query_scope = group ? group.scope : query_scope(label, key)
+          claim_key = group ? group.claim_key : scoped_key(label, key)
+          lock_key = group ? group.lock_key : key
+          claim_keys = group ? group.claim_keys : nil
           exceeded = nil
           commit = false
 
           GoodJob::Job.transaction(requires_new: true, joinable: false) do
             # The rule's key is the advisory lock for the checks; the claim key names the counted scope.
-            GoodJob::Job.advisory_lock_key(key, function: "pg_advisory_xact_lock") do
+            GoodJob::Job.advisory_lock_key(lock_key, function: "pg_advisory_xact_lock") do
               if limit
                 commit = true
                 if GoodJob::ConcurrencyClaim.table_exists?
+                  if group
+                    # Converge claims left by previous identifier formats into the
+                    # canonical identity key before counting, so an already-granted
+                    # legacy claim occupies the same quota without a bulk key rewrite.
+                    GoodJob::ConcurrencyClaim.converge_identity_claims!(claim_key, group.legacy_claim_keys)
+                  end
+
                   granted = GoodJob::ConcurrencyClaim.claim(
                     key: claim_key,
                     limit: limit,
                     scope: query_scope,
                     job_id: job.job_id,
-                    locked_by_id: CurrentThread.job&.locked_by_id
+                    locked_by_id: CurrentThread.job&.locked_by_id,
+                    group_keys: claim_keys
                   )
                   unless granted
                     exceeded = :limit
@@ -380,13 +480,17 @@ module GoodJob
 
         # Define a concurrency rule. Rules are appended to the class-level
         # `good_job_concurrency_rules` array. Each rule uses keyword arguments that may
-        # include keys such as :label, :apply_label, :key (deprecated), and
-        # stage-specific settings like :enqueue_limit, :enqueue_throttle,
+        # include keys such as :label, :apply_label, :key (deprecated),
+        # :identity and :aliases (for merging one quota across several identifier
+        # formats during a migration; see the README "Merging identifier formats"),
+        # and stage-specific settings like :enqueue_limit, :enqueue_throttle,
         # :perform_limit, :perform_throttle, and :total_limit.
         def good_job_concurrency_rule(
           label: NONE,
           apply_label: NONE,
           key: NONE,
+          identity: NONE,
+          aliases: NONE,
           total_limit: NONE,
           enqueue_limit: NONE,
           perform_limit: NONE,
@@ -397,6 +501,8 @@ module GoodJob
             label: label,
             apply_label: apply_label,
             key: key,
+            identity: identity,
+            aliases: aliases,
             total_limit: total_limit,
             enqueue_limit: enqueue_limit,
             perform_limit: perform_limit,

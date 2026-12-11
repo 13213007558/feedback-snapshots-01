@@ -1,0 +1,16 @@
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  pool: 12
+  prepared_statements: false
+  host: <%= ENV.fetch("LAB_OLD_HOST", "127.0.0.1") %>
+  port: <%= ENV.fetch("LAB_OLD_PORT", "5432") %>
+  username: <%= ENV.fetch("LAB_USER", "lab") %>
+  password: <%= ENV.fetch("LAB_PASSWORD", "lab") %>
+  database: <%= ENV.fetch("LAB_DB", "lab") %>
+
+test:
+  <<: *default
+
+development:
+  <<: *default

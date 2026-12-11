@@ -734,6 +734,43 @@ end
 - `total_limit:`, `enqueue_limit:`, `perform_limit:`, `enqueue_throttle:` and `perform_throttle:` are unchanged.
 - Jobs enqueued before the change do not have the label and are not counted by the new rule, so limits may be exceeded until those jobs finish.
 
+#### Merging identifier formats during a migration
+
+When an identifier changes format while a concurrency limit is in force (for example a library branch code changes from `LIB-042` to `BRANCH-0042`), the old and new representations are different `label:`/`key:` values. Without an explicit link, GoodJob treats them as separate quotas: a job still running under the old format no longer counts against the new format, so new-format jobs can all start at once and overrun the limit.
+
+Declare a stable `identity:` for the business entity and list the other representations in `aliases:`. The rule's current `label:` (or deprecated `key:`) value is already a member; `aliases:` adds the legacy/alternate formats:
+
+```ruby
+class BranchReportJob < ApplicationJob
+  include GoodJob::ActiveJobExtensions::Concurrency
+
+  good_job_concurrency_rule(
+    perform_limit: 2,
+    # The format currently stored on new jobs.
+    label: -> { "branch:#{arguments.first[:new_identifier]}" },
+    apply_label: true,
+    # Stable identity of the physical branch, independent of identifier style.
+    # Use the entity's stable code, never a display name that two branches can share.
+    identity: -> { "branch:#{arguments.first[:branch_code]}" },
+    # Previous identifier styles that may still have in-flight jobs/claims.
+    aliases: -> { arguments.first[:legacy_identifiers].map { |id| "branch:#{id}" } }
+  )
+
+  def perform(branch_code:, new_identifier:, legacy_identifiers:, **); end
+end
+```
+
+For that rule GoodJob:
+
+- takes the advisory lock and records claims under one canonical key, `identity:<identity>`;
+- counts running jobs whose `concurrency_key` or `labels` match any member representation (current format plus every alias), so an already-claimed old-format job still occupies the shared quota;
+- converges claim rows written under historical `key:<value>` / `label:<value>` keys into the canonical key while holding the group lock, scoped to that rule's declared aliases. This is an in-check convergence, not a bulk rewrite of keys;
+- promotes waiting jobs through the single canonical claim queue when a slot is released.
+
+Different `identity:` values keep independent quotas even when the entities share a display name: a second branch named the same as the migrated branch but with its own stable `branch_code` is never throttled by the first branch's usage. Because the equivalence mapping is application knowledge, `identity:` and `aliases:` must be supplied explicitly; GoodJob does not guess that two strings name the same entity. Blank identities resolve the rule to the ordinary single-label/key behavior.
+
+The `identity:`/`aliases:` options are supported on `good_job_concurrency_rule` (the current labelled rule API). The deprecated `good_job_control_concurrency_with` interface keeps its original single-key behavior.
+
 The deprecated interface is documented below for reference:
 
 ```ruby
