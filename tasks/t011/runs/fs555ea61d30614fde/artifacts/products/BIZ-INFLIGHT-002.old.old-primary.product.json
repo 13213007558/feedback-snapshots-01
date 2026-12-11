@@ -1,0 +1,22 @@
+{
+  "business_key": "BIZ-INFLIGHT-002",
+  "status": "completed",
+  "canonical_payload": {
+    "schema": "t011-business/v1",
+    "business_key": "BIZ-INFLIGHT-002",
+    "kind": "inflight",
+    "unit": "cutover-delivery",
+    "amount": 1,
+    "business_window": "2026-12-11T19:43:00+08:00"
+  },
+  "business_payload_sha256": "bcd0700db921c3960d80330a6fbfe72dc6fc8208414429eeba1495639303ae99",
+  "produced_by": {
+    "side": "old",
+    "worker_tag": "old-primary",
+    "pid": 21,
+    "active_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+    "recovery_takeover": false
+  },
+  "produced_at": "2026-12-11T21:01:39.807Z",
+  "runtime_s": 13.001
+}

@@ -1,0 +1,303 @@
+{
+  "side": "old",
+  "captured_at": "2026-12-11T21:01:45.130Z",
+  "tables": {
+    "good_jobs": [
+      {
+        "id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+        "queue_name": "t011-abort",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "kind": "aborted",
+              "duration": 12,
+              "business_key": "BIZ-ABORTED-003",
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::BusinessJob",
+          "executions": 0,
+          "queue_name": "t011-abort",
+          "enqueued_at": "2026-12-11T21:01:26.497764214Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.497769",
+        "performed_at": "2026-12-11 21:01:26.773694",
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.497769",
+        "updated_at": "2026-12-11 21:01:26.794211",
+        "active_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::BusinessJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": "24b33bf2-d45e-40d7-966b-e85bb59ddafe",
+        "locked_at": "2026-12-11 21:01:26.767773",
+        "lock_type": "1"
+      },
+      {
+        "id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+        "queue_name": "t011-main",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "kind": "inflight",
+              "duration": 13,
+              "business_key": "BIZ-INFLIGHT-002",
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::BusinessJob",
+          "executions": 0,
+          "queue_name": "t011-main",
+          "enqueued_at": "2026-12-11T21:01:26.496783353Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.49679",
+        "performed_at": "2026-12-11 21:01:26.787807",
+        "finished_at": "2026-12-11 21:01:39.810467",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.49679",
+        "updated_at": "2026-12-11 21:01:39.812065",
+        "active_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::BusinessJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+        "queue_name": "t011-main",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "kind": "handoff_long",
+              "duration": 18,
+              "business_key": "BIZ-HANDOFF-LONG",
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::BusinessJob",
+          "executions": 0,
+          "queue_name": "t011-main",
+          "enqueued_at": "2026-12-11T21:01:26.482920381Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.482935",
+        "performed_at": "2026-12-11 21:01:26.782387",
+        "finished_at": "2026-12-11 21:01:44.806468",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.482935",
+        "updated_at": "2026-12-11 21:01:44.807408",
+        "active_job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::BusinessJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      }
+    ],
+    "good_job_executions": [
+      {
+        "id": "be7d26f2-d95b-41fd-af0e-6c1dd2ba3f60",
+        "created_at": "2026-12-11 21:01:26.787807",
+        "updated_at": "2026-12-11 21:01:39.810795",
+        "active_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+        "job_class": "T011::Jobs::BusinessJob",
+        "queue_name": "t011-main",
+        "serialized_params": {
+          "job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "kind": "inflight",
+              "duration": 13,
+              "business_key": "BIZ-INFLIGHT-002",
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::BusinessJob",
+          "executions": 0,
+          "queue_name": "t011-main",
+          "enqueued_at": "2026-12-11T21:01:26.496783353Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.49679",
+        "finished_at": "2026-12-11 21:01:39.810467",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+        "duration": "00:00:13.022662"
+      },
+      {
+        "id": "88ae4572-b1a6-4d46-9968-5a297c03d161",
+        "created_at": "2026-12-11 21:01:26.782387",
+        "updated_at": "2026-12-11 21:01:44.806777",
+        "active_job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+        "job_class": "T011::Jobs::BusinessJob",
+        "queue_name": "t011-main",
+        "serialized_params": {
+          "job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "kind": "handoff_long",
+              "duration": 18,
+              "business_key": "BIZ-HANDOFF-LONG",
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::BusinessJob",
+          "executions": 0,
+          "queue_name": "t011-main",
+          "enqueued_at": "2026-12-11T21:01:26.482920381Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.482935",
+        "finished_at": "2026-12-11 21:01:44.806468",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+        "duration": "00:00:18.024079"
+      },
+      {
+        "id": "82c56d62-d67b-4677-9ea5-595efdde659a",
+        "created_at": "2026-12-11 21:01:26.773694",
+        "updated_at": "2026-12-11 21:01:26.792873",
+        "active_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+        "job_class": "T011::Jobs::BusinessJob",
+        "queue_name": "t011-abort",
+        "serialized_params": {
+          "job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "kind": "aborted",
+              "duration": 12,
+              "business_key": "BIZ-ABORTED-003",
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::BusinessJob",
+          "executions": 0,
+          "queue_name": "t011-abort",
+          "enqueued_at": "2026-12-11T21:01:26.497764214Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.497769",
+        "finished_at": null,
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "24b33bf2-d45e-40d7-966b-e85bb59ddafe",
+        "duration": null
+      }
+    ],
+    "good_job_processes": [
+      {
+        "id": "24b33bf2-d45e-40d7-966b-e85bb59ddafe",
+        "created_at": "2026-12-11 21:01:25.819097",
+        "updated_at": "2026-12-11 21:01:25.823347",
+        "state": {
+          "pid": 22,
+          "memory": 47558,
+          "hostname": "6744113473f3",
+          "proctitle": "/work/tasks/t011/bin/peer.rb",
+          "schedulers": [
+            {
+              "name": "GoodJob::Scheduler(queues=t011-abort max_threads=1)",
+              "queues": "t011-abort",
+              "max_cache": 10000,
+              "max_threads": 1,
+              "active_cache": 0,
+              "execution_at": null,
+              "active_threads": 1,
+              "check_queue_at": null,
+              "available_cache": 10000,
+              "available_threads": 0,
+              "empty_executions_count": 0,
+              "total_executions_count": 0,
+              "errored_executions_count": 0,
+              "succeeded_executions_count": 0
+            }
+          ],
+          "cron_enabled": false,
+          "preserve_job_records": true,
+          "database_connection_pool": {
+            "size": 8,
+            "active": 3
+          },
+          "retry_on_unhandled_error": false,
+          "total_errored_executions_count": 0,
+          "total_succeeded_executions_count": 0
+        },
+        "lock_type": "0"
+      }
+    ],
+    "good_job_settings": [],
+    "good_job_concurrency_claims": [],
+    "t011_load_health": []
+  }
+}

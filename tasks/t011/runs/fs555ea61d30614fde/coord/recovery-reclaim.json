@@ -1,0 +1,38 @@
+{
+  "dead_lock_id": "24b33bf2-d45e-40d7-966b-e85bb59ddafe",
+  "at": "2026-12-11T21:01:45.735Z",
+  "locked_jobs_before": [
+    {
+      "good_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+      "active_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+      "job_class": "T011::Jobs::BusinessJob",
+      "finished_at": null,
+      "locked_at": "2026-12-11 21:01:26 UTC",
+      "serialized_params": {
+        "job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+        "locale": "en",
+        "priority": null,
+        "timezone": null,
+        "arguments": [
+          {
+            "kind": "aborted",
+            "duration": 12,
+            "business_key": "BIZ-ABORTED-003",
+            "_aj_ruby2_keywords": []
+          }
+        ],
+        "job_class": "T011::Jobs::BusinessJob",
+        "executions": 0,
+        "queue_name": "t011-abort",
+        "enqueued_at": "2026-12-11T21:01:26.497764214Z",
+        "scheduled_at": null,
+        "provider_job_id": null,
+        "exception_executions": {}
+      }
+    }
+  ],
+  "jobs_released": 1,
+  "concurrency_claims_released": null,
+  "process_row_deleted": "#<GoodJob::Process:0x0000ffff8168fed0>",
+  "rows_after": []
+}

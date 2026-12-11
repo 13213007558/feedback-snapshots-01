@@ -1,0 +1,22 @@
+{
+  "business_key": "BIZ-ABORTED-003",
+  "status": "completed",
+  "canonical_payload": {
+    "schema": "t011-business/v1",
+    "business_key": "BIZ-ABORTED-003",
+    "kind": "aborted",
+    "unit": "cutover-delivery",
+    "amount": 1,
+    "business_window": "2026-12-11T19:43:00+08:00"
+  },
+  "business_payload_sha256": "88d92a99292040f0e33d40029701925930da01fb7bee5431880af9a86658d8c3",
+  "produced_by": {
+    "side": "old",
+    "worker_tag": "old-recovery",
+    "pid": 85,
+    "active_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+    "recovery_takeover": true
+  },
+  "produced_at": "2026-12-11T21:01:58.407Z",
+  "runtime_s": 12.011
+}

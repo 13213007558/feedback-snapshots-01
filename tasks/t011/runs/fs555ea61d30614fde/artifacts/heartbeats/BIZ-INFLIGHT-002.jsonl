@@ -1,0 +1,13 @@
+{"ts":"2026-12-11T21:01:26.805Z","mono":0.001,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":1}
+{"ts":"2026-12-11T21:01:27.806Z","mono":1.003,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":2}
+{"ts":"2026-12-11T21:01:28.809Z","mono":2.006,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":3}
+{"ts":"2026-12-11T21:01:29.810Z","mono":3.007,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":4}
+{"ts":"2026-12-11T21:01:30.811Z","mono":4.008,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":5}
+{"ts":"2026-12-11T21:01:31.814Z","mono":5.011,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":6}
+{"ts":"2026-12-11T21:01:32.815Z","mono":6.012,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":7}
+{"ts":"2026-12-11T21:01:33.816Z","mono":7.013,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":8}
+{"ts":"2026-12-11T21:01:34.819Z","mono":8.016,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":9}
+{"ts":"2026-12-11T21:01:35.820Z","mono":9.017,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":10}
+{"ts":"2026-12-11T21:01:36.821Z","mono":10.018,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":11}
+{"ts":"2026-12-11T21:01:37.823Z","mono":11.02,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":12}
+{"ts":"2026-12-11T21:01:38.824Z","mono":12.021,"business_key":"BIZ-INFLIGHT-002","side":"old","worker_tag":"old-primary","pid":21,"seq":13}

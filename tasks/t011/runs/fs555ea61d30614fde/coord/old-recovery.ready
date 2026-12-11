@@ -1,0 +1,9 @@
+{
+  "tag": "old-recovery",
+  "side": "old",
+  "pid": 85,
+  "lock_id": "290ea87a-d95a-4448-9c46-ca65bbc1cfa2",
+  "started_at": "2026-12-11T21:01:46.336Z",
+  "threads": 1,
+  "shutdown_timeout": -1.0
+}

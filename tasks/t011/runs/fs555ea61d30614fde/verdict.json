@@ -1,0 +1,185 @@
+{
+  "run_id": "fs555ea61d30614fde",
+  "generated_at": "2026-12-11T21:02:57.995Z",
+  "overall_pass": true,
+  "total_checks": 35,
+  "passed_checks": 35,
+  "failed_checks": [],
+  "checks": [
+    {
+      "name": "artifact-manifest-integrity",
+      "passed": true,
+      "detail": "artifacts=16 mismatches=0 []"
+    },
+    {
+      "name": "BIZ-HANDOFF-LONG:new:new-primary:product",
+      "passed": true,
+      "detail": "result=succeeded product_verified=true runtime=1.001s"
+    },
+    {
+      "name": "BIZ-HANDOFF-LONG:old:old-primary:product",
+      "passed": true,
+      "detail": "result=succeeded product_verified=true runtime=18.0s"
+    },
+    {
+      "name": "BIZ-HANDOFF-LONG:expected-result:old/old-primary",
+      "passed": true,
+      "detail": "role=late-old-write"
+    },
+    {
+      "name": "BIZ-HANDOFF-LONG:expected-result:new/new-primary",
+      "passed": true,
+      "detail": "role=new-duplicate-client-copy"
+    },
+    {
+      "name": "BIZ-HANDOFF-LONG:canonical-payload-identical-across-db-copies",
+      "passed": true,
+      "detail": "payload_sha=[\"02ef5a632695028e04fd371e4f81cd944701154e40f2c21e33854e812ee255f3\"]"
+    },
+    {
+      "name": "BIZ-INFLIGHT-002:old:old-primary:product",
+      "passed": true,
+      "detail": "result=succeeded product_verified=true runtime=13.001s"
+    },
+    {
+      "name": "BIZ-INFLIGHT-002:expected-result:old/old-primary",
+      "passed": true,
+      "detail": "role=allowed-to-finish-in-place"
+    },
+    {
+      "name": "BIZ-INFLIGHT-002:canonical-payload-identical-across-db-copies",
+      "passed": true,
+      "detail": "payload_sha=[\"bcd0700db921c3960d80330a6fbfe72dc6fc8208414429eeba1495639303ae99\"]"
+    },
+    {
+      "name": "BIZ-ABORTED-003:old:old-recovery:product",
+      "passed": true,
+      "detail": "result=succeeded product_verified=true runtime=12.011s"
+    },
+    {
+      "name": "BIZ-ABORTED-003:expected-result:old/old-recovery",
+      "passed": true,
+      "detail": "role=reclaimed-and-completed"
+    },
+    {
+      "name": "BIZ-ABORTED-003:canonical-payload-identical-across-db-copies",
+      "passed": true,
+      "detail": "payload_sha=[\"88d92a99292040f0e33d40029701925930da01fb7bee5431880af9a86658d8c3\"]"
+    },
+    {
+      "name": "handoff:duty-receipt-issued-after-exit-wait-timeout",
+      "passed": true,
+      "detail": "wait_s=6.0 receipt=duty-handoff-fs555ea61d30614fde"
+    },
+    {
+      "name": "handoff:old-execution-still-running-after-receipt-window",
+      "passed": true,
+      "detail": "old checkpoint-1 jobs=1 unfinished=1"
+    },
+    {
+      "name": "handoff:sigterm-landed-during-long-execution-and-old-process-finished-it",
+      "passed": true,
+      "detail": "start=17996.221 term=18000.95 finish=18014.221"
+    },
+    {
+      "name": "handoff:client-received-new-copy-first-and-ledger-keeps-both",
+      "passed": true,
+      "detail": "authoritative=new deliveries=[\"new/new-primary\", \"old/old-primary\"]"
+    },
+    {
+      "name": "handoff:new-result-timestamp-precedes-late-old-write",
+      "passed": true,
+      "detail": "new_finished=2026-12-11T21:01:34.800Z old_finished=2026-12-11T21:01:44.805Z"
+    },
+    {
+      "name": "inflight:old-side-completed-in-place",
+      "passed": true,
+      "detail": "old_final_jobs=1 finished=true"
+    },
+    {
+      "name": "inflight:not-re-delivered-to-new-database",
+      "passed": true,
+      "detail": "new_db_segments_present=false new_result_files=false"
+    },
+    {
+      "name": "inflight:observed-active-in-checkpoint-window",
+      "passed": true,
+      "detail": "checkpoint-1 unfinished=1"
+    },
+    {
+      "name": "aborted:old-abort-worker-produced-claim-but-no-result",
+      "passed": true,
+      "detail": "claims=1 abort_results=0"
+    },
+    {
+      "name": "aborted:orchestrator-sigkilled-dedicated-worker",
+      "passed": true,
+      "detail": "pid=22 lock_id=24b33bf2-d45e-40d7-966b-e85bb59ddafe"
+    },
+    {
+      "name": "aborted:stale-process-lock-reclaimed-via-goodjob-release",
+      "passed": true,
+      "detail": "dead_lock=24b33bf2-d45e-40d7-966b-e85bb59ddafe before=1"
+    },
+    {
+      "name": "aborted:orphaned-row-still-locked-at-window-and-unclaimed-by-new-side",
+      "passed": true,
+      "detail": "window jobs=[{:finished=>nil, :locked_by=>\"24b33bf2-d45e-40d7-966b-e85bb59ddafe\"}]"
+    },
+    {
+      "name": "aborted:recovery-worker-completed-business-once",
+      "passed": true,
+      "detail": "final_finished_unlocked=true ghost_executions=false successful_executions=1"
+    },
+    {
+      "name": "aborted:aborted-attempt-preserved-open-then-interrupted-and-taken-over",
+      "passed": true,
+      "detail": "open_ghost_at_checkpoint=true final_interrupted_marker=true recovery_segment_12s=true final_unfinished=false"
+    },
+    {
+      "name": "aborted:new-database-never-claimed-the-old-row",
+      "passed": true,
+      "detail": "new DB has no BIZ-ABORTED rows"
+    },
+    {
+      "name": "load:goodjob-enqueue-writes-zero-failures",
+      "passed": true,
+      "detail": "enqueued=1350 failures=0"
+    },
+    {
+      "name": "load:raw-health-writes-zero-failures",
+      "passed": true,
+      "detail": "raw_writes=1350 failures=0"
+    },
+    {
+      "name": "load:new-side-normal-enqueue-p99-under-180ms",
+      "passed": true,
+      "detail": "p99=2.166 p95=1.813 max=14.423 samples=1350"
+    },
+    {
+      "name": "load:raw-write-p99-under-180ms",
+      "passed": true,
+      "detail": "p99=0.262 samples=1350"
+    },
+    {
+      "name": "load:all-enqueued-pings-executed-on-new-side",
+      "passed": true,
+      "detail": "enqueued=1350 ping_execution_lines=1350 new_job_rows=1350 unfinished=0"
+    },
+    {
+      "name": "topology:old-db-has-goodjob-segments",
+      "passed": true,
+      "detail": "old jobs=3"
+    },
+    {
+      "name": "topology:new-db-has-goodjob-segments",
+      "passed": true,
+      "detail": "new jobs=1351"
+    },
+    {
+      "name": "topology:evidence-covers-both-provisioned-databases",
+      "passed": true,
+      "detail": "segment phases captured for old/new"
+    }
+  ]
+}

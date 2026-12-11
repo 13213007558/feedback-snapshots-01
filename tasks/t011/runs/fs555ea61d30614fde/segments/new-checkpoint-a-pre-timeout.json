@@ -1,0 +1,4407 @@
+{
+  "side": "new",
+  "captured_at": "2026-12-11T21:01:29.565Z",
+  "tables": {
+    "good_jobs": [
+      {
+        "id": "bae52bc3-872c-4efc-858a-6afaa4d14c43",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "bae52bc3-872c-4efc-858a-6afaa4d14c43",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 2,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:25.956758254Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:25.956775",
+        "performed_at": "2026-12-11 21:01:26.729506",
+        "finished_at": "2026-12-11 21:01:26.74965",
+        "error": null,
+        "created_at": "2026-12-11 21:01:25.956775",
+        "updated_at": "2026-12-11 21:01:26.752789",
+        "active_job_id": "bae52bc3-872c-4efc-858a-6afaa4d14c43",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "e3c2e1c4-fed4-487e-8420-bda165f69b77",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "e3c2e1c4-fed4-487e-8420-bda165f69b77",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 9,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.424922073Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.424936",
+        "performed_at": "2026-12-11 21:01:26.767328",
+        "finished_at": "2026-12-11 21:01:26.776301",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.424936",
+        "updated_at": "2026-12-11 21:01:26.77759",
+        "active_job_id": "e3c2e1c4-fed4-487e-8420-bda165f69b77",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "4b3a5232-8b1c-4d5c-9e7d-345e59397b42",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "4b3a5232-8b1c-4d5c-9e7d-345e59397b42",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 4,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.091051026Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.091066",
+        "performed_at": "2026-12-11 21:01:26.755939",
+        "finished_at": "2026-12-11 21:01:26.760327",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.091066",
+        "updated_at": "2026-12-11 21:01:26.76127",
+        "active_job_id": "4b3a5232-8b1c-4d5c-9e7d-345e59397b42",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "c387ae22-547f-4c1d-a590-2d1df57e8cc1",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "c387ae22-547f-4c1d-a590-2d1df57e8cc1",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 5,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.157380550Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.157396",
+        "performed_at": "2026-12-11 21:01:26.75668",
+        "finished_at": "2026-12-11 21:01:26.760808",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.157396",
+        "updated_at": "2026-12-11 21:01:26.761937",
+        "active_job_id": "c387ae22-547f-4c1d-a590-2d1df57e8cc1",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "8a680bbd-32ac-4a47-89dc-effe76c6f5ca",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "8a680bbd-32ac-4a47-89dc-effe76c6f5ca",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 7,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.290890711Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.290905",
+        "performed_at": "2026-12-11 21:01:26.763982",
+        "finished_at": "2026-12-11 21:01:26.774504",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.290905",
+        "updated_at": "2026-12-11 21:01:26.775827",
+        "active_job_id": "8a680bbd-32ac-4a47-89dc-effe76c6f5ca",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "3da990e6-8358-4f1c-97aa-c70a1eb50e0d",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "3da990e6-8358-4f1c-97aa-c70a1eb50e0d",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 8,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.357144528Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.35716",
+        "performed_at": "2026-12-11 21:01:26.764883",
+        "finished_at": "2026-12-11 21:01:26.775213",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.35716",
+        "updated_at": "2026-12-11 21:01:26.77677",
+        "active_job_id": "3da990e6-8358-4f1c-97aa-c70a1eb50e0d",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "dcbf00bc-bb71-4e0a-9211-ec0f51990418",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "dcbf00bc-bb71-4e0a-9211-ec0f51990418",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 10,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.491235014Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.491246",
+        "performed_at": "2026-12-11 21:01:26.779641",
+        "finished_at": "2026-12-11 21:01:26.791112",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.491246",
+        "updated_at": "2026-12-11 21:01:26.792701",
+        "active_job_id": "dcbf00bc-bb71-4e0a-9211-ec0f51990418",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "9aac5724-4d0a-43a6-a25a-6207418607d5",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "9aac5724-4d0a-43a6-a25a-6207418607d5",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 11,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.560797326Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.560817",
+        "performed_at": "2026-12-11 21:01:26.786276",
+        "finished_at": "2026-12-11 21:01:26.791911",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.560817",
+        "updated_at": "2026-12-11 21:01:26.793201",
+        "active_job_id": "9aac5724-4d0a-43a6-a25a-6207418607d5",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "055ace9d-6793-4aac-9296-1e20dea003de",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "055ace9d-6793-4aac-9296-1e20dea003de",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 12,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.623228572Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.623254",
+        "performed_at": "2026-12-11 21:01:26.787159",
+        "finished_at": "2026-12-11 21:01:26.793827",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.623254",
+        "updated_at": "2026-12-11 21:01:26.796943",
+        "active_job_id": "055ace9d-6793-4aac-9296-1e20dea003de",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "93017243-fc8d-4954-af92-9239a536dfdc",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "93017243-fc8d-4954-af92-9239a536dfdc",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 13,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.691090866Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.691106",
+        "performed_at": "2026-12-11 21:01:26.796079",
+        "finished_at": "2026-12-11 21:01:26.801694",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.691106",
+        "updated_at": "2026-12-11 21:01:26.802694",
+        "active_job_id": "93017243-fc8d-4954-af92-9239a536dfdc",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "16216aaa-29c3-4de5-829e-e2412e7a5879",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "16216aaa-29c3-4de5-829e-e2412e7a5879",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 14,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.756699733Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.75671",
+        "performed_at": "2026-12-11 21:01:26.797402",
+        "finished_at": "2026-12-11 21:01:26.802216",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.75671",
+        "updated_at": "2026-12-11 21:01:26.803201",
+        "active_job_id": "16216aaa-29c3-4de5-829e-e2412e7a5879",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "70958598-dd91-4f8f-b8c9-9cabb8ca2104",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "70958598-dd91-4f8f-b8c9-9cabb8ca2104",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 17,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.957022204Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.957038",
+        "performed_at": "2026-12-11 21:01:27.735063",
+        "finished_at": "2026-12-11 21:01:27.739799",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.957038",
+        "updated_at": "2026-12-11 21:01:27.741392",
+        "active_job_id": "70958598-dd91-4f8f-b8c9-9cabb8ca2104",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "be68edcd-b9e2-45f9-8e1f-1b58faaa1704",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "be68edcd-b9e2-45f9-8e1f-1b58faaa1704",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 1,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:25.890191029Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:25.890208",
+        "performed_at": "2026-12-11 21:01:26.728111",
+        "finished_at": "2026-12-11 21:01:26.751068",
+        "error": null,
+        "created_at": "2026-12-11 21:01:25.890208",
+        "updated_at": "2026-12-11 21:01:26.752423",
+        "active_job_id": "be68edcd-b9e2-45f9-8e1f-1b58faaa1704",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "f891f308-a331-47aa-95bd-8b6ff231d2c0",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "f891f308-a331-47aa-95bd-8b6ff231d2c0",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 3,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.023347771Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.023362",
+        "performed_at": "2026-12-11 21:01:26.731355",
+        "finished_at": "2026-12-11 21:01:26.750363",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.023362",
+        "updated_at": "2026-12-11 21:01:26.753191",
+        "active_job_id": "f891f308-a331-47aa-95bd-8b6ff231d2c0",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "938a6150-f756-4b23-8def-79ec155da4a5",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "938a6150-f756-4b23-8def-79ec155da4a5",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 6,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.224940473Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.224955",
+        "performed_at": "2026-12-11 21:01:26.757242",
+        "finished_at": "2026-12-11 21:01:26.762185",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.224955",
+        "updated_at": "2026-12-11 21:01:26.764581",
+        "active_job_id": "938a6150-f756-4b23-8def-79ec155da4a5",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "cc532c62-d899-4d57-af06-09096acb9733",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "cc532c62-d899-4d57-af06-09096acb9733",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 15,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.824218783Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.82423",
+        "performed_at": "2026-12-11 21:01:27.730887",
+        "finished_at": "2026-12-11 21:01:27.736588",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.82423",
+        "updated_at": "2026-12-11 21:01:27.737471",
+        "active_job_id": "cc532c62-d899-4d57-af06-09096acb9733",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "9656f26e-2a1c-4ae6-a08f-ef2a60004cd4",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "9656f26e-2a1c-4ae6-a08f-ef2a60004cd4",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 16,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.902047103Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.90206",
+        "performed_at": "2026-12-11 21:01:27.733066",
+        "finished_at": "2026-12-11 21:01:27.737894",
+        "error": null,
+        "created_at": "2026-12-11 21:01:26.90206",
+        "updated_at": "2026-12-11 21:01:27.739033",
+        "active_job_id": "9656f26e-2a1c-4ae6-a08f-ef2a60004cd4",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "39abca03-8d88-4dc7-88c0-9e4f51a29ae0",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "39abca03-8d88-4dc7-88c0-9e4f51a29ae0",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 30,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.825072245Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.825085",
+        "performed_at": "2026-12-11 21:01:28.732097",
+        "finished_at": "2026-12-11 21:01:28.739714",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.825085",
+        "updated_at": "2026-12-11 21:01:28.740399",
+        "active_job_id": "39abca03-8d88-4dc7-88c0-9e4f51a29ae0",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "2389d46e-48f0-4c3b-927d-ce17d9c5a897",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "2389d46e-48f0-4c3b-927d-ce17d9c5a897",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 31,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.899992820Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.900009",
+        "performed_at": "2026-12-11 21:01:28.734245",
+        "finished_at": "2026-12-11 21:01:28.740764",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.900009",
+        "updated_at": "2026-12-11 21:01:28.741899",
+        "active_job_id": "2389d46e-48f0-4c3b-927d-ce17d9c5a897",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "b175784c-be11-4017-8bf0-5c0e3ae3a4bc",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "b175784c-be11-4017-8bf0-5c0e3ae3a4bc",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 20,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.165808441Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.165829",
+        "performed_at": "2026-12-11 21:01:27.74374",
+        "finished_at": "2026-12-11 21:01:27.747701",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.165829",
+        "updated_at": "2026-12-11 21:01:27.751565",
+        "active_job_id": "b175784c-be11-4017-8bf0-5c0e3ae3a4bc",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "918ca681-3649-4aba-99dd-e0a42f758dd1",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "918ca681-3649-4aba-99dd-e0a42f758dd1",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 18,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.028548490Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.028558",
+        "performed_at": "2026-12-11 21:01:27.739353",
+        "finished_at": "2026-12-11 21:01:27.74522",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.028558",
+        "updated_at": "2026-12-11 21:01:27.746016",
+        "active_job_id": "918ca681-3649-4aba-99dd-e0a42f758dd1",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "78ecd147-73df-4ce8-8284-eaa56344dbcc",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "78ecd147-73df-4ce8-8284-eaa56344dbcc",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 19,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.099447746Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.099469",
+        "performed_at": "2026-12-11 21:01:27.741714",
+        "finished_at": "2026-12-11 21:01:27.746236",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.099469",
+        "updated_at": "2026-12-11 21:01:27.747433",
+        "active_job_id": "78ecd147-73df-4ce8-8284-eaa56344dbcc",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "83a29b5e-54ce-4cd5-bcb8-3224c1a1234d",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "83a29b5e-54ce-4cd5-bcb8-3224c1a1234d",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 22,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.296406153Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.296423",
+        "performed_at": "2026-12-11 21:01:27.752345",
+        "finished_at": "2026-12-11 21:01:27.75689",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.296423",
+        "updated_at": "2026-12-11 21:01:27.758105",
+        "active_job_id": "83a29b5e-54ce-4cd5-bcb8-3224c1a1234d",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "c0e43f25-f967-4a83-8c24-ff21e1b2f666",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "c0e43f25-f967-4a83-8c24-ff21e1b2f666",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 21,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.224413828Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.224428",
+        "performed_at": "2026-12-11 21:01:27.750255",
+        "finished_at": "2026-12-11 21:01:27.755838",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.224428",
+        "updated_at": "2026-12-11 21:01:27.756589",
+        "active_job_id": "c0e43f25-f967-4a83-8c24-ff21e1b2f666",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "ad6125ae-0e28-48d4-9d71-ac8855394946",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "ad6125ae-0e28-48d4-9d71-ac8855394946",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 24,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.423303166Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.423323",
+        "performed_at": "2026-12-11 21:01:27.758475",
+        "finished_at": "2026-12-11 21:01:27.764015",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.423323",
+        "updated_at": "2026-12-11 21:01:27.76469",
+        "active_job_id": "ad6125ae-0e28-48d4-9d71-ac8855394946",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "3ecce3da-db49-4f51-a707-11b477efb800",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "3ecce3da-db49-4f51-a707-11b477efb800",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 25,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.494867788Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.494885",
+        "performed_at": "2026-12-11 21:01:27.760681",
+        "finished_at": "2026-12-11 21:01:27.764969",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.494885",
+        "updated_at": "2026-12-11 21:01:27.765989",
+        "active_job_id": "3ecce3da-db49-4f51-a707-11b477efb800",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "c7a2ae4f-ff5c-4782-a63e-fd5e56c31ad9",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "c7a2ae4f-ff5c-4782-a63e-fd5e56c31ad9",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 28,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.691965735Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.691982",
+        "performed_at": "2026-12-11 21:01:27.768528",
+        "finished_at": "2026-12-11 21:01:27.773238",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.691982",
+        "updated_at": "2026-12-11 21:01:27.774241",
+        "active_job_id": "c7a2ae4f-ff5c-4782-a63e-fd5e56c31ad9",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "e7cca14c-1674-46cb-93d0-38d5d4d7195b",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "e7cca14c-1674-46cb-93d0-38d5d4d7195b",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 26,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.556658839Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.556674",
+        "performed_at": "2026-12-11 21:01:27.762531",
+        "finished_at": "2026-12-11 21:01:27.766784",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.556674",
+        "updated_at": "2026-12-11 21:01:27.768216",
+        "active_job_id": "e7cca14c-1674-46cb-93d0-38d5d4d7195b",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "a61a4929-3470-456b-8224-683efbca78c0",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "a61a4929-3470-456b-8224-683efbca78c0",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 27,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.633324473Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.633342",
+        "performed_at": "2026-12-11 21:01:27.766318",
+        "finished_at": "2026-12-11 21:01:27.771817",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.633342",
+        "updated_at": "2026-12-11 21:01:27.772569",
+        "active_job_id": "a61a4929-3470-456b-8224-683efbca78c0",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "169b5c5a-bad9-4456-81cd-ef68af2c4ed9",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "169b5c5a-bad9-4456-81cd-ef68af2c4ed9",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 29,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.756567080Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.756579",
+        "performed_at": "2026-12-11 21:01:27.770391",
+        "finished_at": "2026-12-11 21:01:27.774481",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.756579",
+        "updated_at": "2026-12-11 21:01:27.775288",
+        "active_job_id": "169b5c5a-bad9-4456-81cd-ef68af2c4ed9",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "82ecb844-f51e-4c85-b7f0-d45b82c60ae6",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "82ecb844-f51e-4c85-b7f0-d45b82c60ae6",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 32,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.960894258Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.96091",
+        "performed_at": "2026-12-11 21:01:28.737971",
+        "finished_at": "2026-12-11 21:01:28.74272",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.96091",
+        "updated_at": "2026-12-11 21:01:28.743851",
+        "active_job_id": "82ecb844-f51e-4c85-b7f0-d45b82c60ae6",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "b217a38c-240a-4e7e-9c05-0df288f307ab",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "b217a38c-240a-4e7e-9c05-0df288f307ab",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 23,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.356733682Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.356751",
+        "performed_at": "2026-12-11 21:01:27.754136",
+        "finished_at": "2026-12-11 21:01:27.759022",
+        "error": null,
+        "created_at": "2026-12-11 21:01:27.356751",
+        "updated_at": "2026-12-11 21:01:27.760388",
+        "active_job_id": "b217a38c-240a-4e7e-9c05-0df288f307ab",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "a5f76cc9-f900-4122-89ce-ccd05bf14813",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "a5f76cc9-f900-4122-89ce-ccd05bf14813",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 35,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.157379099Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.157395",
+        "performed_at": "2026-12-11 21:01:28.746567",
+        "finished_at": "2026-12-11 21:01:28.75",
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.157395",
+        "updated_at": "2026-12-11 21:01:28.751566",
+        "active_job_id": "a5f76cc9-f900-4122-89ce-ccd05bf14813",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "e39eb848-2009-4efe-8936-738071b7218b",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "e39eb848-2009-4efe-8936-738071b7218b",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 33,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.024853363Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.024871",
+        "performed_at": "2026-12-11 21:01:28.742236",
+        "finished_at": "2026-12-11 21:01:28.74805",
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.024871",
+        "updated_at": "2026-12-11 21:01:28.748831",
+        "active_job_id": "e39eb848-2009-4efe-8936-738071b7218b",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "742c2b70-eeef-4e51-888c-a14d6a90877f",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "742c2b70-eeef-4e51-888c-a14d6a90877f",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 34,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.090970525Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.09099",
+        "performed_at": "2026-12-11 21:01:28.74475",
+        "finished_at": "2026-12-11 21:01:28.749084",
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.09099",
+        "updated_at": "2026-12-11 21:01:28.750511",
+        "active_job_id": "742c2b70-eeef-4e51-888c-a14d6a90877f",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "a353a295-f475-4699-b76c-c493f21f4a73",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "a353a295-f475-4699-b76c-c493f21f4a73",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 37,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.292126303Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.292141",
+        "performed_at": "2026-12-11 21:01:28.752894",
+        "finished_at": "2026-12-11 21:01:28.757028",
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.292141",
+        "updated_at": "2026-12-11 21:01:28.758044",
+        "active_job_id": "a353a295-f475-4699-b76c-c493f21f4a73",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "c2074aa9-249e-4358-b509-b91d95e7313f",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "c2074aa9-249e-4358-b509-b91d95e7313f",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 36,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.231112654Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.23114",
+        "performed_at": "2026-12-11 21:01:28.75083",
+        "finished_at": "2026-12-11 21:01:28.755874",
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.23114",
+        "updated_at": "2026-12-11 21:01:28.756596",
+        "active_job_id": "c2074aa9-249e-4358-b509-b91d95e7313f",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "755f44b4-4b4c-4452-8d4e-45f272f848fb",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "755f44b4-4b4c-4452-8d4e-45f272f848fb",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 38,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.360157522Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.360175",
+        "performed_at": "2026-12-11 21:01:28.754459",
+        "finished_at": "2026-12-11 21:01:28.759045",
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.360175",
+        "updated_at": "2026-12-11 21:01:28.760867",
+        "active_job_id": "755f44b4-4b4c-4452-8d4e-45f272f848fb",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "528d0f83-452e-4a6b-b43c-8b58342a6b1c",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "528d0f83-452e-4a6b-b43c-8b58342a6b1c",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 39,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.424767538Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.424781",
+        "performed_at": "2026-12-11 21:01:28.758378",
+        "finished_at": "2026-12-11 21:01:28.763281",
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.424781",
+        "updated_at": "2026-12-11 21:01:28.76413",
+        "active_job_id": "528d0f83-452e-4a6b-b43c-8b58342a6b1c",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "0d7adc82-cb35-40cb-ab20-08cb8133a130",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "0d7adc82-cb35-40cb-ab20-08cb8133a130",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 40,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.497093321Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.497104",
+        "performed_at": "2026-12-11 21:01:28.760259",
+        "finished_at": "2026-12-11 21:01:28.764478",
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.497104",
+        "updated_at": "2026-12-11 21:01:28.76578",
+        "active_job_id": "0d7adc82-cb35-40cb-ab20-08cb8133a130",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "e0ae683d-f604-43a7-864c-e9b40ae9dd23",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "e0ae683d-f604-43a7-864c-e9b40ae9dd23",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 44,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.756572453Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.756583",
+        "performed_at": "2026-12-11 21:01:28.771975",
+        "finished_at": "2026-12-11 21:01:28.777852",
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.756583",
+        "updated_at": "2026-12-11 21:01:28.77846",
+        "active_job_id": "e0ae683d-f604-43a7-864c-e9b40ae9dd23",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "207ccd7b-fd30-40db-9192-9e0d209ee382",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "207ccd7b-fd30-40db-9192-9e0d209ee382",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 41,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.558574047Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.558596",
+        "performed_at": "2026-12-11 21:01:28.762718",
+        "finished_at": "2026-12-11 21:01:28.769071",
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.558596",
+        "updated_at": "2026-12-11 21:01:28.769987",
+        "active_job_id": "207ccd7b-fd30-40db-9192-9e0d209ee382",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "3526bf59-3f1f-4531-85ff-0be135a40fb0",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "3526bf59-3f1f-4531-85ff-0be135a40fb0",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 45,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.830852543Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.83087",
+        "performed_at": null,
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.83087",
+        "updated_at": "2026-12-11 21:01:28.831132",
+        "active_job_id": "3526bf59-3f1f-4531-85ff-0be135a40fb0",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": null,
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "bb9b5077-a8b4-4448-aa3f-a5cce78af5ed",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "bb9b5077-a8b4-4448-aa3f-a5cce78af5ed",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 46,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.891298908Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.891317",
+        "performed_at": null,
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.891317",
+        "updated_at": "2026-12-11 21:01:28.891578",
+        "active_job_id": "bb9b5077-a8b4-4448-aa3f-a5cce78af5ed",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": null,
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "5d01344e-3c91-4ded-929b-320bd0279301",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "5d01344e-3c91-4ded-929b-320bd0279301",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 42,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.626949427Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.626966",
+        "performed_at": "2026-12-11 21:01:28.766159",
+        "finished_at": "2026-12-11 21:01:28.772732",
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.626966",
+        "updated_at": "2026-12-11 21:01:28.774112",
+        "active_job_id": "5d01344e-3c91-4ded-929b-320bd0279301",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "9bb5e331-3bce-4ab5-944f-dfde591f503a",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "9bb5e331-3bce-4ab5-944f-dfde591f503a",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 43,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.693019381Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.693038",
+        "performed_at": "2026-12-11 21:01:28.767728",
+        "finished_at": "2026-12-11 21:01:28.773608",
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.693038",
+        "updated_at": "2026-12-11 21:01:28.774691",
+        "active_job_id": "9bb5e331-3bce-4ab5-944f-dfde591f503a",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": "1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "b9457ca6-4f5c-4d04-b5ff-33404e68dadf",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "b9457ca6-4f5c-4d04-b5ff-33404e68dadf",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 47,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.963135990Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.963152",
+        "performed_at": null,
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:28.963152",
+        "updated_at": "2026-12-11 21:01:28.963407",
+        "active_job_id": "b9457ca6-4f5c-4d04-b5ff-33404e68dadf",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": null,
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "87c47d5d-d83d-462a-94a1-62c44b1cf5a1",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "87c47d5d-d83d-462a-94a1-62c44b1cf5a1",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 48,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:29.024388221Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:29.024406",
+        "performed_at": null,
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:29.024406",
+        "updated_at": "2026-12-11 21:01:29.024663",
+        "active_job_id": "87c47d5d-d83d-462a-94a1-62c44b1cf5a1",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": null,
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "7b2c4dcc-2a5b-48ed-a3df-c6680541ad26",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "7b2c4dcc-2a5b-48ed-a3df-c6680541ad26",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 49,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:29.092844938Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:29.09286",
+        "performed_at": null,
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:29.09286",
+        "updated_at": "2026-12-11 21:01:29.093111",
+        "active_job_id": "7b2c4dcc-2a5b-48ed-a3df-c6680541ad26",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": null,
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "2ac7d958-8250-4786-8e4a-27d2a0b8fea1",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "2ac7d958-8250-4786-8e4a-27d2a0b8fea1",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 50,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:29.161193282Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:29.161209",
+        "performed_at": null,
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:29.161209",
+        "updated_at": "2026-12-11 21:01:29.16144",
+        "active_job_id": "2ac7d958-8250-4786-8e4a-27d2a0b8fea1",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": null,
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "1fb678ab-7b4e-4893-8f4e-f08c43c4e503",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "1fb678ab-7b4e-4893-8f4e-f08c43c4e503",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 51,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:29.231931551Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:29.231951",
+        "performed_at": null,
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:29.231951",
+        "updated_at": "2026-12-11 21:01:29.232218",
+        "active_job_id": "1fb678ab-7b4e-4893-8f4e-f08c43c4e503",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": null,
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "8ad67a08-9a7d-421b-ac8c-b7cd41eddc79",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "8ad67a08-9a7d-421b-ac8c-b7cd41eddc79",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 52,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:29.299915441Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:29.29993",
+        "performed_at": null,
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:29.29993",
+        "updated_at": "2026-12-11 21:01:29.300176",
+        "active_job_id": "8ad67a08-9a7d-421b-ac8c-b7cd41eddc79",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": null,
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "fbd29462-c7a7-44db-9257-31057a9cdf1e",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "fbd29462-c7a7-44db-9257-31057a9cdf1e",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 53,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:29.358566919Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:29.358584",
+        "performed_at": null,
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:29.358584",
+        "updated_at": "2026-12-11 21:01:29.358898",
+        "active_job_id": "fbd29462-c7a7-44db-9257-31057a9cdf1e",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": null,
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "24953793-e9fe-4800-9e59-87e770e402ca",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "24953793-e9fe-4800-9e59-87e770e402ca",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 54,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:29.426371520Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:29.426388",
+        "performed_at": null,
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:29.426388",
+        "updated_at": "2026-12-11 21:01:29.426648",
+        "active_job_id": "24953793-e9fe-4800-9e59-87e770e402ca",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": null,
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "fc9ff04d-f4f9-40d4-b2b2-7d65552026cb",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "fc9ff04d-f4f9-40d4-b2b2-7d65552026cb",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 55,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:29.491715780Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:29.491729",
+        "performed_at": null,
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:29.491729",
+        "updated_at": "2026-12-11 21:01:29.491887",
+        "active_job_id": "fc9ff04d-f4f9-40d4-b2b2-7d65552026cb",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": null,
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      },
+      {
+        "id": "48dfae7d-317f-4122-b08b-0f382a15ad53",
+        "queue_name": "t011_load",
+        "priority": "0",
+        "serialized_params": {
+          "job_id": "48dfae7d-317f-4122-b08b-0f382a15ad53",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 56,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:29.556625088Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:29.556638",
+        "performed_at": null,
+        "finished_at": null,
+        "error": null,
+        "created_at": "2026-12-11 21:01:29.556638",
+        "updated_at": "2026-12-11 21:01:29.556904",
+        "active_job_id": "48dfae7d-317f-4122-b08b-0f382a15ad53",
+        "concurrency_key": null,
+        "cron_key": null,
+        "retried_good_job_id": null,
+        "cron_at": null,
+        "batch_id": null,
+        "batch_callback_id": null,
+        "is_discrete": null,
+        "executions_count": null,
+        "job_class": "T011::Jobs::LoadPingJob",
+        "error_event": null,
+        "labels": null,
+        "locked_by_id": null,
+        "locked_at": null,
+        "lock_type": null
+      }
+    ],
+    "good_job_executions": [
+      {
+        "id": "821a4296-189b-4659-82b1-96f6ff7a38a5",
+        "created_at": "2026-12-11 21:01:26.729506",
+        "updated_at": "2026-12-11 21:01:26.749911",
+        "active_job_id": "bae52bc3-872c-4efc-858a-6afaa4d14c43",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "bae52bc3-872c-4efc-858a-6afaa4d14c43",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 2,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:25.956758254Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:25.956775",
+        "finished_at": "2026-12-11 21:01:26.74965",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.020145"
+      },
+      {
+        "id": "4f6452b5-7abd-4d80-a573-e922613b22d2",
+        "created_at": "2026-12-11 21:01:26.728111",
+        "updated_at": "2026-12-11 21:01:26.751346",
+        "active_job_id": "be68edcd-b9e2-45f9-8e1f-1b58faaa1704",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "be68edcd-b9e2-45f9-8e1f-1b58faaa1704",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 1,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:25.890191029Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:25.890208",
+        "finished_at": "2026-12-11 21:01:26.751068",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.022955"
+      },
+      {
+        "id": "ac124d68-5a83-49e5-893f-dfd0ff8ea1ec",
+        "created_at": "2026-12-11 21:01:26.731355",
+        "updated_at": "2026-12-11 21:01:26.750526",
+        "active_job_id": "f891f308-a331-47aa-95bd-8b6ff231d2c0",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "f891f308-a331-47aa-95bd-8b6ff231d2c0",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 3,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.023347771Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.023362",
+        "finished_at": "2026-12-11 21:01:26.750363",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.019008"
+      },
+      {
+        "id": "555a9c40-c55f-49cd-a3b3-e21a1fa3cd01",
+        "created_at": "2026-12-11 21:01:26.755939",
+        "updated_at": "2026-12-11 21:01:26.760471",
+        "active_job_id": "4b3a5232-8b1c-4d5c-9e7d-345e59397b42",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "4b3a5232-8b1c-4d5c-9e7d-345e59397b42",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 4,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.091051026Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.091066",
+        "finished_at": "2026-12-11 21:01:26.760327",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004388"
+      },
+      {
+        "id": "c33549a6-40f9-444f-899f-b23ea2f8d615",
+        "created_at": "2026-12-11 21:01:26.75668",
+        "updated_at": "2026-12-11 21:01:26.760943",
+        "active_job_id": "c387ae22-547f-4c1d-a590-2d1df57e8cc1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "c387ae22-547f-4c1d-a590-2d1df57e8cc1",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 5,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.157380550Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.157396",
+        "finished_at": "2026-12-11 21:01:26.760808",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004129"
+      },
+      {
+        "id": "90343179-e1bb-43b5-88d8-08e1d4027ed7",
+        "created_at": "2026-12-11 21:01:26.757242",
+        "updated_at": "2026-12-11 21:01:26.762303",
+        "active_job_id": "938a6150-f756-4b23-8def-79ec155da4a5",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "938a6150-f756-4b23-8def-79ec155da4a5",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 6,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.224940473Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.224955",
+        "finished_at": "2026-12-11 21:01:26.762185",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004943"
+      },
+      {
+        "id": "594928c8-91e2-4d2f-921d-1c8b7c83ba00",
+        "created_at": "2026-12-11 21:01:26.763982",
+        "updated_at": "2026-12-11 21:01:26.774721",
+        "active_job_id": "8a680bbd-32ac-4a47-89dc-effe76c6f5ca",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "8a680bbd-32ac-4a47-89dc-effe76c6f5ca",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 7,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.290890711Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.290905",
+        "finished_at": "2026-12-11 21:01:26.774504",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.010523"
+      },
+      {
+        "id": "35af7c0d-6540-4998-be6d-3b076e19b14b",
+        "created_at": "2026-12-11 21:01:26.764883",
+        "updated_at": "2026-12-11 21:01:26.775398",
+        "active_job_id": "3da990e6-8358-4f1c-97aa-c70a1eb50e0d",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "3da990e6-8358-4f1c-97aa-c70a1eb50e0d",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 8,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.357144528Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.35716",
+        "finished_at": "2026-12-11 21:01:26.775213",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.010331"
+      },
+      {
+        "id": "ee15be1c-4917-4dc6-bb75-7d573c7eab51",
+        "created_at": "2026-12-11 21:01:26.786276",
+        "updated_at": "2026-12-11 21:01:26.792018",
+        "active_job_id": "9aac5724-4d0a-43a6-a25a-6207418607d5",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "9aac5724-4d0a-43a6-a25a-6207418607d5",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 11,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.560797326Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.560817",
+        "finished_at": "2026-12-11 21:01:26.791911",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.005635"
+      },
+      {
+        "id": "92ffd0d2-586a-4a6d-ae63-55602166c328",
+        "created_at": "2026-12-11 21:01:26.787159",
+        "updated_at": "2026-12-11 21:01:26.793967",
+        "active_job_id": "055ace9d-6793-4aac-9296-1e20dea003de",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "055ace9d-6793-4aac-9296-1e20dea003de",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 12,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.623228572Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.623254",
+        "finished_at": "2026-12-11 21:01:26.793827",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.006668"
+      },
+      {
+        "id": "198c63aa-b079-4f1d-a294-7391650b7e1d",
+        "created_at": "2026-12-11 21:01:26.796079",
+        "updated_at": "2026-12-11 21:01:26.801858",
+        "active_job_id": "93017243-fc8d-4954-af92-9239a536dfdc",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "93017243-fc8d-4954-af92-9239a536dfdc",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 13,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.691090866Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.691106",
+        "finished_at": "2026-12-11 21:01:26.801694",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.005616"
+      },
+      {
+        "id": "48f8920d-a1a1-4c83-afd9-29a0d991e1e5",
+        "created_at": "2026-12-11 21:01:26.797402",
+        "updated_at": "2026-12-11 21:01:26.802378",
+        "active_job_id": "16216aaa-29c3-4de5-829e-e2412e7a5879",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "16216aaa-29c3-4de5-829e-e2412e7a5879",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 14,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.756699733Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.75671",
+        "finished_at": "2026-12-11 21:01:26.802216",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004815"
+      },
+      {
+        "id": "deb13fa0-d9d6-48d9-baea-ba32f2a04676",
+        "created_at": "2026-12-11 21:01:26.767328",
+        "updated_at": "2026-12-11 21:01:26.776434",
+        "active_job_id": "e3c2e1c4-fed4-487e-8420-bda165f69b77",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "e3c2e1c4-fed4-487e-8420-bda165f69b77",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 9,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.424922073Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.424936",
+        "finished_at": "2026-12-11 21:01:26.776301",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.008974"
+      },
+      {
+        "id": "e47947b0-a18f-4d01-893a-94a40a3b6c8c",
+        "created_at": "2026-12-11 21:01:26.779641",
+        "updated_at": "2026-12-11 21:01:26.791269",
+        "active_job_id": "dcbf00bc-bb71-4e0a-9211-ec0f51990418",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "dcbf00bc-bb71-4e0a-9211-ec0f51990418",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 10,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.491235014Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.491246",
+        "finished_at": "2026-12-11 21:01:26.791112",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.011471"
+      },
+      {
+        "id": "f3a8a3d9-0802-43c4-9cc6-953b6668d228",
+        "created_at": "2026-12-11 21:01:27.735063",
+        "updated_at": "2026-12-11 21:01:27.739915",
+        "active_job_id": "70958598-dd91-4f8f-b8c9-9cabb8ca2104",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "70958598-dd91-4f8f-b8c9-9cabb8ca2104",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 17,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.957022204Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.957038",
+        "finished_at": "2026-12-11 21:01:27.739799",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004736"
+      },
+      {
+        "id": "c6a41e70-ced2-4de8-995e-6db349150f0b",
+        "created_at": "2026-12-11 21:01:27.741714",
+        "updated_at": "2026-12-11 21:01:27.746342",
+        "active_job_id": "78ecd147-73df-4ce8-8284-eaa56344dbcc",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "78ecd147-73df-4ce8-8284-eaa56344dbcc",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 19,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.099447746Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.099469",
+        "finished_at": "2026-12-11 21:01:27.746236",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004522"
+      },
+      {
+        "id": "8f327289-6ddb-4fd1-8cf1-2976ac7c5cd3",
+        "created_at": "2026-12-11 21:01:27.750255",
+        "updated_at": "2026-12-11 21:01:27.755992",
+        "active_job_id": "c0e43f25-f967-4a83-8c24-ff21e1b2f666",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "c0e43f25-f967-4a83-8c24-ff21e1b2f666",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 21,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.224413828Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.224428",
+        "finished_at": "2026-12-11 21:01:27.755838",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.005583"
+      },
+      {
+        "id": "dabc1d19-86be-410e-b7d9-25069f1ded93",
+        "created_at": "2026-12-11 21:01:27.762531",
+        "updated_at": "2026-12-11 21:01:27.766925",
+        "active_job_id": "e7cca14c-1674-46cb-93d0-38d5d4d7195b",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "e7cca14c-1674-46cb-93d0-38d5d4d7195b",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 26,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.556658839Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.556674",
+        "finished_at": "2026-12-11 21:01:27.766784",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004253"
+      },
+      {
+        "id": "3fb95401-e402-483f-8fdd-572d774f9ff4",
+        "created_at": "2026-12-11 21:01:27.768528",
+        "updated_at": "2026-12-11 21:01:27.773354",
+        "active_job_id": "c7a2ae4f-ff5c-4782-a63e-fd5e56c31ad9",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "c7a2ae4f-ff5c-4782-a63e-fd5e56c31ad9",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 28,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.691965735Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.691982",
+        "finished_at": "2026-12-11 21:01:27.773238",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004711"
+      },
+      {
+        "id": "2c3c3d63-6a39-46e9-a62d-9a3ae115a734",
+        "created_at": "2026-12-11 21:01:28.737971",
+        "updated_at": "2026-12-11 21:01:28.742889",
+        "active_job_id": "82ecb844-f51e-4c85-b7f0-d45b82c60ae6",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "82ecb844-f51e-4c85-b7f0-d45b82c60ae6",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 32,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.960894258Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.96091",
+        "finished_at": "2026-12-11 21:01:28.74272",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004749"
+      },
+      {
+        "id": "a8662931-7900-466a-b41a-e48c285dd8ff",
+        "created_at": "2026-12-11 21:01:28.74475",
+        "updated_at": "2026-12-11 21:01:28.749191",
+        "active_job_id": "742c2b70-eeef-4e51-888c-a14d6a90877f",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "742c2b70-eeef-4e51-888c-a14d6a90877f",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 34,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.090970525Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.09099",
+        "finished_at": "2026-12-11 21:01:28.749084",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004334"
+      },
+      {
+        "id": "1234d853-3082-4679-af5f-d0a0ce2169df",
+        "created_at": "2026-12-11 21:01:28.75083",
+        "updated_at": "2026-12-11 21:01:28.755997",
+        "active_job_id": "c2074aa9-249e-4358-b509-b91d95e7313f",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "c2074aa9-249e-4358-b509-b91d95e7313f",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 36,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.231112654Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.23114",
+        "finished_at": "2026-12-11 21:01:28.755874",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.005045"
+      },
+      {
+        "id": "8dd6b56e-02e3-4519-94d1-812283a0edb2",
+        "created_at": "2026-12-11 21:01:28.762718",
+        "updated_at": "2026-12-11 21:01:28.769241",
+        "active_job_id": "207ccd7b-fd30-40db-9192-9e0d209ee382",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "207ccd7b-fd30-40db-9192-9e0d209ee382",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 41,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.558574047Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.558596",
+        "finished_at": "2026-12-11 21:01:28.769071",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.006353"
+      },
+      {
+        "id": "1ae2ed49-735e-4acf-ad9f-c1d323341677",
+        "created_at": "2026-12-11 21:01:28.771975",
+        "updated_at": "2026-12-11 21:01:28.778032",
+        "active_job_id": "e0ae683d-f604-43a7-864c-e9b40ae9dd23",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "e0ae683d-f604-43a7-864c-e9b40ae9dd23",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 44,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.756572453Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.756583",
+        "finished_at": "2026-12-11 21:01:28.777852",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.005877"
+      },
+      {
+        "id": "b79d67ce-2654-473f-a3af-64ec05582e60",
+        "created_at": "2026-12-11 21:01:27.730887",
+        "updated_at": "2026-12-11 21:01:27.736761",
+        "active_job_id": "cc532c62-d899-4d57-af06-09096acb9733",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "cc532c62-d899-4d57-af06-09096acb9733",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 15,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.824218783Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.82423",
+        "finished_at": "2026-12-11 21:01:27.736588",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.005701"
+      },
+      {
+        "id": "5db543f3-d289-452a-961b-c51947c32c75",
+        "created_at": "2026-12-11 21:01:27.74374",
+        "updated_at": "2026-12-11 21:01:27.747819",
+        "active_job_id": "b175784c-be11-4017-8bf0-5c0e3ae3a4bc",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "b175784c-be11-4017-8bf0-5c0e3ae3a4bc",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 20,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.165808441Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.165829",
+        "finished_at": "2026-12-11 21:01:27.747701",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.003961"
+      },
+      {
+        "id": "ca454fd4-1e68-49d4-bf01-16b338d81eaa",
+        "created_at": "2026-12-11 21:01:27.752345",
+        "updated_at": "2026-12-11 21:01:27.757001",
+        "active_job_id": "83a29b5e-54ce-4cd5-bcb8-3224c1a1234d",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "83a29b5e-54ce-4cd5-bcb8-3224c1a1234d",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 22,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.296406153Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.296423",
+        "finished_at": "2026-12-11 21:01:27.75689",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004545"
+      },
+      {
+        "id": "072e6ec6-6ff5-42ef-b369-ad75c0bc42e8",
+        "created_at": "2026-12-11 21:01:27.758475",
+        "updated_at": "2026-12-11 21:01:27.764137",
+        "active_job_id": "ad6125ae-0e28-48d4-9d71-ac8855394946",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "ad6125ae-0e28-48d4-9d71-ac8855394946",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 24,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.423303166Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.423323",
+        "finished_at": "2026-12-11 21:01:27.764015",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.00554"
+      },
+      {
+        "id": "d6828d87-db16-481b-9cd3-754f0ae37148",
+        "created_at": "2026-12-11 21:01:27.770391",
+        "updated_at": "2026-12-11 21:01:27.774601",
+        "active_job_id": "169b5c5a-bad9-4456-81cd-ef68af2c4ed9",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "169b5c5a-bad9-4456-81cd-ef68af2c4ed9",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 29,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.756567080Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.756579",
+        "finished_at": "2026-12-11 21:01:27.774481",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.00409"
+      },
+      {
+        "id": "86dcca03-d1de-4765-adf7-79bb2bf809bb",
+        "created_at": "2026-12-11 21:01:28.732097",
+        "updated_at": "2026-12-11 21:01:28.739837",
+        "active_job_id": "39abca03-8d88-4dc7-88c0-9e4f51a29ae0",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "39abca03-8d88-4dc7-88c0-9e4f51a29ae0",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 30,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.825072245Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.825085",
+        "finished_at": "2026-12-11 21:01:28.739714",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.007618"
+      },
+      {
+        "id": "e0484e4a-a7b0-419a-93c7-2f2bf25ec00e",
+        "created_at": "2026-12-11 21:01:28.746567",
+        "updated_at": "2026-12-11 21:01:28.750233",
+        "active_job_id": "a5f76cc9-f900-4122-89ce-ccd05bf14813",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "a5f76cc9-f900-4122-89ce-ccd05bf14813",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 35,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.157379099Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.157395",
+        "finished_at": "2026-12-11 21:01:28.75",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.003434"
+      },
+      {
+        "id": "0cb54a37-c196-4fbf-99db-4cde208ef42f",
+        "created_at": "2026-12-11 21:01:28.752894",
+        "updated_at": "2026-12-11 21:01:28.757143",
+        "active_job_id": "a353a295-f475-4699-b76c-c493f21f4a73",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "a353a295-f475-4699-b76c-c493f21f4a73",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 37,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.292126303Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.292141",
+        "finished_at": "2026-12-11 21:01:28.757028",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004135"
+      },
+      {
+        "id": "d4c0aab3-d859-411a-9dc0-c06f7a25b33b",
+        "created_at": "2026-12-11 21:01:28.758378",
+        "updated_at": "2026-12-11 21:01:28.763394",
+        "active_job_id": "528d0f83-452e-4a6b-b43c-8b58342a6b1c",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "528d0f83-452e-4a6b-b43c-8b58342a6b1c",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 39,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.424767538Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.424781",
+        "finished_at": "2026-12-11 21:01:28.763281",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004903"
+      },
+      {
+        "id": "0a5f4c4c-6ef9-4edc-92bd-3bb73322aa98",
+        "created_at": "2026-12-11 21:01:28.767728",
+        "updated_at": "2026-12-11 21:01:28.773732",
+        "active_job_id": "9bb5e331-3bce-4ab5-944f-dfde591f503a",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "9bb5e331-3bce-4ab5-944f-dfde591f503a",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 43,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.693019381Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.693038",
+        "finished_at": "2026-12-11 21:01:28.773608",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.00588"
+      },
+      {
+        "id": "1ffcf241-879b-4560-9b0e-5d856196cd3f",
+        "created_at": "2026-12-11 21:01:27.733066",
+        "updated_at": "2026-12-11 21:01:27.738015",
+        "active_job_id": "9656f26e-2a1c-4ae6-a08f-ef2a60004cd4",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "9656f26e-2a1c-4ae6-a08f-ef2a60004cd4",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 16,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:26.902047103Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:26.90206",
+        "finished_at": "2026-12-11 21:01:27.737894",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004828"
+      },
+      {
+        "id": "24ad1b3c-131a-4324-8890-c367f282b8f2",
+        "created_at": "2026-12-11 21:01:27.739353",
+        "updated_at": "2026-12-11 21:01:27.745386",
+        "active_job_id": "918ca681-3649-4aba-99dd-e0a42f758dd1",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "918ca681-3649-4aba-99dd-e0a42f758dd1",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 18,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.028548490Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.028558",
+        "finished_at": "2026-12-11 21:01:27.74522",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.005867"
+      },
+      {
+        "id": "dc37e31c-9f16-4e6c-8235-e68b5e1eae49",
+        "created_at": "2026-12-11 21:01:27.754136",
+        "updated_at": "2026-12-11 21:01:27.759143",
+        "active_job_id": "b217a38c-240a-4e7e-9c05-0df288f307ab",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "b217a38c-240a-4e7e-9c05-0df288f307ab",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 23,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.356733682Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.356751",
+        "finished_at": "2026-12-11 21:01:27.759022",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004887"
+      },
+      {
+        "id": "e7192631-ada6-4879-9391-9fab8442a9ff",
+        "created_at": "2026-12-11 21:01:27.760681",
+        "updated_at": "2026-12-11 21:01:27.765083",
+        "active_job_id": "3ecce3da-db49-4f51-a707-11b477efb800",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "3ecce3da-db49-4f51-a707-11b477efb800",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 25,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.494867788Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.494885",
+        "finished_at": "2026-12-11 21:01:27.764969",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004288"
+      },
+      {
+        "id": "90374e53-5581-48ac-87f7-3d25448af771",
+        "created_at": "2026-12-11 21:01:27.766318",
+        "updated_at": "2026-12-11 21:01:27.771936",
+        "active_job_id": "a61a4929-3470-456b-8224-683efbca78c0",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "a61a4929-3470-456b-8224-683efbca78c0",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 27,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.633324473Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.633342",
+        "finished_at": "2026-12-11 21:01:27.771817",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.0055"
+      },
+      {
+        "id": "03194b50-c519-4318-b911-d94acf02b992",
+        "created_at": "2026-12-11 21:01:28.734245",
+        "updated_at": "2026-12-11 21:01:28.740884",
+        "active_job_id": "2389d46e-48f0-4c3b-927d-ce17d9c5a897",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "2389d46e-48f0-4c3b-927d-ce17d9c5a897",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 31,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:27.899992820Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:27.900009",
+        "finished_at": "2026-12-11 21:01:28.740764",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.006519"
+      },
+      {
+        "id": "90234036-52a6-4347-87b6-85c963489e9f",
+        "created_at": "2026-12-11 21:01:28.742236",
+        "updated_at": "2026-12-11 21:01:28.748177",
+        "active_job_id": "e39eb848-2009-4efe-8936-738071b7218b",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "e39eb848-2009-4efe-8936-738071b7218b",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 33,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.024853363Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.024871",
+        "finished_at": "2026-12-11 21:01:28.74805",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.005814"
+      },
+      {
+        "id": "9443d8b0-62c0-4a6d-855e-f5f9820d1bee",
+        "created_at": "2026-12-11 21:01:28.754459",
+        "updated_at": "2026-12-11 21:01:28.759159",
+        "active_job_id": "755f44b4-4b4c-4452-8d4e-45f272f848fb",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "755f44b4-4b4c-4452-8d4e-45f272f848fb",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 38,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.360157522Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.360175",
+        "finished_at": "2026-12-11 21:01:28.759045",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004586"
+      },
+      {
+        "id": "5756fdf0-2ce9-40a1-9965-d0ec6759e553",
+        "created_at": "2026-12-11 21:01:28.760259",
+        "updated_at": "2026-12-11 21:01:28.764604",
+        "active_job_id": "0d7adc82-cb35-40cb-ab20-08cb8133a130",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "0d7adc82-cb35-40cb-ab20-08cb8133a130",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 40,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.497093321Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.497104",
+        "finished_at": "2026-12-11 21:01:28.764478",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.004219"
+      },
+      {
+        "id": "e25d5135-a4b3-4936-8610-39bb1acafa39",
+        "created_at": "2026-12-11 21:01:28.766159",
+        "updated_at": "2026-12-11 21:01:28.772855",
+        "active_job_id": "5d01344e-3c91-4ded-929b-320bd0279301",
+        "job_class": "T011::Jobs::LoadPingJob",
+        "queue_name": "t011_load",
+        "serialized_params": {
+          "job_id": "5d01344e-3c91-4ded-929b-320bd0279301",
+          "locale": "en",
+          "priority": null,
+          "timezone": null,
+          "arguments": [
+            {
+              "seq": 42,
+              "_aj_ruby2_keywords": []
+            }
+          ],
+          "job_class": "T011::Jobs::LoadPingJob",
+          "executions": 0,
+          "queue_name": "t011_load",
+          "enqueued_at": "2026-12-11T21:01:28.626949427Z",
+          "scheduled_at": null,
+          "provider_job_id": null,
+          "exception_executions": {}
+        },
+        "scheduled_at": "2026-12-11 21:01:28.626966",
+        "finished_at": "2026-12-11 21:01:28.772732",
+        "error": null,
+        "error_event": null,
+        "error_backtrace": null,
+        "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "duration": "00:00:00.006573"
+      }
+    ],
+    "good_job_processes": [
+      {
+        "id": "92199705-02dc-4698-953f-b267cf5f1897",
+        "created_at": "2026-12-11 21:01:25.789462",
+        "updated_at": "2026-12-11 21:01:25.789462",
+        "state": {
+          "pid": 1,
+          "memory": 48849,
+          "hostname": "f72a699ac6e0",
+          "proctitle": "tasks/t011/bin/peer.rb",
+          "schedulers": [
+            {
+              "name": "GoodJob::Scheduler(queues=* max_threads=3)",
+              "queues": "*",
+              "max_cache": 10000,
+              "max_threads": 3,
+              "active_cache": 0,
+              "execution_at": null,
+              "active_threads": 1,
+              "check_queue_at": "2026-12-11T21:01:25.766+00:00",
+              "available_cache": 10000,
+              "available_threads": 2,
+              "empty_executions_count": 1,
+              "total_executions_count": 0,
+              "errored_executions_count": 0,
+              "succeeded_executions_count": 0
+            }
+          ],
+          "cron_enabled": false,
+          "preserve_job_records": true,
+          "database_connection_pool": {
+            "size": 8,
+            "active": 2
+          },
+          "retry_on_unhandled_error": false,
+          "total_errored_executions_count": 0,
+          "total_succeeded_executions_count": 0
+        },
+        "lock_type": "0"
+      }
+    ],
+    "good_job_settings": [],
+    "good_job_concurrency_claims": [],
+    "t011_load_health": [
+      {
+        "seq": "1",
+        "ts": "2026-12-11 21:01:25.904107+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "2",
+        "ts": "2026-12-11 21:01:25.958084+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "3",
+        "ts": "2026-12-11 21:01:26.02458+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "4",
+        "ts": "2026-12-11 21:01:26.092404+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "5",
+        "ts": "2026-12-11 21:01:26.158897+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "6",
+        "ts": "2026-12-11 21:01:26.22641+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "7",
+        "ts": "2026-12-11 21:01:26.292203+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "8",
+        "ts": "2026-12-11 21:01:26.358417+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "9",
+        "ts": "2026-12-11 21:01:26.426278+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "10",
+        "ts": "2026-12-11 21:01:26.492504+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "11",
+        "ts": "2026-12-11 21:01:26.56221+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "12",
+        "ts": "2026-12-11 21:01:26.624788+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "13",
+        "ts": "2026-12-11 21:01:26.692468+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "14",
+        "ts": "2026-12-11 21:01:26.757904+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "15",
+        "ts": "2026-12-11 21:01:26.825684+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "16",
+        "ts": "2026-12-11 21:01:26.903404+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "17",
+        "ts": "2026-12-11 21:01:26.958511+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "18",
+        "ts": "2026-12-11 21:01:27.029807+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "19",
+        "ts": "2026-12-11 21:01:27.100957+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "20",
+        "ts": "2026-12-11 21:01:27.167462+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "21",
+        "ts": "2026-12-11 21:01:27.225706+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "22",
+        "ts": "2026-12-11 21:01:27.297712+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "23",
+        "ts": "2026-12-11 21:01:27.358113+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "24",
+        "ts": "2026-12-11 21:01:27.424936+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "25",
+        "ts": "2026-12-11 21:01:27.496265+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "26",
+        "ts": "2026-12-11 21:01:27.557957+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "27",
+        "ts": "2026-12-11 21:01:27.63471+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "28",
+        "ts": "2026-12-11 21:01:27.693312+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "29",
+        "ts": "2026-12-11 21:01:27.757756+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "30",
+        "ts": "2026-12-11 21:01:27.826479+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "31",
+        "ts": "2026-12-11 21:01:27.901339+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "32",
+        "ts": "2026-12-11 21:01:27.962411+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "33",
+        "ts": "2026-12-11 21:01:28.026321+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "34",
+        "ts": "2026-12-11 21:01:28.092694+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "35",
+        "ts": "2026-12-11 21:01:28.158957+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "36",
+        "ts": "2026-12-11 21:01:28.232712+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "37",
+        "ts": "2026-12-11 21:01:28.293632+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "38",
+        "ts": "2026-12-11 21:01:28.361609+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "39",
+        "ts": "2026-12-11 21:01:28.426119+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "40",
+        "ts": "2026-12-11 21:01:28.498533+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "41",
+        "ts": "2026-12-11 21:01:28.559982+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "42",
+        "ts": "2026-12-11 21:01:28.628322+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "43",
+        "ts": "2026-12-11 21:01:28.694714+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "44",
+        "ts": "2026-12-11 21:01:28.757682+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "45",
+        "ts": "2026-12-11 21:01:28.832241+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "46",
+        "ts": "2026-12-11 21:01:28.892834+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "47",
+        "ts": "2026-12-11 21:01:28.964678+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "48",
+        "ts": "2026-12-11 21:01:29.025668+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "49",
+        "ts": "2026-12-11 21:01:29.094404+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "50",
+        "ts": "2026-12-11 21:01:29.162452+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "51",
+        "ts": "2026-12-11 21:01:29.23347+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "52",
+        "ts": "2026-12-11 21:01:29.301184+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "53",
+        "ts": "2026-12-11 21:01:29.359992+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "54",
+        "ts": "2026-12-11 21:01:29.427875+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "55",
+        "ts": "2026-12-11 21:01:29.493004+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      },
+      {
+        "seq": "56",
+        "ts": "2026-12-11 21:01:29.557807+00",
+        "latency_ms": "0",
+        "tag": "load-peer"
+      }
+    ]
+  }
+}

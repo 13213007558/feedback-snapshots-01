@@ -1,0 +1,20 @@
+{
+  "business_key": "BIZ-ABORTED-003",
+  "kind": "aborted",
+  "side": "old",
+  "worker_tag": "old-recovery",
+  "pid": 85,
+  "active_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+  "started_at": "2026-12-11T21:01:46.394Z",
+  "finished_at": "2026-12-11T21:01:58.408Z",
+  "runtime_s": 12.011,
+  "planned_duration_s": 12,
+  "recovery_takeover": true,
+  "business_payload_sha256": "88d92a99292040f0e33d40029701925930da01fb7bee5431880af9a86658d8c3",
+  "product": {
+    "path": "artifacts/products/BIZ-ABORTED-003.old.old-recovery.product.json",
+    "bytes": 638,
+    "sha256": "855e3d6ede709503398a9911bbb7c299a3ae8f5c3939b12930355ec0e79d7d01"
+  },
+  "outcome": "succeeded"
+}

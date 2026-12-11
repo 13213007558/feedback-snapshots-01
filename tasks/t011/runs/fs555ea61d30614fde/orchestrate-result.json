@@ -1,0 +1,9 @@
+{
+  "run_id": "fs555ea61d30614fde",
+  "overall_pass": true,
+  "passed_checks": 35,
+  "total_checks": 35,
+  "run_dir": "/work/tasks/t011/runs/fs555ea61d30614fde",
+  "report": "/work/tasks/t011/runs/fs555ea61d30614fde/REPORT.md",
+  "verdict": "/work/tasks/t011/runs/fs555ea61d30614fde/verdict.json"
+}

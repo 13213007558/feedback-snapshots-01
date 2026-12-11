@@ -1,0 +1,9 @@
+{
+  "tag": "old-primary",
+  "side": "old",
+  "pid": 21,
+  "lock_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+  "started_at": "2026-12-11T21:01:25.775Z",
+  "threads": 3,
+  "shutdown_timeout": -1.0
+}

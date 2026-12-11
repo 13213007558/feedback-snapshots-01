@@ -1,0 +1,30 @@
+{
+  "side": "old",
+  "at": "2026-12-11T21:01:26.498Z",
+  "items": [
+    {
+      "business_key": "BIZ-HANDOFF-LONG",
+      "kind": "handoff_long",
+      "duration_s": 18,
+      "queue": "t011-main",
+      "active_job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+      "good_job_id": "728143de-e413-40a8-bcf8-5fd4df65f102"
+    },
+    {
+      "business_key": "BIZ-INFLIGHT-002",
+      "kind": "inflight",
+      "duration_s": 13,
+      "queue": "t011-main",
+      "active_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+      "good_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c"
+    },
+    {
+      "business_key": "BIZ-ABORTED-003",
+      "kind": "aborted",
+      "duration_s": 12,
+      "queue": "t011-abort",
+      "active_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+      "good_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "side": "new",
+  "at": "2026-12-11T21:01:33.142Z",
+  "items": [
+    {
+      "business_key": "BIZ-HANDOFF-LONG",
+      "kind": "handoff_long",
+      "duration_s": 1,
+      "queue": "t011-main",
+      "active_job_id": "03185897-01f4-4037-a7ce-fb65f0ffbe0c",
+      "good_job_id": "03185897-01f4-4037-a7ce-fb65f0ffbe0c"
+    }
+  ]
+}

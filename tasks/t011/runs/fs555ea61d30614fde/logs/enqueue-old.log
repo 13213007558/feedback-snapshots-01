@@ -1,0 +1,7 @@
+[ActiveJob] Enqueued T011::Jobs::BusinessJob (Job ID: 728143de-e413-40a8-bcf8-5fd4df65f102) to (t011-main) with arguments: {"business_key"=>"BIZ-HANDOFF-LONG", "kind"=>"handoff_long", "duration"=>18}
+[t011 enqueue] enqueued side="old" business_key="BIZ-HANDOFF-LONG" queue="t011-main" active_job_id="728143de-e413-40a8-bcf8-5fd4df65f102" good_job_id="728143de-e413-40a8-bcf8-5fd4df65f102"
+[ActiveJob] Enqueued T011::Jobs::BusinessJob (Job ID: 1291ea66-530a-4078-95e4-0a9d4222289c) to (t011-main) with arguments: {"business_key"=>"BIZ-INFLIGHT-002", "kind"=>"inflight", "duration"=>13}
+[t011 enqueue] enqueued side="old" business_key="BIZ-INFLIGHT-002" queue="t011-main" active_job_id="1291ea66-530a-4078-95e4-0a9d4222289c" good_job_id="1291ea66-530a-4078-95e4-0a9d4222289c"
+[ActiveJob] Enqueued T011::Jobs::BusinessJob (Job ID: 54cdf053-b09e-4153-a9de-77ec11f5e7a8) to (t011-abort) with arguments: {"business_key"=>"BIZ-ABORTED-003", "kind"=>"aborted", "duration"=>12}
+[t011 enqueue] enqueued side="old" business_key="BIZ-ABORTED-003" queue="t011-abort" active_job_id="54cdf053-b09e-4153-a9de-77ec11f5e7a8" good_job_id="54cdf053-b09e-4153-a9de-77ec11f5e7a8"
+{"enqueued":3,"out":"/work/tasks/t011/runs/fs555ea61d30614fde/coord/enqueue-old.json"}

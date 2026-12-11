@@ -1,0 +1,22 @@
+{
+  "business_key": "BIZ-HANDOFF-LONG",
+  "status": "completed",
+  "canonical_payload": {
+    "schema": "t011-business/v1",
+    "business_key": "BIZ-HANDOFF-LONG",
+    "kind": "handoff_long",
+    "unit": "cutover-delivery",
+    "amount": 1,
+    "business_window": "2026-12-11T19:43:00+08:00"
+  },
+  "business_payload_sha256": "02ef5a632695028e04fd371e4f81cd944701154e40f2c21e33854e812ee255f3",
+  "produced_by": {
+    "side": "new",
+    "worker_tag": "new-primary",
+    "pid": 1,
+    "active_job_id": "03185897-01f4-4037-a7ce-fb65f0ffbe0c",
+    "recovery_takeover": false
+  },
+  "produced_at": "2026-12-11T21:01:34.799Z",
+  "runtime_s": 1.001
+}

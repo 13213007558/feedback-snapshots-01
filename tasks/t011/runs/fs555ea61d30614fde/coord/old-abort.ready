@@ -1,0 +1,9 @@
+{
+  "tag": "old-abort",
+  "side": "old",
+  "pid": 22,
+  "lock_id": "24b33bf2-d45e-40d7-966b-e85bb59ddafe",
+  "started_at": "2026-12-11T21:01:25.765Z",
+  "threads": 1,
+  "shutdown_timeout": 0.0
+}

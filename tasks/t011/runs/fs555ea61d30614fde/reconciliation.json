@@ -1,0 +1,640 @@
+{
+  "run_id": "fs555ea61d30614fde",
+  "built_at": "2026-12-11T21:02:57.933Z",
+  "business_items": {
+    "BIZ-HANDOFF-LONG": {
+      "key": "BIZ-HANDOFF-LONG",
+      "expected_copies": [
+        {
+          "side": "old",
+          "worker_tag": "old-primary",
+          "role": "late-old-write"
+        },
+        {
+          "side": "new",
+          "worker_tag": "new-primary",
+          "role": "new-duplicate-client-copy"
+        }
+      ],
+      "copies": [
+        {
+          "file": "artifacts/results/BIZ-HANDOFF-LONG.new.new-primary.result.json",
+          "side": "new",
+          "worker_tag": "new-primary",
+          "pid": 1,
+          "finished_at": "2026-12-11T21:01:34.800Z",
+          "runtime_s": 1.001,
+          "recovery_takeover": false,
+          "business_payload_sha256": "02ef5a632695028e04fd371e4f81cd944701154e40f2c21e33854e812ee255f3",
+          "product_sha256": "e2a1c1922f9e51b36421ba70c97b929bcfa048eb1a84444f9c3672257c5d2506",
+          "product_verified": true
+        },
+        {
+          "file": "artifacts/results/BIZ-HANDOFF-LONG.old.old-primary.result.json",
+          "side": "old",
+          "worker_tag": "old-primary",
+          "pid": 21,
+          "finished_at": "2026-12-11T21:01:44.805Z",
+          "runtime_s": 18.0,
+          "recovery_takeover": false,
+          "business_payload_sha256": "02ef5a632695028e04fd371e4f81cd944701154e40f2c21e33854e812ee255f3",
+          "product_sha256": "8ee42c5b8cf7ab3456038f78acf9473f1b50bce67f4d2720d2aecf1b1b7b01c9",
+          "product_verified": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "BIZ-HANDOFF-LONG:new:new-primary:product",
+          "passed": true,
+          "detail": "result=succeeded product_verified=true runtime=1.001s"
+        },
+        {
+          "name": "BIZ-HANDOFF-LONG:old:old-primary:product",
+          "passed": true,
+          "detail": "result=succeeded product_verified=true runtime=18.0s"
+        },
+        {
+          "name": "BIZ-HANDOFF-LONG:expected-result:old/old-primary",
+          "passed": true,
+          "detail": "role=late-old-write"
+        },
+        {
+          "name": "BIZ-HANDOFF-LONG:expected-result:new/new-primary",
+          "passed": true,
+          "detail": "role=new-duplicate-client-copy"
+        },
+        {
+          "name": "BIZ-HANDOFF-LONG:canonical-payload-identical-across-db-copies",
+          "passed": true,
+          "detail": "payload_sha=[\"02ef5a632695028e04fd371e4f81cd944701154e40f2c21e33854e812ee255f3\"]"
+        }
+      ],
+      "heartbeats": {
+        "present": true,
+        "lines": 19,
+        "worker_tags": [
+          "old-primary",
+          "new-primary"
+        ],
+        "pids": [
+          21,
+          1
+        ],
+        "last_relative_mono_s": 17.02,
+        "first_ts": "2026-12-11T21:01:26.805Z",
+        "last_ts": "2026-12-11T21:01:43.823Z"
+      },
+      "db_segments": {
+        "old": {
+          "checkpoint-a-pre-timeout": [
+            {
+              "good_job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+              "active_job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-main",
+              "created_at": "2026-12-11 21:01:26.482935",
+              "performed_at": "2026-12-11 21:01:26.782387",
+              "finished_at": null,
+              "locked_by_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+              "locked_at": "2026-12-11 21:01:26.776615",
+              "lock_type": "1",
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "88ae4572-b1a6-4d46-9968-5a297c03d161",
+                  "process_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+                  "created_at": "2026-12-11 21:01:26.782387",
+                  "finished_at": null,
+                  "duration": null,
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ],
+          "checkpoint-1-window": [
+            {
+              "good_job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+              "active_job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-main",
+              "created_at": "2026-12-11 21:01:26.482935",
+              "performed_at": "2026-12-11 21:01:26.782387",
+              "finished_at": null,
+              "locked_by_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+              "locked_at": "2026-12-11 21:01:26.776615",
+              "lock_type": "1",
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "88ae4572-b1a6-4d46-9968-5a297c03d161",
+                  "process_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+                  "created_at": "2026-12-11 21:01:26.782387",
+                  "finished_at": null,
+                  "duration": null,
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ],
+          "checkpoint-2-after-drain": [
+            {
+              "good_job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+              "active_job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-main",
+              "created_at": "2026-12-11 21:01:26.482935",
+              "performed_at": "2026-12-11 21:01:26.782387",
+              "finished_at": "2026-12-11 21:01:44.806468",
+              "locked_by_id": null,
+              "locked_at": null,
+              "lock_type": null,
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "88ae4572-b1a6-4d46-9968-5a297c03d161",
+                  "process_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+                  "created_at": "2026-12-11 21:01:26.782387",
+                  "finished_at": "2026-12-11 21:01:44.806468",
+                  "duration": "00:00:18.024079",
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ],
+          "final": [
+            {
+              "good_job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+              "active_job_id": "728143de-e413-40a8-bcf8-5fd4df65f102",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-main",
+              "created_at": "2026-12-11 21:01:26.482935",
+              "performed_at": "2026-12-11 21:01:26.782387",
+              "finished_at": "2026-12-11 21:01:44.806468",
+              "locked_by_id": null,
+              "locked_at": null,
+              "lock_type": null,
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "88ae4572-b1a6-4d46-9968-5a297c03d161",
+                  "process_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+                  "created_at": "2026-12-11 21:01:26.782387",
+                  "finished_at": "2026-12-11 21:01:44.806468",
+                  "duration": "00:00:18.024079",
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ]
+        },
+        "new": {
+          "checkpoint-a-pre-timeout": [],
+          "checkpoint-1-window": [
+            {
+              "good_job_id": "03185897-01f4-4037-a7ce-fb65f0ffbe0c",
+              "active_job_id": "03185897-01f4-4037-a7ce-fb65f0ffbe0c",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-main",
+              "created_at": "2026-12-11 21:01:33.125708",
+              "performed_at": "2026-12-11 21:01:33.766142",
+              "finished_at": "2026-12-11 21:01:34.801222",
+              "locked_by_id": null,
+              "locked_at": null,
+              "lock_type": null,
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "50efd363-aa24-4f5f-b565-06f0dd3cca2b",
+                  "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+                  "created_at": "2026-12-11 21:01:33.766142",
+                  "finished_at": "2026-12-11 21:01:34.801222",
+                  "duration": "00:00:01.03508",
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ],
+          "checkpoint-2-after-drain": [
+            {
+              "good_job_id": "03185897-01f4-4037-a7ce-fb65f0ffbe0c",
+              "active_job_id": "03185897-01f4-4037-a7ce-fb65f0ffbe0c",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-main",
+              "created_at": "2026-12-11 21:01:33.125708",
+              "performed_at": "2026-12-11 21:01:33.766142",
+              "finished_at": "2026-12-11 21:01:34.801222",
+              "locked_by_id": null,
+              "locked_at": null,
+              "lock_type": null,
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "50efd363-aa24-4f5f-b565-06f0dd3cca2b",
+                  "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+                  "created_at": "2026-12-11 21:01:33.766142",
+                  "finished_at": "2026-12-11 21:01:34.801222",
+                  "duration": "00:00:01.03508",
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ],
+          "final": [
+            {
+              "good_job_id": "03185897-01f4-4037-a7ce-fb65f0ffbe0c",
+              "active_job_id": "03185897-01f4-4037-a7ce-fb65f0ffbe0c",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-main",
+              "created_at": "2026-12-11 21:01:33.125708",
+              "performed_at": "2026-12-11 21:01:33.766142",
+              "finished_at": "2026-12-11 21:01:34.801222",
+              "locked_by_id": null,
+              "locked_at": null,
+              "lock_type": null,
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "50efd363-aa24-4f5f-b565-06f0dd3cca2b",
+                  "process_id": "92199705-02dc-4698-953f-b267cf5f1897",
+                  "created_at": "2026-12-11 21:01:33.766142",
+                  "finished_at": "2026-12-11 21:01:34.801222",
+                  "duration": "00:00:01.03508",
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "BIZ-INFLIGHT-002": {
+      "key": "BIZ-INFLIGHT-002",
+      "expected_copies": [
+        {
+          "side": "old",
+          "worker_tag": "old-primary",
+          "role": "allowed-to-finish-in-place"
+        }
+      ],
+      "copies": [
+        {
+          "file": "artifacts/results/BIZ-INFLIGHT-002.old.old-primary.result.json",
+          "side": "old",
+          "worker_tag": "old-primary",
+          "pid": 21,
+          "finished_at": "2026-12-11T21:01:39.808Z",
+          "runtime_s": 13.001,
+          "recovery_takeover": false,
+          "business_payload_sha256": "bcd0700db921c3960d80330a6fbfe72dc6fc8208414429eeba1495639303ae99",
+          "product_sha256": "3120bb57cea70efae4b01b54847d2ce3e30005fcbd6681fc82c6fa2a01bad58c",
+          "product_verified": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "BIZ-INFLIGHT-002:old:old-primary:product",
+          "passed": true,
+          "detail": "result=succeeded product_verified=true runtime=13.001s"
+        },
+        {
+          "name": "BIZ-INFLIGHT-002:expected-result:old/old-primary",
+          "passed": true,
+          "detail": "role=allowed-to-finish-in-place"
+        },
+        {
+          "name": "BIZ-INFLIGHT-002:canonical-payload-identical-across-db-copies",
+          "passed": true,
+          "detail": "payload_sha=[\"bcd0700db921c3960d80330a6fbfe72dc6fc8208414429eeba1495639303ae99\"]"
+        }
+      ],
+      "heartbeats": {
+        "present": true,
+        "lines": 13,
+        "worker_tags": [
+          "old-primary"
+        ],
+        "pids": [
+          21
+        ],
+        "last_relative_mono_s": 12.021,
+        "first_ts": "2026-12-11T21:01:26.805Z",
+        "last_ts": "2026-12-11T21:01:38.824Z"
+      },
+      "db_segments": {
+        "old": {
+          "checkpoint-a-pre-timeout": [
+            {
+              "good_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+              "active_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-main",
+              "created_at": "2026-12-11 21:01:26.49679",
+              "performed_at": "2026-12-11 21:01:26.787807",
+              "finished_at": null,
+              "locked_by_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+              "locked_at": "2026-12-11 21:01:26.782932",
+              "lock_type": "1",
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "be7d26f2-d95b-41fd-af0e-6c1dd2ba3f60",
+                  "process_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+                  "created_at": "2026-12-11 21:01:26.787807",
+                  "finished_at": null,
+                  "duration": null,
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ],
+          "checkpoint-1-window": [
+            {
+              "good_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+              "active_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-main",
+              "created_at": "2026-12-11 21:01:26.49679",
+              "performed_at": "2026-12-11 21:01:26.787807",
+              "finished_at": null,
+              "locked_by_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+              "locked_at": "2026-12-11 21:01:26.782932",
+              "lock_type": "1",
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "be7d26f2-d95b-41fd-af0e-6c1dd2ba3f60",
+                  "process_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+                  "created_at": "2026-12-11 21:01:26.787807",
+                  "finished_at": null,
+                  "duration": null,
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ],
+          "checkpoint-2-after-drain": [
+            {
+              "good_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+              "active_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-main",
+              "created_at": "2026-12-11 21:01:26.49679",
+              "performed_at": "2026-12-11 21:01:26.787807",
+              "finished_at": "2026-12-11 21:01:39.810467",
+              "locked_by_id": null,
+              "locked_at": null,
+              "lock_type": null,
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "be7d26f2-d95b-41fd-af0e-6c1dd2ba3f60",
+                  "process_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+                  "created_at": "2026-12-11 21:01:26.787807",
+                  "finished_at": "2026-12-11 21:01:39.810467",
+                  "duration": "00:00:13.022662",
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ],
+          "final": [
+            {
+              "good_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+              "active_job_id": "1291ea66-530a-4078-95e4-0a9d4222289c",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-main",
+              "created_at": "2026-12-11 21:01:26.49679",
+              "performed_at": "2026-12-11 21:01:26.787807",
+              "finished_at": "2026-12-11 21:01:39.810467",
+              "locked_by_id": null,
+              "locked_at": null,
+              "lock_type": null,
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "be7d26f2-d95b-41fd-af0e-6c1dd2ba3f60",
+                  "process_id": "8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f",
+                  "created_at": "2026-12-11 21:01:26.787807",
+                  "finished_at": "2026-12-11 21:01:39.810467",
+                  "duration": "00:00:13.022662",
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ]
+        },
+        "new": {
+          "checkpoint-a-pre-timeout": [],
+          "checkpoint-1-window": [],
+          "checkpoint-2-after-drain": [],
+          "final": []
+        }
+      }
+    },
+    "BIZ-ABORTED-003": {
+      "key": "BIZ-ABORTED-003",
+      "expected_copies": [
+        {
+          "side": "old",
+          "worker_tag": "old-recovery",
+          "role": "reclaimed-and-completed"
+        }
+      ],
+      "copies": [
+        {
+          "file": "artifacts/results/BIZ-ABORTED-003.old.old-recovery.result.json",
+          "side": "old",
+          "worker_tag": "old-recovery",
+          "pid": 85,
+          "finished_at": "2026-12-11T21:01:58.408Z",
+          "runtime_s": 12.011,
+          "recovery_takeover": true,
+          "business_payload_sha256": "88d92a99292040f0e33d40029701925930da01fb7bee5431880af9a86658d8c3",
+          "product_sha256": "855e3d6ede709503398a9911bbb7c299a3ae8f5c3939b12930355ec0e79d7d01",
+          "product_verified": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "BIZ-ABORTED-003:old:old-recovery:product",
+          "passed": true,
+          "detail": "result=succeeded product_verified=true runtime=12.011s"
+        },
+        {
+          "name": "BIZ-ABORTED-003:expected-result:old/old-recovery",
+          "passed": true,
+          "detail": "role=reclaimed-and-completed"
+        },
+        {
+          "name": "BIZ-ABORTED-003:canonical-payload-identical-across-db-copies",
+          "passed": true,
+          "detail": "payload_sha=[\"88d92a99292040f0e33d40029701925930da01fb7bee5431880af9a86658d8c3\"]"
+        }
+      ],
+      "heartbeats": {
+        "present": true,
+        "lines": 18,
+        "worker_tags": [
+          "old-abort",
+          "old-recovery"
+        ],
+        "pids": [
+          22,
+          85
+        ],
+        "last_relative_mono_s": 11.065,
+        "first_ts": "2026-12-11T21:01:26.799Z",
+        "last_ts": "2026-12-11T21:01:57.459Z"
+      },
+      "db_segments": {
+        "old": {
+          "checkpoint-a-pre-timeout": [
+            {
+              "good_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+              "active_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-abort",
+              "created_at": "2026-12-11 21:01:26.497769",
+              "performed_at": "2026-12-11 21:01:26.773694",
+              "finished_at": null,
+              "locked_by_id": "24b33bf2-d45e-40d7-966b-e85bb59ddafe",
+              "locked_at": "2026-12-11 21:01:26.767773",
+              "lock_type": "1",
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "82c56d62-d67b-4677-9ea5-595efdde659a",
+                  "process_id": "24b33bf2-d45e-40d7-966b-e85bb59ddafe",
+                  "created_at": "2026-12-11 21:01:26.773694",
+                  "finished_at": null,
+                  "duration": null,
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ],
+          "checkpoint-1-window": [
+            {
+              "good_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+              "active_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-abort",
+              "created_at": "2026-12-11 21:01:26.497769",
+              "performed_at": "2026-12-11 21:01:26.773694",
+              "finished_at": null,
+              "locked_by_id": "24b33bf2-d45e-40d7-966b-e85bb59ddafe",
+              "locked_at": "2026-12-11 21:01:26.767773",
+              "lock_type": "1",
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "82c56d62-d67b-4677-9ea5-595efdde659a",
+                  "process_id": "24b33bf2-d45e-40d7-966b-e85bb59ddafe",
+                  "created_at": "2026-12-11 21:01:26.773694",
+                  "finished_at": null,
+                  "duration": null,
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ],
+          "checkpoint-2-after-drain": [
+            {
+              "good_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+              "active_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-abort",
+              "created_at": "2026-12-11 21:01:26.497769",
+              "performed_at": "2026-12-11 21:01:26.773694",
+              "finished_at": null,
+              "locked_by_id": "24b33bf2-d45e-40d7-966b-e85bb59ddafe",
+              "locked_at": "2026-12-11 21:01:26.767773",
+              "lock_type": "1",
+              "executions_count": "1",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "82c56d62-d67b-4677-9ea5-595efdde659a",
+                  "process_id": "24b33bf2-d45e-40d7-966b-e85bb59ddafe",
+                  "created_at": "2026-12-11 21:01:26.773694",
+                  "finished_at": null,
+                  "duration": null,
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ],
+          "final": [
+            {
+              "good_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+              "active_job_id": "54cdf053-b09e-4153-a9de-77ec11f5e7a8",
+              "job_class": "T011::Jobs::BusinessJob",
+              "queue_name": "t011-abort",
+              "created_at": "2026-12-11 21:01:26.497769",
+              "performed_at": "2026-12-11 21:01:46.37566",
+              "finished_at": "2026-12-11 21:01:58.413409",
+              "locked_by_id": null,
+              "locked_at": null,
+              "lock_type": null,
+              "executions_count": "2",
+              "error": null,
+              "execution_segments": [
+                {
+                  "id": "82c56d62-d67b-4677-9ea5-595efdde659a",
+                  "process_id": "24b33bf2-d45e-40d7-966b-e85bb59ddafe",
+                  "created_at": "2026-12-11 21:01:26.773694",
+                  "finished_at": "2026-12-11 21:01:46.37566",
+                  "duration": "00:00:00.000064",
+                  "error": "GoodJob::InterruptedError: Interrupted after starting perform at '2026-12-11 21:01:26 UTC'",
+                  "error_event": "0"
+                },
+                {
+                  "id": "3eb0042a-8746-4145-9df5-1d0926a4eeb5",
+                  "process_id": "290ea87a-d95a-4448-9c46-ca65bbc1cfa2",
+                  "created_at": "2026-12-11 21:01:46.37566",
+                  "finished_at": "2026-12-11 21:01:58.413409",
+                  "duration": "00:00:12.037749",
+                  "error": null,
+                  "error_event": null
+                }
+              ]
+            }
+          ]
+        },
+        "new": {
+          "checkpoint-a-pre-timeout": [],
+          "checkpoint-1-window": [],
+          "checkpoint-2-after-drain": [],
+          "final": []
+        }
+      }
+    }
+  }
+}

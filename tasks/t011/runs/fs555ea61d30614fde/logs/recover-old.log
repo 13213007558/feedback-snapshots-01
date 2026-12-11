@@ -1,0 +1,2 @@
+[t011 recover] stale-lock-reclaimed dead_lock_id="24b33bf2-d45e-40d7-966b-e85bb59ddafe" jobs=1 released=1
+{"recovered":true,"dead_lock_id":"24b33bf2-d45e-40d7-966b-e85bb59ddafe","locked_jobs":1}

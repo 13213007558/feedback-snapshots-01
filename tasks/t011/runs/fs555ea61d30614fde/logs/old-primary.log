@@ -1,0 +1,9 @@
+[t011 worker:old-primary] ready pid=21 lock_id="8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f" side="old" threads=3
+[worker old-primary] ready pid=21 lock=8dc4fd99-d29b-429f-bff8-2a0f3bed3d7f
+[ActiveJob] [T011::Jobs::BusinessJob] [1291ea66-530a-4078-95e4-0a9d4222289c] Performing T011::Jobs::BusinessJob (Job ID: 1291ea66-530a-4078-95e4-0a9d4222289c) from Async(t011-main) enqueued at 2026-12-11T21:01:26.496783353Z with arguments: {"kind"=>"inflight", "duration"=>13, "business_key"=>"BIZ-INFLIGHT-002"}
+[ActiveJob] [T011::Jobs::BusinessJob] [728143de-e413-40a8-bcf8-5fd4df65f102] Performing T011::Jobs::BusinessJob (Job ID: 728143de-e413-40a8-bcf8-5fd4df65f102) from Async(t011-main) enqueued at 2026-12-11T21:01:26.482920381Z with arguments: {"kind"=>"handoff_long", "duration"=>18, "business_key"=>"BIZ-HANDOFF-LONG"}
+[t011 worker:old-primary] sigterm timeout=-1.0
+[ActiveJob] [T011::Jobs::BusinessJob] [1291ea66-530a-4078-95e4-0a9d4222289c] Performed T011::Jobs::BusinessJob (Job ID: 1291ea66-530a-4078-95e4-0a9d4222289c) from Async(t011-main) in 13007.41ms
+[ActiveJob] [T011::Jobs::BusinessJob] [728143de-e413-40a8-bcf8-5fd4df65f102] Performed T011::Jobs::BusinessJob (Job ID: 728143de-e413-40a8-bcf8-5fd4df65f102) from Async(t011-main) in 18002.99ms
+[t011 worker:old-primary] stopped 
+[worker old-primary] stopped

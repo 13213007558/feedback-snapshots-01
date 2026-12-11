@@ -1,0 +1,10 @@
+{
+  "tag": "new-primary",
+  "side": "new",
+  "pid": 1,
+  "lock_id": "92199705-02dc-4698-953f-b267cf5f1897",
+  "rss_kb": "58728",
+  "queues": "*",
+  "threads": 3,
+  "started_at": "2026-12-11T21:01:25.721Z"
+}

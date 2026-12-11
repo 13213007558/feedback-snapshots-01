@@ -1,0 +1,23 @@
+{
+  "at": "2026-12-11T21:02:56.975Z",
+  "pid": 1,
+  "schedulers": [
+    {
+      "name": "GoodJob::Scheduler(queues=* max_threads=3)",
+      "queues": "*",
+      "max_threads": 3,
+      "active_threads": 0,
+      "available_threads": 3,
+      "max_cache": 10000,
+      "active_cache": 0,
+      "available_cache": 10000,
+      "empty_executions_count": 271,
+      "errored_executions_count": 0,
+      "succeeded_executions_count": 1351,
+      "total_executions_count": 1351,
+      "execution_at": "2026-12-11 21:02:56 +0000",
+      "check_queue_at": "2026-12-11 21:02:56 +0000"
+    }
+  ],
+  "shutdown": true
+}
