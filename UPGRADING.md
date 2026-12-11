@@ -1,3 +1,15 @@
+# Upgrading for durable retry identity
+Failed executions now carry a durable identity (`failure_key` and `failure_uid`) and accepted retries are recorded in a `solid_queue_failure_dispositions` ledger, so a retry can be resolved by work item and replayed without starting the job twice. Rows that predate the migration are backfilled the first time a retry touches them; retries that still go by local id keep working until the columns are populated.
+
+Copy and run the new migration:
+
+```bash
+bin/rails solid_queue:update
+bin/rails db:migrate
+```
+
+Until you do, retries keep using local ids and the ledger is skipped. If two independent queue databases need to deduplicate the same retry intent with each other during a cutover, also load the queue schema into a shared database and point both at it with `config.solid_queue.failure_disposition_connects_to`.
+
 # Upgrading to version 1.7.2
 Jobs with [concurrency controls](README.md#concurrency-controls) now remember which semaphore they got their slot from, in their serialized job data, and give the slot back only to that semaphore. Before, a job that ran past its `duration` gave its slot back to the semaphore a later job had created after the job's own one expired, so one more job than the limit allowed could run at the same time, and keep doing so until the jobs waiting for that key ran out.
 

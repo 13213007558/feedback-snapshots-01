@@ -35,7 +35,36 @@ ActiveRecord::Schema[7.1].define(version: 1) do
     t.bigint "job_id", null: false
     t.text "error"
     t.datetime "created_at", null: false
+    t.string "failure_key"
+    t.string "failure_uid"
+    t.datetime "updated_at"
+    t.index ["failure_key"], name: "index_solid_queue_failed_executions_on_failure_key"
+    t.index ["failure_uid"], name: "index_solid_queue_failed_executions_on_failure_uid", unique: true
     t.index ["job_id"], name: "index_solid_queue_failed_executions_on_job_id", unique: true
+  end
+
+  create_table "solid_queue_failure_dispositions", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.string "failure_key", null: false
+    t.string "business_key", null: false
+    t.string "intent_key", null: false
+    t.string "status", null: false
+    t.bigint "job_id"
+    t.datetime "finished_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_key"], name: "index_solid_queue_failure_dispositions_on_business_key"
+    t.index ["failure_key", "intent_key"], name: "index_solid_queue_dispositions_on_failure_key_and_intent_key", unique: true
+    t.index ["job_id"], name: "index_solid_queue_failure_dispositions_on_job_id"
+  end
+
+  create_table "solid_queue_failure_disposition_attempts", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "failure_disposition_id", null: false
+    t.string "failure_key", null: false
+    t.string "intent_key", null: false
+    t.bigint "job_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["failure_key", "intent_key", "job_id"], name: "index_solid_queue_disposition_attempts_on_key_and_job", unique: true
   end
 
   create_table "solid_queue_jobs", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|

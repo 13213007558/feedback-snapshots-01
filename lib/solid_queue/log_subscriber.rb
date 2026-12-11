@@ -31,7 +31,14 @@ class SolidQueue::LogSubscriber < ActiveSupport::LogSubscriber
   end
 
   def retry(event)
-    debug formatted_event(event, action: "Retry failed job", **event.payload.slice(:job_id))
+    debug formatted_event(event, action: "Retry failed job", **event.payload.slice(:job_id, :failure_key, :intent_key))
+  end
+
+  def failure_disposition_error(event)
+    attributes = event.payload.slice(:job_id)
+    attributes[:error] = formatted_error(event.payload[:error])
+
+    debug formatted_event(event, action: "Error recording failure disposition", **attributes)
   end
 
   def discard_all(event)

@@ -84,6 +84,7 @@ module SolidQueue
       end
 
       def finished!
+        close_failure_disposition("succeeded")
         if SolidQueue.preserve_finished_jobs?
           # update! rather than touch so the batch tracking callbacks run
           update!(finished_at: Time.current)

@@ -29,6 +29,7 @@ Solid Queue can be used with SQL databases such as MySQL, PostgreSQL, or SQLite,
 - [Concurrency controls](#concurrency-controls)
   - [Performance considerations](#performance-considerations)
 - [Failed jobs and retries](#failed-jobs-and-retries)
+  - [Retrying across independent databases](#retrying-across-independent-databases)
   - [Error reporting on jobs](#error-reporting-on-jobs)
   - [Jobs interrupted by non-graceful process death](#jobs-interrupted-by-non-graceful-process-death)
 - [Batch jobs](#batch-jobs)
@@ -655,8 +656,40 @@ failed_execution = SolidQueue::FailedExecution.find(...) # Find the failed execu
 failed_execution.error # inspect the error
 
 failed_execution.retry # This will re-enqueue the job as if it was enqueued for the first time
+failed_execution.retry(reference: "9e2f...") # Retry the failure that belongs to this work item
 failed_execution.discard # This will delete the job from the system
 ```
+
+### Retrying across independent databases
+
+A failed execution's local `id` is assigned by the database it lives in. If queue data is copied between two databases—for example while cutting one queue database over to another—two independent failures can share the same local id while belonging to different work items. Retrying by id can therefore start the wrong job.
+
+Every failed execution also records a durable `failure_key` (the job's Active Job id, or a digest of its stable content when it has none) and a `failure_uid` for that particular failure. Resolve retries by those values instead of by local id:
+
+```ruby
+SolidQueue::FailedExecution.retry_by_reference("9e2f2c9a-...") # Active Job id or failure_key
+SolidQueue::FailedExecution.retry_by_reference("9e2f2c9a-...", intent_key: "ticket-4312") # idempotent
+```
+
+The `intent_key` identifies one retry action. Submitting the same intent again—a double-click, a page reload, or the same retry reaching both databases during a cutover—does not start the work a second time. A genuinely new retry after another failure gets a new `failure_uid` and is accepted normally.
+
+Each accepted intent gets one final result. `SolidQueue::FailureDisposition` records it:
+
+```ruby
+SolidQueue::FailureDisposition.summary_for("9e2f2c9a-...")
+# => { reference: "9e2f2c9a-...", accepted: 1, unfinished: 0,
+#      succeeded: 1, failed: 0, discarded: 0, intents: [...] }
+```
+
+The record is written when the retried job succeeds, fails again, or is discarded (including bulk discards). The summary is keyed by the original work item, so you can trace a business item through every retry.
+
+By default the disposition ledger lives in the queue database. If two queue databases have to deduplicate the same retry intent with each other, point both at one shared database:
+
+```ruby
+config.solid_queue.failure_disposition_connects_to = { database: { writing: :queue_ledger } }
+```
+
+Load the queue schema into that database. The failed executions themselves can keep colliding on local ids; only the durable reference is used across stores.
 
 ### Error reporting on jobs
 

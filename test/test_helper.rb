@@ -55,6 +55,8 @@ class ActiveSupport::TestCase
     SolidQueue::ReadyExecution.delete_all
     SolidQueue::ClaimedExecution.delete_all
     SolidQueue::FailedExecution.delete_all
+    SolidQueue::FailureDispositionAttempt.delete_all
+    SolidQueue::FailureDisposition.delete_all
     JobResult.delete_all
   end
 

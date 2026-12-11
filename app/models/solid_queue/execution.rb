@@ -68,6 +68,9 @@ module SolidQueue
         end
 
         def discard_jobs(job_ids)
+          # Close any retry intents these jobs were executing before the rows
+          # disappear; bulk discard skips the destroy callbacks that would.
+          FailureDisposition.close_for_jobs(job_ids) if FailureDisposition.table_exists?
           Job.where(id: job_ids).delete_all
         end
     end

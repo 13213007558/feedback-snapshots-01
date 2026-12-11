@@ -96,6 +96,96 @@ class SolidQueue::FailedExecutionTest < ActiveSupport::TestCase
     end
   end
 
+  test "failed execution records the identity of its work item, not its local id" do
+    active_job = RaisingJob.perform_later(ExpectedTestError, "A")
+    @worker.start
+
+    execution = SolidQueue::FailedExecution.last
+    assert_equal active_job.job_id, execution.failure_key
+    assert_equal active_job.job_id, execution.job.failure_key
+    assert execution.failure_uid.present?
+  end
+
+  test "retrying by reference targets its own failure when several share the store" do
+    first = create_failed_job("business-A")
+    second = create_failed_job("business-B")
+
+    assert SolidQueue::FailedExecution.retry_by_reference("business-B")
+    assert SolidQueue::FailedExecution.exists?(first.id)
+    refute SolidQueue::FailedExecution.exists?(second.id)
+    assert_nil SolidQueue::FailedExecution.retry_by_reference("business-MISSING")
+  end
+
+  test "retrying by reference matches the work item instead of the local id" do
+    active_job = RaisingJob.perform_later(ExpectedTestError, "A")
+    @worker.start
+
+    assert_difference -> { SolidQueue::ReadyExecution.count }, +1 do
+      assert SolidQueue::FailedExecution.retry_by_reference(active_job.job_id)
+    end
+  end
+
+  test "replaying the same retry intent dispatches the job only once" do
+    active_job = RaisingJob.perform_later(ExpectedTestError, "A")
+    @worker.start
+
+    assert_difference -> { SolidQueue::ReadyExecution.count }, +1 do
+      assert SolidQueue::FailedExecution.retry_by_reference(active_job.job_id)
+      assert_nil SolidQueue::FailedExecution.retry_by_reference(active_job.job_id)
+    end
+  end
+
+  test "retrying a different reference doesn't retry the wrong failure" do
+    RaisingJob.perform_later(ExpectedTestError, "A")
+    @worker.start
+
+    execution = SolidQueue::FailedExecution.last
+    assert_raises SolidQueue::FailedExecution::ReferenceMismatch do
+      execution.retry(reference: "some-other-job")
+    end
+    assert SolidQueue::FailedExecution.exists?(execution.id)
+  end
+
+  test "a retried job's final result closes its disposition" do
+    active_job = RaisingJob.perform_later(ExpectedTestError, "A")
+    @worker.start
+
+    SolidQueue::FailedExecution.retry_by_reference(active_job.job_id)
+    perform_ready_jobs!
+
+    summary = SolidQueue::FailureDisposition.summary_for(active_job.job_id)
+    assert_equal 1, summary[:accepted]
+    assert_equal 0, summary[:unfinished]
+    assert_equal 1, summary[:failed]
+  end
+
+  test "a retried job that succeeds closes its disposition as succeeded" do
+    active_job = RaisingJob.perform_later(ExpectedTestError, "A")
+    @worker.start
+    wait_while_with_timeout(3.seconds) { SolidQueue::FailedExecution.count.zero? }
+    job = SolidQueue::Job.find_by!(active_job_id: active_job.job_id)
+    job.update!(class_name: "AddToBufferJob", arguments: job.arguments.merge("job_class" => "AddToBufferJob", "arguments" => [ "retried" ]))
+
+    SolidQueue::FailedExecution.retry_by_reference(active_job.job_id)
+    perform_ready_jobs!
+
+    summary = SolidQueue::FailureDisposition.summary_for(active_job.job_id)
+    assert_equal [ "succeeded" ], summary[:intents].map { |intent| intent[:status] }
+    assert_equal 1, summary[:accepted]
+    assert_equal 0, summary[:unfinished]
+  end
+
+  test "discarding a retried job closes its disposition as discarded" do
+    active_job = RaisingJob.perform_later(ExpectedTestError, "A")
+    @worker.start
+
+    SolidQueue::FailedExecution.retry_by_reference(active_job.job_id)
+    SolidQueue::Job.find_by!(active_job_id: active_job.job_id).discard
+
+    summary = SolidQueue::FailureDisposition.summary_for(active_job.job_id)
+    assert_equal [ "discarded" ], summary[:intents].map { |intent| intent[:status] }
+  end
+
   test "retry failed jobs in bulk" do
     1.upto(5) { |i| RaisingJob.perform_later(ExpectedTestError, i) }
     1.upto(3) { |i| AddToBufferJob.perform_later(i) }
@@ -110,6 +200,24 @@ class SolidQueue::FailedExecutionTest < ActiveSupport::TestCase
   end
 
   private
+    def perform_ready_jobs!
+      process = SolidQueue::Process.register(kind: "Worker", pid: Process.pid, name: "inline-test-#{SecureRandom.hex(4)}")
+      SolidQueue::ReadyExecution.claim("background", 10, process.id).each do |execution|
+        execution.perform
+      rescue ExpectedTestError
+      end
+    ensure
+      process&.deregister
+    end
+
+    def create_failed_job(active_job_id)
+      job = SolidQueue::Job.create!(
+        queue_name: "default", class_name: "RemovedJobClass", active_job_id: active_job_id,
+        arguments: { "executions" => 1, "exception_executions" => {} }, scheduled_at: Time.current
+      )
+      SolidQueue::FailedExecution.create!(job_id: job.id, exception: ExpectedTestError.new(active_job_id))
+    end
+
     def with_error_column_limit(limit)
       SolidQueue::FailedExecution.any_instance.stubs(:error_column_limit).returns(limit)
       yield

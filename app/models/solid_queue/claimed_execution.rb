@@ -99,7 +99,13 @@ module SolidQueue
     end
 
     def failed_with(error)
-      finalize { job.failed_with(error) }
+      finalize do
+        job.failed_with(error).tap do
+          # The retry intent reached a final result: the job failed again after
+          # being retried, so close its disposition instead of leaving it open.
+          job.close_failure_disposition("failed")
+        end
+      end
     end
 
     private

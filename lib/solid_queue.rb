@@ -28,6 +28,12 @@ module SolidQueue
   mattr_accessor :logger, default: DEFAULT_LOGGER
   mattr_accessor :app_executor, :on_thread_error, :connects_to
 
+  # Optional shared database for retry dispositions. When two independent queue
+  # databases are live at once (for example during a cutover), pointing both at
+  # the same ledger makes one retry intent start the work only once, no matter
+  # which store receives the request. Defaults to the queue database.
+  mattr_accessor :failure_disposition_connects_to
+
   mattr_accessor :use_skip_locked, default: true
 
   mattr_accessor :process_heartbeat_interval, default: 60.seconds
