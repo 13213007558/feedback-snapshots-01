@@ -32,24 +32,27 @@ from .common import (
 
 
 class AsyncWorker(AbstractWorker):
-    def __init__(self, parent, idx, target, args, sig):
+    def __init__(self, parent, idx, target, args, sig, kwargs=None):
         self._sig = sig
         self._loop = asyncio.get_event_loop()
         self._task = None
         self._wtask = None
+        self._kwargs = kwargs or {}
+        self._ready = self._kwargs.get('ready_event') or asyncio.Event()
+        self._kwargs['ready_event'] = self._ready
         super().__init__(parent, idx, target, args)
 
     @staticmethod
     def wrap_target(target):
         @wraps(target)
-        def wrapped(worker_id, sig, callback, sock, *args, **kwargs):
+        def wrapped(worker_id, sig, callback, sock, *args, ready_event=None, **kwargs):
             loop = asyncio.get_event_loop()
-            return target(worker_id, sig, callback, sock, loop, *args, **kwargs)
+            return target(worker_id, sig, callback, sock, loop, *args, ready_event=ready_event, **kwargs)
 
         return wrapped
 
     def _spawn(self, target, args):
-        self._task = self._loop.create_task(target(*args))
+        self._task = self._loop.create_task(target(*args, **self._kwargs))
         self._alive = True
 
     def _id(self):
@@ -60,13 +63,31 @@ class AsyncWorker(AbstractWorker):
             await self._task
         except BaseException:
             pass
-        if not self.interrupt_by_parent:
-            logger.error(f'Unexpected exit from worker-{self.idx + 1}')
+        # Consume the task result/exception so it never surfaces as an unretrieved exception on the loop.
+        if not self._task.cancelled():
+            self._task.exception()
+        if self.interrupt_by_parent:
+            return
+        logger.error(f'Unexpected exit from worker-{self.idx + 1}')
+        if self.parent._reloading:
+            self.parent._startup_failures += 1
+        else:
             self.parent.interrupt_children.append(self.idx)
-            self.parent.main_loop_interrupt.set()
+        self.parent.main_loop_interrupt.set()
 
     def _watch(self):
         self._wtask = self._loop.create_task(self._watcher())
+
+    async def wait_ready(self):
+        if self._ready.is_set():
+            return True
+        ready_task = self._loop.create_task(self._ready.wait())
+        try:
+            await asyncio.wait({ready_task, self._task}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            if not ready_task.done():
+                ready_task.cancel()
+        return self._ready.is_set()
 
     def start(self):
         logger.info(f'Spawning worker-{self.idx + 1} with {self._idl}: {self._id()}')
@@ -87,8 +108,15 @@ class AsyncWorker(AbstractWorker):
         self.interrupt_by_parent = True
         self._task.cancel()
 
-    def join(self, timeout=None):
-        return asyncio.wait_for(self._task, timeout=timeout)
+    async def join(self, timeout=None):
+        try:
+            await asyncio.wait_for(self._task, timeout=timeout)
+        except BaseException:
+            # A replaced worker may carry a startup exception or be cancelled; the watcher has already
+            # observed and retrieved it, so joining must only await full termination.
+            pass
+        if self._wtask is not None and not self._wtask.done():
+            await self._wtask
 
 
 class Server(AbstractServer[AsyncWorker]):
@@ -166,9 +194,14 @@ class Server(AbstractServer[AsyncWorker]):
             static_path_expires=static_path_expires,
         )
         self.main_loop_interrupt = asyncio.Event()
+        self._reloading = False
+        self._startup_failures = 0
 
     def _spawn_worker(self, idx, target, callback_loader) -> AsyncWorker:
         sig = WorkerSignal()
+        ready = asyncio.Event()
+        # Resolve the application on every spawn: factory builds get a fresh instance per worker generation.
+        callback = callback_loader()
 
         return AsyncWorker(
             parent=self,
@@ -177,7 +210,7 @@ class Server(AbstractServer[AsyncWorker]):
             args=(
                 idx + 1,
                 sig,
-                callback_loader,
+                callback,
                 (self._ssp, self._shd),
                 self.runtime_threads,
                 self.runtime_blocking_threads,
@@ -194,6 +227,7 @@ class Server(AbstractServer[AsyncWorker]):
                 self.ssl_ctx,
                 {'url_path_prefix': self.url_path_prefix},
             ),
+            kwargs={'ready_event': ready},
             sig=sig,
         )
 
@@ -219,6 +253,7 @@ class Server(AbstractServer[AsyncWorker]):
         log_access_fmt: str | None,
         ssl_ctx: SSLCtx,
         scope_opts: dict[str, Any],
+        ready_event: asyncio.Event | None = None,
     ):
         wcallback = _future_watcher_wrapper(_asgi_call_wrap(callback, scope_opts, {}, log_access_fmt))
         fut = loop.create_future()
@@ -251,6 +286,8 @@ class Server(AbstractServer[AsyncWorker]):
         serve = worker.serve_async_uds if (sock[0] or sock[1]).is_uds() else worker.serve_async
         scheduler = _new_cbscheduler(loop, wcallback, impl_asyncio=task_impl == TaskImpl.asyncio)
         serve(scheduler, loop, shutdown_event)
+        if ready_event is not None:
+            ready_event.set()
         await fut
 
     @staticmethod
@@ -275,6 +312,7 @@ class Server(AbstractServer[AsyncWorker]):
         log_access_fmt: str | None,
         ssl_ctx: SSLCtx,
         scope_opts: dict[str, Any],
+        ready_event: asyncio.Event | None = None,
     ):
         lifespan_handler = LifespanProtocol(callback)
         wcallback = _future_watcher_wrapper(
@@ -316,6 +354,8 @@ class Server(AbstractServer[AsyncWorker]):
         serve = worker.serve_async_uds if (sock[0] or sock[1]).is_uds() else worker.serve_async
         scheduler = _new_cbscheduler(loop, wcallback, impl_asyncio=task_impl == TaskImpl.asyncio)
         serve(scheduler, loop, shutdown_event)
+        if ready_event is not None:
+            ready_event.set()
         await fut
         await lifespan_handler.shutdown()
 
@@ -341,6 +381,7 @@ class Server(AbstractServer[AsyncWorker]):
         log_access_fmt: str | None,
         ssl_ctx: SSLCtx,
         scope_opts: dict[str, Any],
+        ready_event: asyncio.Event | None = None,
     ):
         callback, callback_init, callback_del = _rsgi_cbs_from_target(callback)
         wcallback = _future_watcher_wrapper(_rsgi_call_wrap(callback, log_access_fmt))
@@ -376,8 +417,23 @@ class Server(AbstractServer[AsyncWorker]):
         serve = worker.serve_async_uds if (sock[0] or sock[1]).is_uds() else worker.serve_async
         scheduler = _new_cbscheduler(loop, wcallback, impl_asyncio=task_impl == TaskImpl.asyncio)
         serve(scheduler, loop, shutdown_event)
+        if ready_event is not None:
+            ready_event.set()
         await fut
         callback_del(loop)
+
+    async def _stop_old_worker(self, old_wrk):
+        logger.info(f'Stopping old worker-{old_wrk.idx + 1}')
+        old_wrk.terminate()
+        await old_wrk.join(self.workers_kill_timeout)
+        if self.workers_kill_timeout:
+            # the worker might still be reported alive after `join`, let's context switch
+            if old_wrk.is_alive():
+                await asyncio.sleep(0.001)
+            if old_wrk.is_alive():
+                logger.warning(f'Killing old worker-{old_wrk.idx + 1} after it refused to gracefully stop')
+                old_wrk.kill()
+                await old_wrk.join()
 
     async def _respawn_workers(self, workers, spawn_target, target_loader, delay: float = 0):
         for idx in workers:
@@ -386,19 +442,22 @@ class Server(AbstractServer[AsyncWorker]):
             old_wrk = self.wrks.pop(idx)
             wrk = self._spawn_worker(idx=idx, target=spawn_target, callback_loader=target_loader)
             wrk.start()
+
+            ready = await wrk.wait_ready()
+            if not ready:
+                # The replacement never became ready: discard it and keep the old worker serving.
+                logger.error(f'New worker-{idx + 1} failed to start, keeping the previous worker in service')
+                await wrk.join()
+                self.main_loop_interrupt.clear()
+                self.wrks.insert(idx, old_wrk)
+                continue
+
             self.wrks.insert(idx, wrk)
-            await asyncio.sleep(delay)
-            logger.info(f'Stopping old worker-{idx + 1}')
-            old_wrk.terminate()
-            await old_wrk.join(self.workers_kill_timeout)
-            if self.workers_kill_timeout:
-                # the worker might still be reported alive after `join`, let's context switch
-                if old_wrk.is_alive():
-                    await asyncio.sleep(0.001)
-                if old_wrk.is_alive():
-                    logger.warning(f'Killing old worker-{idx + 1} after it refused to gracefully stop')
-                    old_wrk.kill()
-                    await old_wrk.join()
+            logger.info(f'New worker-{idx + 1} is ready and accepting connections')
+            if delay:
+                await asyncio.sleep(delay)
+            await self._stop_old_worker(old_wrk)
+            logger.info(f'Stopped old worker-{idx + 1}')
 
     async def _stop_workers(self):
         for wrk in self.wrks:
@@ -408,8 +467,11 @@ class Server(AbstractServer[AsyncWorker]):
             await wrk.join(self.workers_kill_timeout)
             if self.workers_kill_timeout:
                 if wrk.is_alive():
-                    logger.warning(f'Killing worker-{wrk.idx} after it refused to gracefully stop')
+                    await asyncio.sleep(0.001)
+                if wrk.is_alive():
+                    logger.warning(f'Killing worker-{wrk.idx + 1} after it refused to gracefully stop')
                     wrk.kill()
+                    await wrk.join()
 
         self.wrks.clear()
 
@@ -422,6 +484,32 @@ class Server(AbstractServer[AsyncWorker]):
         load_env(self.env_files)
         self._call_hooks(self.hooks_startup)
         self._spawn_workers(spawn_target, target_loader)
+
+    async def _reload(self, spawn_target, target_loader):
+        logger.info('HUP signal received, gracefully respawning workers..')
+
+        workers = list(range(self.workers))
+        self.reload_signal = False
+        self.respawned_wrks.clear()
+        self._startup_failures = 0
+        self.main_loop_interrupt.clear()
+
+        self._env_loader(self.env_files)
+        self._call_hooks(self.hooks_reload)
+
+        self._reloading = True
+        try:
+            await self._respawn_workers(workers, spawn_target, target_loader)
+        finally:
+            self._reloading = False
+
+        if self._startup_failures:
+            logger.error(
+                'Reload completed with worker startup failures, the previous workers remain in service '
+                f'({self._startup_failures} failed)'
+            )
+        self._startup_failures = 0
+        self.main_loop_interrupt.clear()
 
     async def _serve_loop(self, spawn_target, target_loader):
         while True:
@@ -443,9 +531,8 @@ class Server(AbstractServer[AsyncWorker]):
             self.bind_uds.unlink()
 
     async def _serve(self, spawn_target, target_loader):
-        target = target_loader()
-        self.startup(spawn_target, target)
-        await self._serve_loop(spawn_target, target)
+        self.startup(spawn_target, target_loader)
+        await self._serve_loop(spawn_target, target_loader)
         await self.shutdown()
 
     async def serve(self, spawn_target: Callable[..., None] | None = None):

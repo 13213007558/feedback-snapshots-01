@@ -646,6 +646,14 @@ async def my_main():
     await server_task
 ```
 
+The embedded `reload` performs a readiness-gated worker replacement: a replacement worker is fully
+started (including the ASGI lifespan startup) and accepting connections before the previous worker is
+asked to stop. The old worker keeps serving, and in-flight responses (such as ongoing downloads) are
+allowed to complete, so requests are always answered by either the complete old service or the complete
+new one. If a replacement worker fails to start, it is discarded and the previous worker remains in
+service. When `factory=True` is used, the application factory is invoked again on every reload, allowing
+each worker generation to build a fresh application instance.
+
 ## Project status
 
 Granian is being actively maintained and is compatible with Python 3.10 and above versions.
