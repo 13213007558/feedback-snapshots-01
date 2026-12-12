@@ -376,7 +376,12 @@ class StreamResponse(
             and self.status != 101
             and not (200 <= self.status < 300 and request.method == hdrs.METH_CONNECT)
         )
-        return await self._start(request)
+        writer = await self._start(request)
+        # Bind the committed response to its request so the access log can
+        # record the real status/bytes if the handler fails or is cancelled
+        # after the head (or part of the body) has gone out.
+        request._response = self
+        return writer
 
     async def _start(self, request: "BaseRequest") -> AbstractStreamWriter:
         self._req = request
@@ -499,6 +504,9 @@ class StreamResponse(
             return
 
         await self._payload_writer.write(data)
+        # Keep body_length current so an interrupted or cancelled stream is
+        # still access-logged with the bytes actually produced.
+        self._body_length = self._payload_writer.output_size
 
     async def drain(self) -> None:
         assert not self._eof_sent, "EOF has already been sent"

@@ -17,6 +17,20 @@ class KeyMethod(NamedTuple):
     method: Callable[[BaseRequest, StreamResponse, float], str]
 
 
+class AccessLogFormat(NamedTuple):
+    """An immutable compiled log format bound to one format generation.
+
+    A request captures the snapshot that was current when it was accepted and
+    keeps using it for its terminal access record, so rotating the format while
+    the request is still in flight cannot change how that record is rendered.
+    """
+
+    template: str
+    methods: list[KeyMethod]
+    source: str
+    generation: int
+
+
 class AccessLogger(AbstractAccessLogger):
     """Helper object to log access.
 
@@ -75,12 +89,53 @@ class AccessLogger(AbstractAccessLogger):
         """
         super().__init__(logger, log_format=log_format)
 
+    @property
+    def log_format(self) -> str:
+        """The raw format string currently compiled for this logger."""
+        return self._log_format_str
+
+    @log_format.setter
+    def log_format(self, log_format: str) -> None:
+        self.set_format(log_format)
+
+    @property
+    def current_format(self) -> AccessLogFormat:
+        """The compiled format generation used for new log calls."""
+        return self._current_format
+
+    @property
+    def format_generation(self) -> int:
+        """Monotonically increasing generation of the current format."""
+        return self._format_generation
+
+    def set_format(self, log_format: str) -> int:
+        """Switch this logger to ``log_format`` and return the new generation.
+
+        The format is compiled eagerly so a bad format fails at switch time
+        instead of on the next request. Existing requests that captured an
+        :class:`AccessLogFormat` snapshot keep rendering with their generation.
+        Assigning ``access_logger.log_format = ...`` calls this method.
+        """
         _compiled_format = AccessLogger._FORMAT_CACHE.get(log_format)
         if not _compiled_format:
             _compiled_format = self.compile_format(log_format)
             AccessLogger._FORMAT_CACHE[log_format] = _compiled_format
 
         self._log_format, self._methods = _compiled_format
+        self._log_format_str = log_format
+        if getattr(self, "_format_initialized", False):
+            self._format_generation += 1
+        else:
+            # The first application happens from AbstractAccessLogger.__init__.
+            self._format_generation = 0
+            self._format_initialized = True
+        self._current_format = AccessLogFormat(
+            self._log_format,
+            self._methods,
+            log_format,
+            self._format_generation,
+        )
+        return self._format_generation
 
     def compile_format(self, log_format: str) -> tuple[str, list[KeyMethod]]:
         """Translate log_format into form usable by modulo formatting
@@ -191,20 +246,28 @@ class AccessLogger(AbstractAccessLogger):
     def _format_D(request: BaseRequest, response: StreamResponse, time: float) -> str:
         return str(round(time * 1000000))
 
-    def _format_line(
-        self, request: BaseRequest, response: StreamResponse, time: float
-    ) -> Iterable[tuple[str | tuple[str, str], str]]:
-        return [(key, method(request, response, time)) for key, method in self._methods]
-
     @property
     def enabled(self) -> bool:
         """Check if logger is enabled."""
         # Avoid formatting the log line if it will not be emitted.
         return self.logger.isEnabledFor(logging.INFO)
 
-    def log(self, request: BaseRequest, response: StreamResponse, time: float) -> None:
+    def _format_line(
+        self, request: BaseRequest, response: StreamResponse, time: float
+    ) -> Iterable[tuple[str | tuple[str, str], str]]:
+        return [(key, method(request, response, time)) for key, method in self._methods]
+
+    def _emit(
+        self,
+        request: BaseRequest,
+        response: StreamResponse,
+        time: float,
+        fmt: AccessLogFormat,
+    ) -> None:
         try:
-            fmt_info = self._format_line(request, response, time)
+            fmt_info = [
+                (key, method(request, response, time)) for key, method in fmt.methods
+            ]
 
             values = list()
             extra: dict[str, str | dict[str, str]] = dict()
@@ -219,6 +282,19 @@ class AccessLogger(AbstractAccessLogger):
                     dct[k2] = value
                     extra[k1] = dct
 
-            self.logger.info(self._log_format % tuple(values), extra=extra)
+            self.logger.info(fmt.template % tuple(values), extra=extra)
         except Exception:
             self.logger.exception("Error in logging")
+
+    def log(self, request: BaseRequest, response: StreamResponse, time: float) -> None:
+        self._emit(request, response, time, self._current_format)
+
+    def log_generation(
+        self,
+        request: BaseRequest,
+        response: StreamResponse,
+        time: float,
+        generation: AccessLogFormat,
+    ) -> None:
+        """Emit the record using the format generation bound to the request."""
+        self._emit(request, response, time, generation)

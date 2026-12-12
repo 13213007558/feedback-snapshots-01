@@ -103,6 +103,46 @@ The default access log format is::
 
 *access_log_class* introduced.
 
+Runtime format rotation
+^^^^^^^^^^^^^^^^^^^^^^^
+
+The access log format can be switched at runtime without restarting the
+process, changing its PID or closing connections and downloads already in
+flight::
+
+    runner = web.AppRunner(app, access_log=logger, access_log_format=old_format)
+    await runner.setup()
+    ...
+    generation = runner.set_access_log_format(new_format)
+
+:meth:`aiohttp.web_runner.BaseRunner.set_access_log_format` delegates to
+:meth:`aiohttp.web_server.Server.set_access_log_format` on
+``runner.server``. The shared :class:`~aiohttp.web_log.AccessLogger` also
+accepts a new format by assigning its ``log_format`` attribute (equivalent to
+calling :meth:`~aiohttp.web_log.AccessLogger.set_format`). When the configured
+``access_log_class`` is :class:`~aiohttp.web_log.AccessLogger` or a subclass,
+the server keeps one shared logger for every connection, so the new format
+reaches existing and new connections immediately. Custom synchronous loggers
+that do not subclass ``AccessLogger`` and
+:class:`~aiohttp.abc.AbstractAsyncAccessLogger` implementations keep the
+historical per-connection instances.
+
+Each request binds the compiled format generation that was current when the
+request was accepted. A request already streaming its response keeps that
+generation for its single terminal access record even if the format is
+rotated meanwhile; requests accepted after the switch are rendered with the
+new generation. Switching back to a previous format registers a fresh
+generation with the same compiled template.
+
+Every handled request emits exactly one terminal access record, rendered with
+the response's final status and the number of bytes actually produced (which
+includes HTTP headers and chunk framing). If the handler raises or is
+cancelled after the response head or part of the body has been sent, the
+committed response is logged instead of a synthetic error status or a stale
+zero body size, and the connection is closed afterwards.
+
+.. versionadded:: 4.0.0
+
 Example of a drop-in replacement for the default access logger::
 
   from aiohttp.abc import AbstractAccessLogger

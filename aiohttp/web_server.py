@@ -7,8 +7,10 @@ from typing import Any, Generic, TypeVar, Unpack, overload
 
 from .abc import AbstractStreamWriter
 from .http_parser import RawRequestMessage
+from .log import access_logger as default_access_logger
 from .streams import StreamReader
 from .web_exceptions import HTTPBadRequest
+from .web_log import AccessLogger
 from .web_protocol import (
     RequestHandler,
     _AnyAbstractAccessLogger,
@@ -87,6 +89,51 @@ class Server(Generic[_Request]):
         self.request_handler = handler
         self.request_factory = request_factory or self._make_request  # type: ignore[assignment]
         self.handler_cancellation = handler_cancellation
+        # One shared, generation-aware synchronous access logger for the whole
+        # server. Every connection wraps this same instance so a runtime format
+        # switch reaches all connections at once; each request still binds the
+        # compiled generation captured at acceptance. Custom loggers that do not
+        # subclass AccessLogger (and asynchronous loggers) stay per-connection
+        # as before.
+        self.access_logger: AccessLogger | None = self._make_shared_access_logger(
+            kwargs
+        )
+
+    def _make_shared_access_logger(
+        self, kwargs: _RequestHandlerKwargs
+    ) -> AccessLogger | None:
+        access_log = kwargs.get("access_log", default_access_logger)
+        if access_log is None:
+            return None
+        access_log_class = kwargs.get("access_log_class", AccessLogger)
+        if not (
+            isinstance(access_log_class, type)
+            and issubclass(access_log_class, AccessLogger)
+        ):
+            return None
+        try:
+            return access_log_class(
+                access_log, kwargs.get("access_log_format", AccessLogger.LOG_FORMAT)
+            )
+        except Exception:
+            # Let RequestHandler surface configuration errors on connection
+            # creation using the historical per-connection construction.
+            return None
+
+    def set_access_log_format(self, log_format: str) -> int:
+        """Register a new access log format generation for this server.
+
+        Requests accepted after the call render their terminal record with the
+        new format; requests already in flight keep the generation they were
+        bound to at acceptance. Returns the new generation number. The server
+        process, its PID and all existing connections/downloads are unaffected.
+        """
+        if self.access_logger is None:
+            raise RuntimeError(
+                "Cannot switch access log format: access logging is disabled "
+                "or the configured access_log_class is not an AccessLogger subclass"
+            )
+        return self.access_logger.set_format(log_format)
 
     @property
     def connections(self) -> list[RequestHandler[_Request]]:

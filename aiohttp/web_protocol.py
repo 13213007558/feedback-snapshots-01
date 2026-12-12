@@ -35,7 +35,7 @@ from .log import access_logger, server_logger
 from .streams import EMPTY_PAYLOAD, StreamReader
 from .tcp_helpers import tcp_keepalive
 from .web_exceptions import HTTPBadRequest, HTTPException, HTTPInternalServerError
-from .web_log import AccessLogger
+from .web_log import AccessLogFormat, AccessLogger
 from .web_request import BaseRequest
 from .web_response import Response, StreamResponse
 
@@ -129,6 +129,23 @@ class AccessLoggerWrapper(AbstractAsyncAccessLogger):
         self, request: BaseRequest, response: StreamResponse, request_start: float
     ) -> None:
         self.access_logger.log(request, response, self._loop.time() - request_start)
+
+    async def log_generation(
+        self,
+        request: BaseRequest,
+        response: StreamResponse,
+        request_start: float,
+        generation: AccessLogFormat,
+    ) -> None:
+        """Log using the format generation bound when the request was accepted."""
+        elapsed = self._loop.time() - request_start
+        access_logger = self.access_logger
+        if isinstance(access_logger, AccessLogger):
+            access_logger.log_generation(request, response, elapsed, generation)
+        else:
+            # Custom synchronous loggers own their formatting; fall back to
+            # their standard entry point rather than changing the ABC.
+            access_logger.log(request, response, elapsed)
 
     @property
     def enabled(self) -> bool:
@@ -302,9 +319,20 @@ class RequestHandler(BaseProtocol, Generic[_Request]):
                     access_log_class()
                 )
             else:
-                access_logger = access_log_class(access_log, access_log_format)
+                # Reuse the server-wide generation-aware logger so a runtime
+                # format switch applies to every connection; fall back to a
+                # per-connection instance for custom logger configurations.
+                shared_logger = (
+                    getattr(manager, "access_logger", None)
+                    if manager is not None
+                    else None
+                )
+                if isinstance(shared_logger, AccessLogger):
+                    sync_access_logger: AbstractAccessLogger = shared_logger
+                else:
+                    sync_access_logger = access_log_class(access_log, access_log_format)
                 self.access_logger = AccessLoggerWrapper(
-                    access_logger,
+                    sync_access_logger,
                     self._loop,
                 )
             self._logging_enabled = self.access_logger.enabled
@@ -645,6 +673,14 @@ class RequestHandler(BaseProtocol, Generic[_Request]):
             self.transport.close()
             self.transport = None
 
+    def _access_log_generation(self) -> AccessLogFormat | None:
+        access_logger = self.access_logger
+        if isinstance(access_logger, AccessLoggerWrapper):
+            inner = access_logger.access_logger
+            if isinstance(inner, AccessLogger):
+                return inner.current_format
+        return None
+
     async def log_access(
         self,
         request: BaseRequest,
@@ -652,9 +688,32 @@ class RequestHandler(BaseProtocol, Generic[_Request]):
         request_start: float | None,
     ) -> None:
         if self._logging_enabled and self.access_logger is not None:
+            # Each accepted request owns exactly one terminal access record,
+            # even when several terminal paths (partial send failure, cancel,
+            # connection reset) race to report it.
+            if getattr(request, "_access_log_emitted", False):
+                return
+            request._access_log_emitted = True
+
+            # A streaming response that never reached write_eof keeps a stale
+            # body_length; refresh it from the writer so %b matches the bytes
+            # the response actually produced (headers and framing included).
+            if isinstance(response, StreamResponse):
+                writer = response._payload_writer
+                if writer is not None:
+                    response._body_length = writer.output_size
+
             if TYPE_CHECKING:
                 assert request_start is not None
-            await self.access_logger.log(request, response, request_start)
+            generation = getattr(request, "_access_log_format", None)
+            if generation is not None and isinstance(
+                self.access_logger, AccessLoggerWrapper
+            ):
+                await self.access_logger.log_generation(
+                    request, response, request_start, generation
+                )
+            else:
+                await self.access_logger.log(request, response, request_start)
 
     def log_debug(self, *args: Any, **kw: Any) -> None:
         if self._loop.get_debug():
@@ -680,6 +739,24 @@ class RequestHandler(BaseProtocol, Generic[_Request]):
         if self._waiter and not self._waiter.done():
             self.force_close()
 
+    async def _log_committed_response(
+        self,
+        request: _Request,
+        start_time: float | None,
+    ) -> tuple[StreamResponse, bool] | None:
+        """Log the response already sent for a request that then failed.
+
+        Returns ``(response, True)`` when a committed response was recorded,
+        or ``None`` when no response headers/body had been produced.
+        """
+        committed = request._response
+        if committed is None or request.writer.output_size == 0:
+            return None
+        await self.log_access(request, committed, start_time)
+        # A second terminal response cannot be written on this connection;
+        # start() closes it after the task returns reset=True.
+        return committed, True
+
     async def _handle_request(
         self,
         request: _Request,
@@ -701,20 +778,45 @@ class RequestHandler(BaseProtocol, Generic[_Request]):
                     request.remote,
                     exc_info=exc.__cause__,
                 )
-            resp = Response(
-                status=exc.status, reason=exc.reason, text=exc.text, headers=exc.headers
-            )
-            resp._cookies = exc._cookies
-            resp, reset = await self.finish_response(request, resp, start_time)
+            committed = await self._log_committed_response(request, start_time)
+            if committed is not None:
+                resp, reset = committed
+            else:
+                resp = Response(
+                    status=exc.status, reason=exc.reason, text=exc.text, headers=exc.headers
+                )
+                resp._cookies = exc._cookies
+                resp, reset = await self.finish_response(request, resp, start_time)
         except asyncio.CancelledError:
+            # Record what was already sent before letting the cancellation
+            # propagate; log_access() deduplicates against any later path.
+            await self._log_committed_response(request, start_time)
             raise
         except TimeoutError as exc:
             self.log_debug("Request handler timed out.", exc_info=exc)
-            resp = self.handle_error(request, 504)
-            resp, reset = await self.finish_response(request, resp, start_time)
+            try:
+                resp = self.handle_error(request, 504)
+            except ConnectionError:
+                committed = await self._log_committed_response(request, start_time)
+                if committed is None:
+                    raise
+                resp, reset = committed
+            else:
+                resp, reset = await self.finish_response(request, resp, start_time)
         except Exception as exc:
-            resp = self.handle_error(request, 500, exc)
-            resp, reset = await self.finish_response(request, resp, start_time)
+            try:
+                resp = self.handle_error(request, 500, exc)
+            except ConnectionError:
+                # The handler had already committed (part of) its own response,
+                # so the 500 error page cannot be sent. Record the response that
+                # actually went out, exactly once, instead of dropping the
+                # request from the access log.
+                committed = await self._log_committed_response(request, start_time)
+                if committed is None:
+                    raise
+                resp, reset = committed
+            else:
+                resp, reset = await self.finish_response(request, resp, start_time)
         else:
             resp, reset = await self.finish_response(request, resp, start_time)
         finally:
@@ -793,6 +895,9 @@ class RequestHandler(BaseProtocol, Generic[_Request]):
                 self._task_handler or asyncio.current_task(loop),  # type: ignore[arg-type]
                 pre_handler_error,
             )
+            # Bind the format generation active at acceptance so a later
+            # rotation cannot rewrite this request's terminal record.
+            request._access_log_format = self._access_log_generation()
             try:
                 # a new task is used for copy context vars (#3406)
                 coro = self._handle_request(request, start, self._request_handler)

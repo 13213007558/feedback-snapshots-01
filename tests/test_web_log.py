@@ -15,6 +15,7 @@ from aiohttp.abc import AbstractAccessLogger, AbstractAsyncAccessLogger
 from aiohttp.test_utils import make_mocked_request
 from aiohttp.typedefs import Handler
 from aiohttp.web_log import AccessLogger
+from aiohttp.web_protocol import AccessLoggerWrapper
 from aiohttp.web_response import Response
 
 IS_PYPY = platform.python_implementation() == "PyPy"
@@ -473,3 +474,131 @@ async def test_logger_does_not_log_when_enabled_post_init(
     assert 200 == resp.status
     assert "This should not be logged" not in caplog.text
     assert not server.handler.connections[0]._force_close
+
+
+def test_access_logger_format_generation_snapshot() -> None:
+    mock_logger = mock.Mock()
+    access_logger = AccessLogger(mock_logger, "%s")
+    assert access_logger.format_generation == 0
+    first_generation = access_logger.current_format
+    assert first_generation.generation == 0
+    assert first_generation.source == "%s"
+
+    generation = access_logger.set_format("%b")
+    assert generation == 1
+    assert access_logger.format_generation == 1
+    assert access_logger.log_format == "%b"
+    assert access_logger.current_format.source == "%b"
+
+    response = mock.Mock(headers={}, body_length=3, status=200)
+    request = make_mocked_request("GET", "/")
+    access_logger.log_generation(request, response, 0.0, first_generation)
+    mock_logger.info.assert_called_with(
+        "200", extra={"response_status": 200}
+    )
+
+    access_logger.log(request, response, 0.0)
+    mock_logger.info.assert_called_with(
+        "3", extra={"response_size": 3}
+    )
+
+    # Direct attribute assignment is the same generation switch.
+    access_logger.log_format = "%r"
+    assert access_logger.format_generation == 2
+    assert access_logger.current_format.source == "%r"
+    assert access_logger.log_format == "%r"
+
+
+async def test_shared_access_logger_switch_applies_to_all_connections(
+    aiohttp_server: AiohttpServer, aiohttp_client: AiohttpClient
+) -> None:
+    mock_logger = mock.Mock()
+
+    async def handler(request: web.Request) -> web.Response:
+        return web.Response(text="ok")
+
+    app = web.Application()
+    app.router.add_get("/", handler)
+    server = await aiohttp_server(
+        app, access_log=mock_logger, access_log_format="OLD %s"
+    )
+    client = await aiohttp_client(server)  # type: ignore[var-annotated]
+    resp = await client.get("/")
+    assert resp.status == 200
+    mock_logger.info.assert_called_with("OLD 200", extra=mock.ANY)
+
+    shared = server.handler.access_logger
+    assert isinstance(shared, AccessLogger)
+    assert all(
+        conn.access_logger.access_logger is shared
+        for conn in server.handler.connections
+    )
+
+    assert server.handler.set_access_log_format("NEW %s") == 1
+
+    resp = await client.get("/")
+    assert resp.status == 200
+    mock_logger.info.assert_called_with("NEW 200", extra=mock.ANY)
+
+    new_client = await aiohttp_client(server)  # type: ignore[var-annotated]
+    resp = await new_client.get("/")
+    assert resp.status == 200
+    mock_logger.info.assert_called_with("NEW 200", extra=mock.ANY)
+
+
+async def test_partial_response_after_prepare_logs_committed_record_once(
+    aiohttp_raw_server: AiohttpRawServer, aiohttp_client: AiohttpClient
+) -> None:
+    mock_logger = mock.Mock()
+
+    async def handler(request: web.BaseRequest) -> web.StreamResponse:
+        response = web.StreamResponse()
+        await response.prepare(request)
+        await response.write(b"partial-data")
+        raise RuntimeError("boom after partial")
+
+    server = await aiohttp_raw_server(
+        handler, access_log=mock_logger, access_log_format="%s %b"
+    )
+    client = await aiohttp_client(server)  # type: ignore[var-annotated]
+    with pytest.raises(
+        (aiohttp.ClientPayloadError, aiohttp.ClientConnectionError)
+    ):
+        async with client.get("/") as response:
+            await response.read()
+
+    assert mock_logger.info.call_count == 1
+    message, kwargs = mock_logger.info.call_args
+    status, size = message[0].split()
+    assert status == "200"
+    assert int(size) > len(b"partial-data")
+    assert kwargs["extra"]["response_status"] == 200
+    assert kwargs["extra"]["response_size"] == int(size)
+
+
+async def test_async_access_logger_is_not_shared_as_format_logger(
+    aiohttp_raw_server: AiohttpRawServer, aiohttp_client: AiohttpClient
+) -> None:
+    class Logger(AbstractAsyncAccessLogger):
+        async def log(
+            self,
+            request: web.BaseRequest,
+            response: web.StreamResponse,
+            time: float,
+        ) -> None:
+            pass
+
+    async def handler(request: web.BaseRequest) -> web.Response:
+        return web.Response()
+
+    server = await aiohttp_raw_server(handler, access_log_class=Logger)
+    client = await aiohttp_client(server)  # type: ignore[var-annotated]
+    resp = await client.get("/")
+    assert resp.status == 200
+    assert server.handler.access_logger is None
+    assert server.handler.connections
+    assert all(
+        isinstance(conn.access_logger, AbstractAsyncAccessLogger)
+        and not isinstance(conn.access_logger, AccessLoggerWrapper)
+        for conn in server.handler.connections
+    )

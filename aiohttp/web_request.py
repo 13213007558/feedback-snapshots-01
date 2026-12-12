@@ -135,6 +135,15 @@ class BaseRequest(MutableMapping[str | RequestKey[Any], Any], HeadersMixin):
     _post: MultiDictProxy[str | bytes | FileField] | None = None
     _read_bytes: bytes | None = None
     _pre_handler_error: HTTPBadRequest | None = None
+    # The response committed for this request, once StreamResponse.prepare()
+    # has sent the response head. Terminal logging uses it to report the status
+    # and bytes that actually went out even if the handler later fails or is
+    # cancelled mid-body.
+    _response: StreamResponse | None = None
+    # Guards the single terminal access record emitted for this request.
+    _access_log_emitted: bool = False
+    # Immutable log format generation bound at request acceptance.
+    _access_log_format: Any = None
 
     def __init__(
         self,

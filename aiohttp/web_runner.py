@@ -328,6 +328,17 @@ class BaseRunner(ABC, Generic[_Request]):
     def server(self) -> Server[_Request] | None:
         return self._server
 
+    def set_access_log_format(self, log_format: str) -> int:
+        """Switch the server-wide access log format generation at runtime.
+
+        Requires :meth:`setup` to have completed. See
+        :meth:`aiohttp.web_server.Server.set_access_log_format` for the
+        per-request generation semantics.
+        """
+        if self._server is None:
+            raise RuntimeError("Runner.setup() must be called before switching format")
+        return self._server.set_access_log_format(log_format)
+
     @property
     def addresses(self) -> list[Any]:
         ret: list[Any] = []

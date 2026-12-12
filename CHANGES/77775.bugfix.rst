@@ -1,0 +1,11 @@
+Fixed access log transaction boundaries for runtime log format rotation:
+the server now shares one generation-aware ``AccessLogger`` across connections
+and binds each request to the format generation active at acceptance, so a
+format switch affects only requests accepted afterwards while in-flight
+responses keep their own format. Requests that fail or are cancelled after
+response headers or part of the body were sent now emit exactly one access
+record with the committed status and the bytes actually produced, instead of
+being dropped or logged with a stale zero size. Added
+``AppRunner.set_access_log_format`` / ``Server.set_access_log_format`` and
+``AccessLogger.set_format`` for hot format rotation without restarting the
+process.
