@@ -596,6 +596,47 @@ def test_consumer_replacing(container_factory, rabbit_manager, rabbit_config):
     assert len(consumer_tags) == 1
 
 
+def test_late_reply_for_expired_call_is_dropped():
+    """ A response for a call that is no longer waiting is discarded.
+
+    It must not be retained in the polling consumer's cache, otherwise it
+    could later be handed to an unrelated request.
+    """
+    from nameko.standalone.rpc import PollingQueueConsumer
+
+    consumer = PollingQueueConsumer()
+    consumer.provider = Mock()
+    consumer.provider._reply_events = {}
+
+    message = Mock()
+    message.properties.get.return_value = "expired-call"
+
+    consumer.on_message({"result": "late", "error": None}, message)
+
+    assert consumer.replies == {}
+    message.ack.assert_called_once_with()
+
+
+def test_duplicate_reply_is_dropped():
+    """ Only the first response for a call is retained. """
+    from nameko.standalone.rpc import PollingQueueConsumer
+
+    consumer = PollingQueueConsumer()
+    consumer.provider = Mock()
+    consumer.provider._reply_events = {"call-1": object()}
+
+    first, duplicate = Mock(), Mock()
+    for message in (first, duplicate):
+        message.properties.get.return_value = "call-1"
+
+    consumer.on_message({"result": "first"}, first)
+    consumer.on_message({"result": "second"}, duplicate)
+
+    assert consumer.replies == {"call-1": ({"result": "first"}, first)}
+    first.ack.assert_not_called()
+    duplicate.ack.assert_called_once_with()
+
+
 @skip_if_no_toxiproxy
 @pytest.mark.filterwarnings("ignore:Mandatory delivery:UserWarning")
 class TestStandaloneProxyDisconnections(object):

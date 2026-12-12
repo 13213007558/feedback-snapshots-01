@@ -48,9 +48,11 @@ class ConsumeEvent(object):
         """
         # disconnected before starting to wait
         if self.exception:
+            self._discard()
             raise self.exception
 
         if self.queue_consumer.stopped:
+            self._discard()
             raise RuntimeError(
                 "This consumer has been stopped, and can no longer be used"
             )
@@ -59,6 +61,7 @@ class ConsumeEvent(object):
             # auto-delete reply queue) must be re-established _before_ sending
             # any request, otherwise the reply queue may not exist when the
             # response is published.
+            self._discard()
             raise RuntimeError(
                 "This consumer has been disconnected, and can no longer "
                 "be used"
@@ -69,10 +72,17 @@ class ConsumeEvent(object):
         except socket.error as exc:
             self.exception = exc
 
-        # disconnected while waiting
         if self.exception:
+            self._discard()
             raise self.exception
         return self.body
+
+    def _discard(self):
+        self.queue_consumer.replies.pop(self.correlation_id, None)
+        reply_events = getattr(
+            self.queue_consumer.provider, '_reply_events', None)
+        if reply_events is not None:
+            reply_events.pop(self.correlation_id, None)
 
 
 class PollingQueueConsumer(object):
@@ -127,6 +137,9 @@ class PollingQueueConsumer(object):
         self.stopped = False
 
     def unregister_provider(self, provider):
+        pending, self.replies = self.replies, {}
+        for body, message in pending.values():
+            self.ack_message(message)
         self.connection.close()
         self.stopped = True
 
@@ -136,8 +149,20 @@ class PollingQueueConsumer(object):
     def on_message(self, body, message):
         msg_correlation_id = message.properties.get('correlation_id')
         if msg_correlation_id not in self.provider._reply_events:
+            # a late or duplicate response for a call that has already
+            # completed (or timed out); acknowledge and drop it so that it
+            # cannot be matched to a future call
             _logger.debug(
                 "Unknown correlation id: %s", msg_correlation_id)
+            self.ack_message(message)
+            return
+        if msg_correlation_id in self.replies:
+            # the first response wins; ignore retries for the same call
+            _logger.debug(
+                "Duplicate response for correlation id: %s",
+                msg_correlation_id)
+            self.ack_message(message)
+            return
 
         self.replies[msg_correlation_id] = (body, message)
 
@@ -153,12 +178,14 @@ class PollingQueueConsumer(object):
             self.provider.handle_message(body, message)
 
         except socket.timeout:
-            # TODO: this conflates an rpc timeout with a socket read timeout.
-            # a better rpc proxy implementation would recover from a socket
-            # timeout if the rpc timeout had not yet been reached
+            # `drain_events` timed out; the wait is over, so deliver the
+            # terminal timeout state and make sure a later response cannot
+            # be matched to this call again
             timeout_error = RpcTimeout(self.timeout)
-            event = self.provider._reply_events.pop(correlation_id)
-            event.send_exception(timeout_error)
+            event = self.provider._reply_events.pop(correlation_id, None)
+            if event is not None:
+                event.send_exception(timeout_error)
+            self.replies.pop(correlation_id, None)
 
             # timeout is implemented using socket timeout, so when it
             # fires the connection is closed and must be re-established
@@ -171,8 +198,10 @@ class PollingQueueConsumer(object):
             self.get_message(correlation_id)
 
         except KeyboardInterrupt as exc:
-            event = self.provider._reply_events.pop(correlation_id)
-            event.send_exception(exc)
+            event = self.provider._reply_events.pop(correlation_id, None)
+            if event is not None:
+                event.send_exception(exc)
+            self.replies.pop(correlation_id, None)
             # exception may have killed the connection
             self._setup_consumer()
 

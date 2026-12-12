@@ -5,6 +5,20 @@ Here you can see the full list of changes between nameko versions. Versions
 are in form of *headline.major.minor* numbers. Backwards-compatible changes
 increment the minor version number only.
 
+Unreleased
+----------
+
+* Service-side RPC proxies accept a `timeout` argument (and an `RPC_TIMEOUT`
+  config key) that bounds the wait for a reply. A call that exceeds its
+  deadline raises `RpcTimeout` and releases its reply slot instead of waiting
+  forever.
+* Late or duplicate responses are now acknowledged and discarded by both
+  service-side and standalone reply listeners. A response for a call that has
+  already completed, timed out or failed to publish can no longer be cached
+  or matched to a different request.
+* Stopping or killing a reply listener unblocks any callers still waiting for
+  a reply, so pending replies cannot survive the listener.
+
 Version 2.14.1
 --------------
 

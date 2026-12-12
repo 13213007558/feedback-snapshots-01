@@ -11,6 +11,11 @@ LOGIN_METHOD_CONFIG_KEY = 'LOGIN_METHOD'
 
 MAX_WORKERS_CONFIG_KEY = 'max_workers'
 PARENT_CALLS_CONFIG_KEY = 'parent_calls_tracked'
+RPC_TIMEOUT_CONFIG_KEY = 'RPC_TIMEOUT'
+
+# Seconds to wait for a reply to a service-side RPC call. ``None`` waits
+# indefinitely, matching the historical behaviour.
+DEFAULT_RPC_TIMEOUT = None
 
 DEFAULT_MAX_WORKERS = 10
 DEFAULT_PARENT_CALLS_TRACKED = 10

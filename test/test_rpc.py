@@ -1,6 +1,7 @@
 import ssl
 import uuid
 from contextlib import contextmanager
+from functools import partial
 
 import eventlet
 import pytest
@@ -20,12 +21,13 @@ from nameko.containers import WorkerContext
 from nameko.events import event_handler
 from nameko.exceptions import (
     IncorrectSignature, MalformedRequest, MethodNotFound, RemoteError,
-    ReplyQueueExpiredWithPendingReplies, UnknownService
+    ReplyQueueExpiredWithPendingReplies, RpcTimeout, UnknownService
 )
-from nameko.extensions import DependencyProvider
+from nameko.extensions import DependencyProvider, SharedExtension
 from nameko.messaging import QueueConsumer
 from nameko.rpc import (
-    MethodProxy, ReplyListener, Responder, Rpc, RpcConsumer, RpcProxy, rpc
+    MethodProxy, ReplyListener, Responder, Rpc, RpcConsumer, RpcProxy, RpcReply,
+    rpc
 )
 from nameko.standalone.rpc import ServiceRpcProxy
 from nameko.testing.services import (
@@ -223,6 +225,109 @@ def test_reply_listener(get_rpc_exchange, queue_consumer, mock_container):
         reply_listener.handle_message("msg", message)
         assert log.debug.call_args == call(
             'Unknown correlation id: %s', correlation_id)
+
+
+def test_reply_listener_discards_late_reply(
+    get_rpc_exchange, queue_consumer, mock_container
+):
+    """ A response that arrives after its call was abandoned must be dropped.
+
+    The correlation id must not be re-used or cached, and the message must be
+    acknowledged so that it is not redelivered.
+    """
+    container = mock_container
+    container.shared_extensions = {}
+    container.config = {}
+    container.service_name = "exampleservice"
+
+    get_rpc_exchange.return_value = Exchange("some_exchange")
+
+    reply_listener = ReplyListener().bind(container)
+    reply_listener.setup()
+    queue_consumer.setup()
+
+    correlation_id = "call-1"
+    reply_listener.get_reply_event(correlation_id)
+
+    # caller gives up (e.g. times out) before the response arrives
+    reply_listener.remove_reply_event(correlation_id)
+    assert reply_listener._reply_events == {}
+
+    message = Mock()
+    message.properties.get.return_value = correlation_id
+
+    with patch('nameko.rpc._log', autospec=True) as log:
+        reply_listener.handle_message("late", message)
+        assert log.debug.call_args == call(
+            'Unknown correlation id: %s', correlation_id)
+
+    # the late reply is not cached against the abandoned call
+    assert reply_listener._reply_events == {}
+    queue_consumer.ack_message.assert_called_with(message)
+
+
+def test_reply_listener_stop_fails_pending_replies(
+    get_rpc_exchange, queue_consumer, mock_container
+):
+    """ Stopping the reply listener must unblock every pending caller. """
+    container = mock_container
+    container.shared_extensions = {}
+    container.config = {}
+    container.service_name = "exampleservice"
+
+    get_rpc_exchange.return_value = Exchange("some_exchange")
+
+    reply_listener = ReplyListener().bind(container)
+    reply_listener.setup()
+    queue_consumer.setup()
+
+    correlation_ids = ("call-1", "call-2")
+    reply_events = {
+        correlation_id: reply_listener.get_reply_event(correlation_id)
+        for correlation_id in correlation_ids
+    }
+
+    with patch.object(SharedExtension, 'stop', autospec=True):
+        reply_listener.stop()
+
+    assert queue_consumer.unregister_provider.called
+    for reply_event in reply_events.values():
+        assert reply_event.ready()
+        with pytest.raises(RuntimeError):
+            reply_event.wait()
+    assert reply_listener._reply_events == {}
+
+
+def test_rpc_reply_times_out_and_discards_pending_event():
+    """ A caller stops waiting at its deadline and releases its slot. """
+    correlation_id = "call-1"
+    pending = {}
+
+    def get_reply_event(given_id):
+        pending[given_id] = Event()
+        return pending[given_id]
+
+    def remove_reply_event(given_id):
+        return pending.pop(given_id, None)
+
+    reply_listener = Mock()
+    reply_listener.get_reply_event.side_effect = get_reply_event
+    reply_listener.remove_reply_event.side_effect = remove_reply_event
+
+    reply_event = reply_listener.get_reply_event(correlation_id)
+    reply = RpcReply(
+        reply_event, timeout=0.01,
+        on_abandon=partial(remove_reply_event, correlation_id)
+    )
+
+    with pytest.raises(RpcTimeout):
+        reply.result()
+
+    assert pending == {}
+
+    # a later result() call reports the same terminal state, not a hang
+    with pytest.raises(RpcTimeout):
+        reply.result()
 
 
 # =============================================================================
@@ -1594,6 +1699,53 @@ class TestConfigurability(object):
 
         service_rpc.method.call_async()
         assert producer.publish.call_args[1][parameter] == value
+
+    def test_timeout_parameter_is_not_a_publish_option(
+        self, mock_container, producer
+    ):
+        """ `timeout` bounds the reply wait and must not leak into publish. """
+        mock_container.config = {'AMQP_URI': 'memory://localhost'}
+        mock_container.shared_extensions = {}
+        mock_container.service_name = "service"
+
+        worker_ctx = Mock()
+        worker_ctx.container = mock_container
+        worker_ctx.context_data = {}
+
+        rpc_proxy = RpcProxy("service-name", timeout=2.5).bind(
+            mock_container, "service_rpc")
+
+        rpc_proxy.setup()
+        rpc_proxy.rpc_reply_listener.setup()
+
+        service_rpc = rpc_proxy.get_dependency(worker_ctx)
+        reply = service_rpc.method.call_async()
+
+        assert 'timeout' not in producer.publish.call_args[1]
+        assert reply.timeout == 2.5
+
+    def test_timeout_comes_from_config(self, mock_container, producer):
+        """ `RPC_TIMEOUT` provides a container-wide default. """
+        mock_container.config = {
+            'AMQP_URI': 'memory://localhost', 'RPC_TIMEOUT': 1.5
+        }
+        mock_container.shared_extensions = {}
+        mock_container.service_name = "service"
+
+        worker_ctx = Mock()
+        worker_ctx.container = mock_container
+        worker_ctx.context_data = {}
+
+        rpc_proxy = RpcProxy("service-name").bind(
+            mock_container, "service_rpc")
+
+        rpc_proxy.setup()
+        rpc_proxy.rpc_reply_listener.setup()
+
+        service_rpc = rpc_proxy.get_dependency(worker_ctx)
+        reply = service_rpc.method.call_async()
+
+        assert reply.timeout == 1.5
 
     @pytest.mark.usefixtures('predictable_call_ids')
     def test_headers(self, mock_container, producer):

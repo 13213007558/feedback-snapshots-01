@@ -12,12 +12,13 @@ from kombu import Exchange, Queue
 
 from nameko.amqp.publish import Publisher, UndeliverableMessage
 from nameko.constants import (
-    AMQP_SSL_CONFIG_KEY, AMQP_URI_CONFIG_KEY, DEFAULT_SERIALIZER,
-    LOGIN_METHOD_CONFIG_KEY, RPC_EXCHANGE_CONFIG_KEY, SERIALIZER_CONFIG_KEY
+    AMQP_SSL_CONFIG_KEY, AMQP_URI_CONFIG_KEY, DEFAULT_RPC_TIMEOUT,
+    DEFAULT_SERIALIZER, LOGIN_METHOD_CONFIG_KEY, RPC_EXCHANGE_CONFIG_KEY,
+    RPC_TIMEOUT_CONFIG_KEY, SERIALIZER_CONFIG_KEY
 )
 from nameko.exceptions import (
-    ContainerBeingKilled, MalformedRequest, MethodNotFound, UnknownService,
-    UnserializableValueError, deserialize, serialize
+    ContainerBeingKilled, MalformedRequest, MethodNotFound, RpcTimeout,
+    UnknownService, UnserializableValueError, deserialize, serialize
 )
 from nameko.extensions import (
     DependencyProvider, Entrypoint, ProviderCollector, SharedExtension
@@ -267,12 +268,36 @@ class ReplyListener(SharedExtension):
 
     def stop(self):
         self.queue_consumer.unregister_provider(self)
+        self._fail_pending_replies(RuntimeError(
+            "The reply listener has been stopped and can no longer receive "
+            "responses"))
         super(ReplyListener, self).stop()
+
+    def kill(self):
+        self._fail_pending_replies(RuntimeError(
+            "The reply listener has been killed and can no longer receive "
+            "responses"))
+        super(ReplyListener, self).kill()
 
     def get_reply_event(self, correlation_id):
         reply_event = Event()
         self._reply_events[correlation_id] = reply_event
         return reply_event
+
+    def remove_reply_event(self, correlation_id):
+        """ Discard a pending reply event without delivering a result.
+
+        Called by the caller when it abandons a call (e.g. after a timeout or
+        a publish failure) so that a late or duplicate response for the same
+        correlation id is logged and dropped instead of being cached forever.
+        """
+        return self._reply_events.pop(correlation_id, None)
+
+    def _fail_pending_replies(self, exc):
+        pending, self._reply_events = self._reply_events, {}
+        for client_event in pending.values():
+            if not client_event.ready():
+                client_event.send_exception(exc)
 
     def handle_message(self, body, message):
         self.queue_consumer.ack_message(message)
@@ -322,20 +347,51 @@ class ServiceProxy(object):
 class RpcReply(object):
     resp_body = None
 
-    def __init__(self, reply_event):
+    def __init__(self, reply_event, timeout=None, on_abandon=None):
         self.reply_event = reply_event
+        self.timeout = timeout
+        self.on_abandon = on_abandon
+        self.timed_out = False
+
+    def _abandon(self):
+        self.timed_out = True
+        if self.on_abandon is not None:
+            self.on_abandon()
 
     def result(self):
         _log.debug('Waiting for RPC reply event %s', self)
 
         if self.resp_body is None:
-            self.resp_body = self.reply_event.wait()
+            if self.timed_out:
+                raise RpcTimeout(self.timeout)
+
+            if self.timeout is None:
+                self.resp_body = self.reply_event.wait()
+            else:
+                self.resp_body = self._wait_with_timeout()
+
             _log.debug('RPC reply event complete %s %s', self, self.resp_body)
 
         error = self.resp_body.get('error')
         if error:
             raise deserialize(error)
         return self.resp_body['result']
+
+    def _wait_with_timeout(self):
+        reply_event = self.reply_event
+        if not isinstance(reply_event, Event):
+            # `ConsumeEvent` (standalone proxies) enforces its own timeout
+            # while polling and has no timed ``wait``.
+            return reply_event.wait()
+
+        # eventlet's Event.wait returns ``None`` when its deadline expires;
+        # no RPC payload is ever ``None``.
+        body = reply_event.wait(timeout=self.timeout)
+        if body is None:
+            self._abandon()
+            _log.debug('RPC reply timed out after %ss %s', self.timeout, self)
+            raise RpcTimeout(self.timeout)
+        return body
 
 
 class MethodProxy(HeaderEncoder):
@@ -367,6 +423,9 @@ class MethodProxy(HeaderEncoder):
                     "version 2.9.0.".format(compat_attr), DeprecationWarning
                 )
                 options[compat_attr] = getattr(self, compat_attr)
+
+        # `timeout` bounds the wait for a reply and is not a publish option
+        self.timeout = options.pop('timeout', None)
 
         serializer = options.pop('serializer', self.serializer)
 
@@ -456,9 +515,27 @@ class MethodProxy(HeaderEncoder):
                 extra_headers=extra_headers
             )
         except UndeliverableMessage:
+            self.reply_listener.remove_reply_event(correlation_id)
             raise UnknownService(self.service_name)
+        except Exception:
+            # the request never reached the broker, so no reply can arrive
+            # for it; don't leave its waiting slot behind
+            self.reply_listener.remove_reply_event(correlation_id)
+            raise
 
-        return RpcReply(reply_event)
+        timeout = self._get_timeout()
+        return RpcReply(
+            reply_event,
+            timeout=timeout,
+            on_abandon=partial(
+                self.reply_listener.remove_reply_event, correlation_id)
+        )
+
+    def _get_timeout(self):
+        if self.timeout is not None:
+            return self.timeout
+        return self.container.config.get(
+            RPC_TIMEOUT_CONFIG_KEY, DEFAULT_RPC_TIMEOUT)
 
     def __repr__(self):
         service_name = self.service_name
