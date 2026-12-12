@@ -1165,6 +1165,48 @@ end
 `wait_for_confirms` blocks until all outstanding messages are acked or nacked.
 Returns `false` if any were nacked. The nacked message IDs are in `channel.nacked_set`.
 
+
+### Publishing to Two Endpoints During a Migration
+
+`Bunny::DualPublisher` publishes every message to two independent RabbitMQ
+endpoints, typically the old and the new cluster during a migration:
+
+``` ruby
+publisher = Bunny::DualPublisher.new(
+  primary:   { host: "old.rabbit", user: "app", password: "secret" },
+  secondary: { host: "new.rabbit", user: "app", password: "secret" },
+  queue: "billing.events",
+  primary_max_length: 10_000
+)
+publisher.start
+
+receipt = publisher.publish(payload, business_id: "invoice-42")
+receipt.endpoint # => :primary
+
+publisher.cutover!(to: :secondary)
+publisher.retired_inflight(:primary) # => confirms still in flight on the old endpoint
+
+publisher.fetch("invoice-42") # => exactly one copy, by business ID
+```
+
+Each endpoint has its own connection, channel, publisher confirm window and
+worker threads, so a slow or retiring endpoint cannot fill up the confirm
+window of the healthy endpoint and block short publishes.
+
+Other properties:
+
+ * The peer endpoint is written asynchronously through a per-endpoint buffer
+   of at most 256 messages (`buffer_capacity`)
+ * `fetch` returns each business ID at most once; `acknowledge` records that
+   the fetched message was delivered
+ * When an endpoint is near its `x-max-length` limit, `cutover!` (or automatic
+   cutover, enabled by default) moves new publishes to the peer without
+   stopping producers
+ * Reconciliation detects confirmed messages that the broker evicted because
+   of a retention limit and republishes them while keeping the business ID
+ * `retired_inflight`, `retired_pending?`, `stats` and `latency_stats` expose
+   confirms that were in flight when an endpoint was retired
+
 ### Learn More
 
 See RabbitMQ documentation on [Publisher Confirms](https://www.rabbitmq.com/docs/confirms) and [Publisher-side Data Safety](https://www.rabbitmq.com/docs/publishers#data-safety)

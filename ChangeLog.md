@@ -1,6 +1,18 @@
 ## Changes between Bunny 3.6.0 and 3.7.0 (in development)
 
-No changes yet.
+### `Bunny::DualPublisher` for Dual Writes and Online Cutovers
+
+New `Bunny::DualPublisher` publishes to two independent RabbitMQ endpoints
+during a migration, each with its own connection, channel, publisher confirm
+window and worker threads. A slow or retiring endpoint no longer fills up the
+confirm window of the healthy endpoint and blocks short publishes.
+
+The peer endpoint is written asynchronously through a per-endpoint buffer
+capped at 256 messages. `Bunny::DualPublisher#cutover!` moves new publishes to
+the peer, and confirms that were in flight when an endpoint was retired remain
+queryable via `Bunny::DualPublisher#retired_inflight`. Confirmed messages are
+fetched exactly once by business ID, and reconciliation repairs messages that
+a queue retention limit evicted after they were confirmed.
 
 
 ## Changes between Bunny 3.5.0 and 3.6.0 (Nov 9, 2026)

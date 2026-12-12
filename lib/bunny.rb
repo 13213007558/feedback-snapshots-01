@@ -30,6 +30,7 @@ require "bunny/channel"
 require "bunny/exchange"
 require "bunny/queue"
 require "bunny/consumer"
+require "bunny/dual_publisher"
 
 # Bunny is a RabbitMQ client that focuses on ease of use.
 # @see http://rubybunny.info
