@@ -1178,7 +1178,9 @@ is controlled by *force_close* constructor's parameter).
       is absent in the pool.
 
       The call may be paused if :attr:`limit` is exhausted until used
-      connections returns to pool.
+      connections returns to pool. Queued calls are served in arrival
+      order: a released slot is handed to the oldest waiter before any
+      newly arriving request may take it.
 
       :param aiohttp.ClientRequest request: request object
                                                    which is connection

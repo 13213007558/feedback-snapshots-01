@@ -1,0 +1,5 @@
+Fixed requests queued on a :class:`~aiohttp.BaseConnector` limit being
+overtaken when a slot freed up: the connector now hands the released slot
+to the oldest waiter before any new request can take it, so a short
+keep-alive timeout no longer turns fair queueing into repeated timeouts
+-- by :user:`bdraco`.

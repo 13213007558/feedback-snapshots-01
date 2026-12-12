@@ -362,6 +362,16 @@ class BaseConnector:
             ConnectionKey, OrderedDict[asyncio.Future[None], None]
         ] = defaultdict(OrderedDict)
 
+        # {waiter future: (key, placeholder)} for slots handed to woken
+        # waiters. Waking a waiter is synchronous, but the woken task only
+        # resumes on a later loop iteration; the placeholder keeps the slot
+        # acquired and the entry keeps the fast path closed, so a request
+        # arriving in between cannot take the slot and push the waiter back
+        # to the end of the queue.
+        self._woken: dict[
+            asyncio.Future[None], tuple["ConnectionKey", "_TransportPlaceholder"]
+        ] = {}
+
         self._loop = loop
         self._factory = functools.partial(ResponseHandler, loop=loop)
 
@@ -582,6 +592,7 @@ class BaseConnector:
                 for keyed_waiter in keyed_waiters:
                     keyed_waiter.cancel()
             self._waiters.clear()
+            self._woken.clear()
             self._cleanup_handle = None
             self._cleanup_closed_transports.clear()
             self._cleanup_closed_handle = None
@@ -599,6 +610,9 @@ class BaseConnector:
         Return number of available connections.
 
         The limit, limit_per_host and the connection key are taken into account.
+
+        A slot handed off to a woken waiter is already in ``_acquired``, so
+        it counts as taken and a newcomer cannot overtake that waiter.
 
         If it returns less than 1 means that there are no connections
         available.
@@ -648,27 +662,55 @@ class BaseConnector:
     ) -> Connection:
         """Get from pool or create new connection."""
         key = req.connection_key
-        if (conn := await self._get(key, traces)) is not None:
-            # If we do not have to wait and we can get a connection from the pool
-            # we can avoid the timeout ceil logic and directly return the connection
-            if req.proxy:
-                self._update_proxy_auth_header_and_build_proxy_req(req)
-            return conn
+
+        if not self._waiters.get(key) and not self._has_woken(key):
+            if (conn := await self._get(key, traces)) is not None:
+                # If we do not have to wait and we can get a connection from
+                # the pool we can avoid the timeout ceil logic and directly
+                # return the connection. Skipped while a waiter is queued for
+                # this key or was just handed a slot, so a newcomer cannot
+                # overtake it before it resumes.
+                if req.proxy:
+                    self._update_proxy_auth_header_and_build_proxy_req(req)
+                return conn
 
         async with ceil_timeout(timeout.connect, timeout.ceil_threshold):
-            if self._available_connections(key) <= 0:
-                await self._wait_for_available_connection(key, traces)
-                if (conn := await self._get(key, traces)) is not None:
+            queued = self._waiters.get(key) or self._has_woken(key)
+            if queued or self._available_connections(key) <= 0:
+                # The queue is served in arrival order. Wait for our turn
+                # even if capacity looks free: the previous holder may have
+                # been handed a slot but not claimed it yet.
+                handoff = await self._wait_for_available_connection(key, traces)
+            else:
+                handoff = None
+
+            if handoff is not None:
+                # The handed-off slot is ours. A pooled connection goes to
+                # this request ahead of any newcomer; the placeholder is
+                # swapped for it without an intervening _get() so the limit
+                # accounting never sees both.
+                try:
+                    conn = await self._take_pooled(key, traces, handoff)
+                except BaseException:
+                    self._release_acquired(key, handoff)
+                    raise
+                if conn is not None:
                     if req.proxy:
                         self._update_proxy_auth_header_and_build_proxy_req(req)
                     return conn
-
-            placeholder = cast(
-                ResponseHandler, _TransportPlaceholder(self._placeholder_future)
-            )
-            self._acquired.add(placeholder)
-            if self._limit_per_host:
-                self._acquired_per_host[key].add(placeholder)
+                placeholder = cast(ResponseHandler, handoff)
+            else:
+                conn = await self._get(key, traces)
+                if conn is not None:
+                    if req.proxy:
+                        self._update_proxy_auth_header_and_build_proxy_req(req)
+                    return conn
+                placeholder = cast(
+                    ResponseHandler, _TransportPlaceholder(self._placeholder_future)
+                )
+                self._acquired.add(placeholder)
+                if self._limit_per_host:
+                    self._acquired_per_host[key].add(placeholder)
 
             try:
                 # Traces are done inside the try block to ensure that the
@@ -704,8 +746,14 @@ class BaseConnector:
 
     async def _wait_for_available_connection(
         self, key: "ConnectionKey", traces: list["Trace"]
-    ) -> None:
-        """Wait for an available connection slot."""
+    ) -> "_TransportPlaceholder | None":
+        """Wait for an available connection slot.
+
+        When ``_release_waiter()`` wakes this waiter it also hands it an
+        already acquired placeholder, returned here so the caller can either
+        reuse a pooled connection and drop it or create a connection in the
+        reserved slot. ``None`` means a slot was found free without waking.
+        """
         # We loop here because there is a race between
         # the connection limit check and the connection
         # being acquired. If the connection is acquired
@@ -723,6 +771,8 @@ class BaseConnector:
                 # starved and hit the timeout.
                 keyed_waiters.move_to_end(fut, last=False)
 
+            placeholder: _TransportPlaceholder | None = None
+            cancelled = False
             try:
                 # Traces happen in the try block to ensure that the
                 # the waiter is still cleaned up if an exception is raised.
@@ -739,10 +789,86 @@ class BaseConnector:
                 keyed_waiters.pop(fut, None)
                 if not self._waiters.get(key, True):
                     del self._waiters[key]
+                # A woken waiter that never resumed (cancellation or a
+                # raising trace callback) must give its slot back, otherwise
+                # it would stay allocated to a request that is gone.
+                handoff = self._woken.pop(fut, None)
+                if handoff is not None:
+                    placeholder = handoff[1]
+                    if fut.cancelled() or sys.exc_info()[0] is not None:
+                        # The woken task is unwinding instead of taking its
+                        # slot: a cancellation or a raising trace callback.
+                        self._release_acquired(key, placeholder)
+                        placeholder = None
+                cancelled = fut.cancelled()
+
+            if placeholder is not None:
+                return placeholder
+
+            if cancelled:
+                raise asyncio.CancelledError()
 
             if self._available_connections(key) > 0:
-                break
+                return None
             attempts += 1
+
+    async def _take_pooled(
+        self,
+        key: "ConnectionKey",
+        traces: list["Trace"],
+        placeholder: "_TransportPlaceholder",
+    ) -> Connection | None:
+        """Reuse a pooled connection in place of a handed-off slot.
+
+        The placeholder already counts against the limit, so the pooled
+        protocol replaces it in ``_acquired`` in one step and the accounting
+        never sees both or neither.
+        """
+        if (conns := self._conns.get(key)) is None:
+            return None
+
+        t1 = monotonic()
+        while conns:
+            proto, t0 = conns.popleft()
+            if proto.is_connected() and (
+                self._keepalive_timeout is None or t1 - t0 <= self._keepalive_timeout
+            ):
+                if not conns:
+                    # The very last connection was reclaimed: drop the key
+                    del self._conns[key]
+                if self._limit_per_host:
+                    conns_per_host = self._acquired_per_host.get(key)
+                    if conns_per_host is not None:
+                        conns_per_host.discard(placeholder)
+                        conns_per_host.add(proto)
+                self._acquired.discard(placeholder)
+                self._acquired.add(proto)
+                if traces:
+                    for trace in traces:
+                        try:
+                            await trace.send_connection_reuseconn()
+                        except BaseException:
+                            # Undo the swap; the caller gives the slot back.
+                            self._acquired.discard(proto)
+                            self._acquired.add(placeholder)
+                            if self._limit_per_host:
+                                per_host = self._acquired_per_host.get(key)
+                                if per_host is not None:
+                                    per_host.discard(proto)
+                                    per_host.add(placeholder)
+                            raise
+                return Connection(self, key, proto, self._loop)
+
+            # Connection cannot be reused, close it
+            transport = proto.transport
+            proto.close()
+            # only for SSL transports
+            if not self._cleanup_closed_disabled and key.is_ssl:
+                self._cleanup_closed_transports.append(transport)
+
+        # No more connections: drop the key
+        del self._conns[key]
+        return None
 
     async def _get(
         self, key: "ConnectionKey", traces: list["Trace"]
@@ -788,6 +914,10 @@ class BaseConnector:
         del self._conns[key]
         return None
 
+    def _has_woken(self, key: "ConnectionKey") -> bool:
+        """Is a slot handed off to a waiter for this key awaiting its claim?"""
+        return any(woken_key == key for woken_key, _ in self._woken.values())
+
     def _release_waiter(self) -> None:
         """
         Iterates over all waiters until one to be released is found.
@@ -810,9 +940,21 @@ class BaseConnector:
             waiters = self._waiters[key]
             while waiters:
                 waiter, _ = waiters.popitem(last=False)
-                if not waiter.done():
-                    waiter.set_result(None)
-                    return
+                if waiter.done():
+                    continue
+                # Take the slot on the waiter's behalf: it must stay
+                # acquired until the woken task resumes and claims it, or a
+                # newcomer could grab the freed capacity in between and push
+                # the waiter back to the end of the queue.
+                placeholder = cast(
+                    ResponseHandler, _TransportPlaceholder(self._placeholder_future)
+                )
+                self._acquired.add(placeholder)
+                if self._limit_per_host:
+                    self._acquired_per_host[key].add(placeholder)
+                self._woken[waiter] = (key, placeholder)
+                waiter.set_result(None)
+                return
 
     def _release_acquired(self, key: "ConnectionKey", proto: ResponseHandler) -> None:
         """Release acquired connection."""

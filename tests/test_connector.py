@@ -3604,6 +3604,113 @@ async def test_connect_with_limit_concurrent(
         assert max_connections == num_connections
 
 
+async def test_woken_waiter_not_overtaken_by_newcomer(
+    make_client_request: _RequestMaker,
+) -> None:
+    """A freed slot must go to the queued waiter, not a later request."""
+    loop = asyncio.get_running_loop()
+    proto = create_mocked_conn(loop, should_close=False)
+    proto.is_connected.return_value = True
+
+    req = make_client_request("GET", URL("http://host:80"), loop=loop)
+    key = req.connection_key
+    created = []
+
+    async def create_connection(req: object, traces: object, timeout: object) -> Any:
+        created.append(create_mocked_conn(loop, should_close=False))
+        return created[-1]
+
+    conn = aiohttp.BaseConnector(limit=1)
+    conn._acquired.add(proto)
+
+    with mock.patch.object(conn, "_create_connection", create_connection):
+        waiter = asyncio.create_task(conn.connect(req, [], ClientTimeout()))
+        await asyncio.sleep(0)
+        assert key in conn._waiters
+        # The newcomer task is already scheduled, so without the handoff it
+        # would run first once the slot frees and take it.
+        newcomer = asyncio.create_task(conn.connect(req, [], ClientTimeout()))
+        conn._release(key, proto, should_close=True)
+        await asyncio.sleep(0)
+
+        assert waiter.done(), "woken waiter was not served first"
+        assert not newcomer.done(), "newcomer overtook the woken waiter"
+        woken = await asyncio.wait_for(waiter, 1)
+        assert woken.protocol is created[0]
+
+        woken.close()
+        later = await asyncio.wait_for(newcomer, 1)
+        assert later.protocol is created[1]
+        later.close()
+    await conn.close()
+
+
+async def test_woken_waiter_reuses_pooled_connection(
+    make_client_request: _RequestMaker,
+) -> None:
+    """The freed slot's pooled connection goes to the queued waiter."""
+    loop = asyncio.get_running_loop()
+    proto = create_mocked_conn(loop, should_close=False)
+    proto.is_connected.return_value = True
+
+    req = make_client_request("GET", URL("http://host:80"), loop=loop)
+    key = req.connection_key
+
+    async def create_connection(req: object, traces: object, timeout: object) -> Any:
+        raise AssertionError("must reuse the pooled connection")
+
+    conn = aiohttp.BaseConnector(limit=1)
+    conn._acquired.add(proto)
+
+    with mock.patch.object(conn, "_create_connection", create_connection):
+        waiter = asyncio.create_task(conn.connect(req, [], ClientTimeout()))
+        await asyncio.sleep(0)
+        assert key in conn._waiters
+
+        newcomer = asyncio.create_task(conn.connect(req, [], ClientTimeout()))
+        conn._release(key, proto)
+        await asyncio.sleep(0)
+
+        assert waiter.done(), "woken waiter was not served first"
+        assert not newcomer.done(), "newcomer took the pooled connection"
+        woken = await asyncio.wait_for(waiter, 1)
+        assert woken.protocol is proto
+
+        woken.release()
+        later = await asyncio.wait_for(newcomer, 1)
+        assert later.protocol is proto
+        later.release()
+    await conn.close()
+
+
+async def test_cancelled_woken_waiter_returns_its_slot(
+    make_client_request: _RequestMaker,
+) -> None:
+    """Cancelling a woken waiter must not leak the slot it was handed."""
+    loop = asyncio.get_running_loop()
+    proto = create_mocked_conn(loop, should_close=False)
+    proto.is_connected.return_value = True
+
+    req = make_client_request("GET", URL("http://host:80"), loop=loop)
+    key = req.connection_key
+    conn = aiohttp.BaseConnector(limit=1)
+    conn._acquired.add(proto)
+
+    waiter = asyncio.create_task(conn.connect(req, [], ClientTimeout()))
+    await asyncio.sleep(0)
+    assert key in conn._waiters
+
+    conn._release(key, proto, should_close=True)
+    waiter.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await waiter
+
+    assert not conn._acquired
+    assert not conn._woken
+    assert conn._available_connections(key) == 1
+    await conn.close()
+
+
 async def test_connect_waiters_cleanup(make_client_request: _RequestMaker) -> None:
     loop = asyncio.get_running_loop()
     proto = create_mocked_conn(loop)
